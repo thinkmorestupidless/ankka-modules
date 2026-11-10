@@ -25,15 +25,14 @@ Feature: A brand is created from one manifest and runs on its own
     Then it reads the wallet of its own player and not the wallet of the other brand's player
 
   Scenario Outline: a brand marked for real money is refused on an installation that is not fit for it
-    Given an installation <condition>
+    Given an installation that reports it <condition>
     When a manifest marked for real money is applied
-    Then it is refused, naming <named>
+    Then it is refused, naming <named> and the installation as where it was read
 
     Examples:
-      | condition                                     | named                   |
-      | that keeps no backup copy outside itself      | the backups             |
-      | that keeps its facts in one copy only         | the copies of its facts |
-      | that enables an unsigned payment provider with no source addresses | the payment provider's source addresses |
+      | condition                                | named                   |
+      | keeps no backup copy outside itself      | the backups             |
+      | keeps its facts in one copy only         | the copies of its facts |
 
   Scenario: a brand marked for real money is created on an installation meeting every condition
     Given an installation meeting every condition for real money
@@ -44,6 +43,11 @@ Feature: A brand is created from one manifest and runs on its own
     Given a local installation
     When a manifest not marked for real money is applied
     Then the brand is created using only what the local installation has
+
+  Scenario: an installation whose settings enable an unsigned payment provider with no source addresses is refused a brand marked for real money
+    Given an installation whose settings enable an unsigned payment provider with no source addresses
+    When a manifest marked for real money is applied
+    Then it is refused, naming the payment provider's source addresses and the installation's settings as where it was read
 
   Scenario: an installation marked for tests is refused a brand marked for real money
     Given an installation marked for tests
