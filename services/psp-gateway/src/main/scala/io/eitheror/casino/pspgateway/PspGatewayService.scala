@@ -25,8 +25,9 @@ object PspGatewayService:
   )
 
   /** One endpoint per prefix (contracts/routes.md); nested prefixes by ankka's longest match. */
-  def endpoints(settings: Settings, authenticate: () => Acl, now: () => Instant = () => Instant.now()): Seq[EndpointClients => HttpEndpoint] =
-    def ctx(c: EndpointClients) = Ctx(settings, authenticate, now, c)
+  def endpoints(settings: Settings, authenticate: () => Acl, now: () => Instant = () => Instant.now(),
+      gigadatSources: Option[() => Vector[Cidr]] = None): Seq[EndpointClients => HttpEndpoint] =
+    def ctx(c: EndpointClients) = Ctx(settings, authenticate, now, c, gigadatSources.getOrElse(() => settings.gigadatWebhookSources))
     Seq[EndpointClients => HttpEndpoint](
       c => PspEndpoint(ctx(c)),
       c => CheckoutEndpoint(ctx(c)),
@@ -45,6 +46,7 @@ object PspGatewayService:
 
 @main def run(): Unit =
   val settings = Settings.fromEnvironment().fold(e => throw IllegalStateException(e), identity)
+  settings.warnings.foreach(org.slf4j.LoggerFactory.getLogger("io.eitheror.casino.pspgateway.Settings").warn)
   GatewayRuntime.wire(settings)
   val timers   = TimerRuntime()
   val service = Ankka.service

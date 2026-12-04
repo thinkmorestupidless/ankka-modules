@@ -12,7 +12,8 @@ final case class ProviderNotConfigured(provider: Provider)
 /**
  * What the service is told at start (data-model.md *Settings*): its public address, each provider's
  * base URL (none has a default, so nothing reaches a provider the installation did not name), the
- * per-call bound, the re-drive cadence and the name of `merchant`. No secret is a setting: every
+ * per-call bound, the re-drive cadence, the name of `merchant`, and the addresses Gigadat's webhooks
+ * may come from (spec 034 FR-013; empty turns the check off). No secret is a setting: every
  * credential is read from `merchant` (research R7).
  */
 final case class Settings(
@@ -23,8 +24,15 @@ final case class Settings(
     merchantService: String = "merchant",
     // The shared project the manifest deploys the gateway into: `/status` admits its services. The
     // integration kit runs unnamed, as `local`.
-    project: String = "payments"
+    project: String = "payments",
+    gigadatWebhookSources: Vector[Cidr] = Vector.empty
 ):
+  /** What is said once at start: an installation that leaves Gigadat's webhook open to any sender. */
+  def warnings: Vector[String] =
+    Option.when(gigadatWebhookSources.isEmpty)(
+      s"${Settings.GigadatSources} is empty: the source check is off and /v1/webhooks/gigadat admits callbacks from any address. " +
+        "Acceptable only where no real money moves.").toVector
+
   /** The provider's base URL for an operation, without a trailing `/`. */
   def baseUrl(provider: Provider, operation: Operation, credential: Credential): Either[ProviderNotConfigured, String] =
     Catalogue.baseUrlSetting(provider, operation, credential)
@@ -42,6 +50,9 @@ final case class Settings(
 
 object Settings:
 
+  /** The installation setting naming Gigadat's webhook senders (spec 034 FR-013). */
+  val GigadatSources = "GIGADAT_WEBHOOK_SOURCE_IPS"
+
   /** The settings from the environment, refused naming the variable when one cannot be read. */
   def fromEnvironment(env: Map[String, String] = sys.env): Either[String, Settings] =
     val d = Settings("")
@@ -50,12 +61,14 @@ object Settings:
                     .toRight("PUBLIC_URL is required: the base of every address given to a provider")
       timeout  <- duration(env, "PROVIDER_TIMEOUT", d.providerTimeout)
       interval <- duration(env, "REDRIVE_INTERVAL", d.redriveInterval)
+      sources  <- Cidr.parseList(env.getOrElse(GigadatSources, "")).left.map(e => s"$GigadatSources: $e")
     yield Settings(
       public,
       Catalogue.baseUrlSettings.flatMap(n => env.get(n).map(_.trim).filter(_.nonEmpty).map(n -> _)).toMap,
       timeout,
       interval,
-      env.get("MERCHANT_SERVICE").map(_.trim).filter(_.nonEmpty).getOrElse(d.merchantService)
+      env.get("MERCHANT_SERVICE").map(_.trim).filter(_.nonEmpty).getOrElse(d.merchantService),
+      gigadatWebhookSources = sources
     )
 
   private def duration(env: Map[String, String], name: String, default: Duration): Either[String, Duration] =

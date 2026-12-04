@@ -293,3 +293,34 @@ class GigadatSuite extends munit.FunSuite with LogCapturing:
       Verdict.Settle(Outcome.Captured(), "STATUS_SUCCESS"), "no amount, nothing to compare")
     assertEquals(Gigadat.webhook(raw("pay-1", "STATUS_REJECTED", form("CPI", "231", "51.00")), charge(5000), creds(), now).reply,
       Reply.ok, "acknowledged even so: Gigadat retries every non-2xx")
+
+  // ── spec 034 FR-003: the reference as Gigadat sends it (`handler/gigadat.go` at d31dcc46d) ─────
+
+  private def named(query: (String, String)*)(body: String) =
+    Raw(body, Some("application/x-www-form-urlencoded"), query = (query :+ ("status" -> "STATUS_SUCCESS")).toMap)
+
+  test("spec 034: the webhook collects `transaction` from the query as well as `transactionId`"):
+    assert(io.eitheror.casino.pspgateway.api.WebhooksEndpoint.QueryNames.contains("transaction"))
+    assert(io.eitheror.casino.pspgateway.api.WebhooksEndpoint.QueryNames.contains("transactionId"))
+
+  test("spec 034: a deposit's webhook naming its reference as `transaction` finds it"):
+    assertEquals(Gigadat.locate(named("transaction" -> "pay-1")(form("CPI", "100", "50.00"))), Right(Located.Deposit("pay-1")))
+
+  test("spec 034: a deposit's webhook naming its reference as `transactionId` still finds it"):
+    assertEquals(Gigadat.locate(named("transactionId" -> "pay-1")(form("CPI", "100", "50.00"))), Right(Located.Deposit("pay-1")))
+
+  test("spec 034: `transaction` is read first, and an empty one falls back to `transactionId`"):
+    assertEquals(Gigadat.locate(named("transaction" -> "pay-1", "transactionId" -> "pay-2")(form("CPI", "100", "50.00"))),
+      Right(Located.Deposit("pay-1")))
+    assertEquals(Gigadat.locate(named("transaction" -> " ", "transactionId" -> "pay-2")(form("CPI", "100", "50.00"))),
+      Right(Located.Deposit("pay-2")))
+
+  test("spec 034: a payout's webhook naming its reference as `transaction` finds it"):
+    assertEquals(Gigadat.locatePayout(named("transaction" -> "wr-001")(form("ETO", "100", "75.00"))), Right(Located.Payout("wr-001")))
+
+  test("spec 034: the body's `cookie` is Gigadat's tracking parameter, not a token: any cookie or none settles the same"):
+    def settled(body: String) = Gigadat.webhook(named("transaction" -> "pay-1")(body), charge(5000), creds(), now).verdict
+    val expected = Verdict.Settle(Outcome.Captured(), "STATUS_SUCCESS")
+    assertEquals(settled(form("CPI", "100", "50.00")), expected)
+    assertEquals(settled(form("CPI", "100", "50.00") + "&cookie=anything-at-all"), expected)
+    assertEquals(Gigadat.locate(named("transaction" -> "pay-1")("type=CPI&cookie=forged")), Right(Located.Deposit("pay-1")))

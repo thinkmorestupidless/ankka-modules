@@ -54,3 +54,22 @@ class SettingsSuite extends munit.FunSuite with LogCapturing:
   test("an address on the service joins without a doubled slash") {
     assertEquals(Settings("https://pay.example/").public("/v1/webhooks/t365"), "https://pay.example/v1/webhooks/t365")
   }
+
+  // ── spec 034 FR-013: Gigadat's source addresses ────────────────────────────────────────────────
+
+  test("spec 034: no GIGADAT_WEBHOOK_SOURCE_IPS, or an empty one, turns the source check off, with one warning"):
+    Seq(base, base + ("GIGADAT_WEBHOOK_SOURCE_IPS" -> ""), base + ("GIGADAT_WEBHOOK_SOURCE_IPS" -> " , ")).foreach { env =>
+      val s = Settings.fromEnvironment(env).toOption.get
+      assertEquals(s.gigadatWebhookSources, Vector.empty[Cidr])
+      assertEquals(s.warnings.count(_.contains("GIGADAT_WEBHOOK_SOURCE_IPS")), 1, s.warnings)
+    }
+
+  test("spec 034: GIGADAT_WEBHOOK_SOURCE_IPS is read as ranges and bare addresses"):
+    val s = Settings.fromEnvironment(base + ("GIGADAT_WEBHOOK_SOURCE_IPS" -> "203.0.113.0/24, 2001:db8::5")).toOption.get
+    assertEquals(s.gigadatWebhookSources.size, 2)
+    assert(Cidr.contains(s.gigadatWebhookSources, "203.0.113.9"))
+    assert(s.warnings.isEmpty, s.warnings)
+
+  test("spec 034: a malformed GIGADAT_WEBHOOK_SOURCE_IPS refuses to start, naming the variable"):
+    val r = Settings.fromEnvironment(base + ("GIGADAT_WEBHOOK_SOURCE_IPS" -> "203.0.113.0/24,not-an-address"))
+    assert(r.left.exists(e => e.startsWith("GIGADAT_WEBHOOK_SOURCE_IPS") && e.contains("not-an-address")), r)
