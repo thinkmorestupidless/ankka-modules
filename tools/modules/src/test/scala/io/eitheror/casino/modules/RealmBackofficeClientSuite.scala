@@ -25,7 +25,8 @@ class RealmBackofficeClientSuite extends munit.FunSuite:
     admin.createClient(Realm.OperatorsRealm, Realm.backofficeClient("goldvibe", "https://bo.example", Some("minted")))
     val made = Realm.ensure(admin, "goldvibe", "{}", None, Some("https://bo.example" -> Some("the-brand's")))
     assertEquals(clientOf(admin).path("secret").asText, "the-brand's")
-    assertEquals(made, Vector("client backoffice-goldvibe in realm eitheror updated: secret"))
+    // the bare realms here are also brought to the sign-in settings (spec 034 FR-014): RealmSuite's
+    assertEquals(made.filterNot(_.startsWith("realm ")), Vector("client backoffice-goldvibe in realm eitheror updated: secret"))
     assert(!made.mkString.contains("the-brand's"), "no secret is printed")
   }
 
