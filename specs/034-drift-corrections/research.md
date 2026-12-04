@@ -228,6 +228,20 @@ real money".
 - T003: a partial `PUT /admin/realms/{realm}` on the dev installation's Keycloak.
 - quickstart §5: the GKE edge's forwarded entries (needs the installation; Trevor).
 
+### Answered during the build (2026-12-04)
+
+- **T002, paused workflows.** ankka's `build/workflows.md`, *Pausing for something outside*: a
+  `thenPause()` with no deadline waits for a command and holds nothing but the workflow's journal,
+  which the deposit already has; an idle workflow is removed from memory and brought back by the
+  next command. Only a pause *with* a deadline keeps a timer row (`ankka-pause-<component>-<id>`).
+  So `recordFailureStep` and `expireStep` end with `thenPause()` and no deadline: nothing grows with
+  the number of failed or expired deposits beyond their journals, and no expiry of the pause is added.
+- **T003, a partial realm update.** Against Keycloak 26.0.7 (`start-dev`, a throwaway container): a
+  realm created with `displayName`, `registrationAllowed` and `accessTokenLifespan: 777`, then
+  `PUT /admin/realms/probe` with only `{"bruteForceProtected": true, "eventsExpiration": 7776000}`,
+  answered 204 and read back with every other setting unchanged. `RealmAdmin.updateRealm` sends only
+  the keys that differ.
+
 ## Follow-ups this spec leaves
 
 - Retaking the original's recordings the wire changes touch (abandon, the payment read, Gigadat's
