@@ -248,7 +248,7 @@ class DepositsFeatures extends MerchantFeatures("deposits.feature"):
     Thread.sleep(800)
   }
   Then("the shared payments' status counts it") { () =>
-    val r = kit.eventually("counted")(Option(kit.request("GET", "/status", None, kit.asService("local", "any")))
+    val r = kit.eventually("counted")(Option(kit.request("GET", "/status", None, kit.asOperator()))
       .filter(r => r.status == 200 && r.json.get("uncreditedCaptures").asLong >= 1))
     assertEquals(r.str("bound"), "500ms")
   }

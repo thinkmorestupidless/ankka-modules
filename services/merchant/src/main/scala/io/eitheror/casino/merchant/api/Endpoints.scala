@@ -152,9 +152,13 @@ final class InternalEndpoint(ctx: Ctx) extends HttpEndpoint("/internal/v1"):
     }
   }
 
-/** `/status` (FR-023): captured payments not credited for longer than the bound, for the project and its gauge. */
+/**
+ * `/status` (FR-023): captured payments not credited for longer than the bound, for a payments operator
+ * through the ingress, as `psp-gateway`'s status is (spec 034 FR-011, D6); no service reads it. The gauge
+ * is set on each read.
+ */
 final class StatusEndpoint(ctx: Ctx) extends HttpEndpoint("/status"):
-  val acl: Acl = Acl.allowCallers(Callers.anyInProject)
+  val acl: Acl = Routes.paymentsOperator(ctx.authenticate())
 
   get("/") { () =>
     val bound = ctx.live.uncreditedBound

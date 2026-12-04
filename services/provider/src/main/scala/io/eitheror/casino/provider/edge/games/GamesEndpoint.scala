@@ -18,14 +18,16 @@ import java.util.UUID
  * the launch ticket's check, and its rounds' stakes, settles and cancels. The game never reaches a
  * brand: every call to a brand is the provider's, signed, through the core's `Play` and `Deliver`.
  *
- * Admitted as the service class, by name: a route naming a code or a session answers `forbidden`
- * when the caller is not the code's owner. On a developer's machine every caller is `local`, and
+ * Admitted as the service class, by name: the game services of project `games` the installation
+ * names in `PROVIDER_GAMES` (`games`; spec 034 FR-011, D5), and no other. A route naming a code or a
+ * session answers `forbidden` when the caller is not the code's owner. On a developer's machine every caller is `local`, and
  * owns what it registers. Amounts are minor units; the wire's decimal strings are rendered here by
  * the currency's exponent.
  */
-final class GamesEndpoint(client: ComponentClient, clock: () => Instant = () => Instant.now()) extends HttpEndpoint("/v1/games"):
+final class GamesEndpoint(client: ComponentClient, games: Set[String] = Set.empty, clock: () => Instant = () => Instant.now())
+    extends HttpEndpoint("/v1/games"):
 
-  val acl: Acl = Routes.serviceNamed("games")
+  val acl: Acl = GamesEndpoint.callers(games)
 
   private val play = Play(client)
 
@@ -248,3 +250,21 @@ final class GamesEndpoint(client: ComponentClient, clock: () => Instant = () => 
         Http.json(200, Obj(Vector("state" -> Str(state), "attempts" -> Num(c.attempts.size.toString)) ++ answer.toVector ++ retry.toVector))
       }
   }
+
+object GamesEndpoint:
+  /** The project the house provider's games are services of. */
+  val Project = "games"
+
+  /**
+   * The game services named, by identity, with no token; a local caller always, as every ACL admits
+   * one outside a cluster. With none named, no service: `Routes.serviceNamed` needs a name, and ankka
+   * has no matcher for local callers alone, so this decides it directly.
+   */
+  def callers(games: Set[String]): Acl =
+    if games.nonEmpty then Routes.serviceNamed(Project, games)
+    else
+      Acl.Authenticate { (context: RequestContext) =>
+        context.caller match
+          case Caller.Local => AuthDecision.Allow(Principal("local"))
+          case _            => AuthDecision.Forbidden("not permitted by this endpoint's acl")
+      }

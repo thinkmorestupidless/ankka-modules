@@ -45,7 +45,7 @@ object Provider:
     val factories: Seq[EndpointClients => HttpEndpoint] = Seq(
       c => KeyDocument(parts(c).keys),
       c => { val p = parts(c); Health(() => p.ready.get()) },
-      c => GamesEndpoint(c.componentClient),
+      c => GamesEndpoint(c.componentClient, settings.games),
       c => OperatorApi(c.componentClient, cache, GameHealth(name => c.services(name)).apply, name => c.services(name)),
       c => ProviderEndpoint(c.componentClient, c.viewClient, cache, parts(c).keys, authenticate.getOrElse(Oidc.authenticate()), settings.reportingZone)
     )

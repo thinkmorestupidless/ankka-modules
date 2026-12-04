@@ -22,7 +22,12 @@ final case class Settings(
     localCa: Option[String],
     staffIssuer: Option[URI],
     /** The installation's reporting zone (`CASINO_REPORTING_ZONE`): a day of the export is a calendar day here. */
-    reportingZone: java.time.ZoneId = java.time.ZoneOffset.UTC
+    reportingZone: java.time.ZoneId = java.time.ZoneOffset.UTC,
+    /**
+     * The game services of project `games` that `/v1/games` admits (`PROVIDER_GAMES`, spec 034 FR-011,
+     * D5): an installation's fact, written in `shared/games/manifest.json`. Empty admits no service.
+     */
+    games: Set[String] = Set.empty
 )
 
 object Settings:
@@ -31,6 +36,16 @@ object Settings:
   val DefaultAnswerWait: FiniteDuration = 5.seconds
 
   val DefaultRetentionDays = 90
+
+  /** A service's name as ankka takes it: one DNS label. */
+  private val ServiceName = "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?".r
+
+  /** `PROVIDER_GAMES`: a comma list of service names; blank entries are skipped, a malformed one refused naming it. */
+  def games(text: Option[String]): Either[String, Set[String]] =
+    val names = text.toVector.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty)
+    names.find(n => !ServiceName.matches(n)) match
+      case Some(bad) => Left(s"PROVIDER_GAMES '$bad' is not a service name")
+      case None      => Right(names.toSet)
 
   val DefaultSchedule = """{"intervals":[{"every":"30s","for":"10m"},{"every":"10m"}],"cap":"8h"}"""
 
@@ -53,7 +68,8 @@ object Settings:
         Either.cond(pem.contains("-----BEGIN CERTIFICATE-----"), Some(pem), "PROVIDER_LOCAL_CA is not a PEM certificate")
       }
       issuer <- value("ANKKA_AUTH_STAFF_ISSUER").fold[Either[String, Option[URI]]](Right(None))(i => address("ANKKA_AUTH_STAFF_ISSUER", i).map(Some(_)))
+      games <- games(value("PROVIDER_GAMES"))
       zone <- value("CASINO_REPORTING_ZONE").fold[Either[String, java.time.ZoneId]](Right(java.time.ZoneOffset.UTC)) { z =>
         Try(java.time.ZoneId.of(z)).toOption.toRight(s"CASINO_REPORTING_ZONE '$z' is not a time zone such as UTC or America/Sao_Paulo")
       }
-    yield Settings(external, days, schedule, ca, issuer, zone)
+    yield Settings(external, days, schedule, ca, issuer, zone, games)
