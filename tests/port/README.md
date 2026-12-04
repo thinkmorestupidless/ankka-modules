@@ -297,3 +297,8 @@ it as a divergence, "spec 034: retaken at the new pin", until it is recorded aga
   - a webhook reporting a status that is not final leaves the provider session open and the cashier untold
   - a webhook whose signature does not verify is refused as a bad request, logged, and moves nothing
   - the same webhook arriving again for a captured provider session is acknowledged and the cashier is not told twice
+- merchant (`merchant/`; e192ef5c6, #817: an abandon only stamps `abandonedAt` and leaves the payment
+  open, its read answering `abandonedAt`; a capture after a failure or an expiry captures it and
+  answers the failure as `superseded*`; retake the abandon and its read, and add a capture after an
+  abandon, after a failure and after an expiry):
+  - a player abandoning the session with its cashier ticket fails the payment as abandoned and reaches the brand

@@ -73,6 +73,16 @@ object Parity:
     s.request.method == "GET" && s.request.path.startsWith("/v1/payments/") &&
       r.steps.take(at).exists(_.request.path.startsWith("/twins/psp-checkout-session/")) && r.steps.take(at).exists(p => SweepPath.matches(p.request.path))
 
+  /**
+   * A read of a payment the original failed as abandoned: recorded before its #817 made an abandon a
+   * mark (spec 034 FR-001).
+   */
+  private def readAfterAbandon(r: Recording, s: Recording.Step): Boolean =
+    val at = r.steps.indexWhere(_ eq s)
+    s.request.method == "GET" && s.request.path.startsWith("/v1/payments/") &&
+      s.response.body.flatMap(_.text("failureCode")).contains("player_abandoned") &&
+      r.steps.take(at).exists(p => Abandon.matches(p.request.path) && p.response.status == 200)
+
   /** A recording that reads the brand's wallet: its sub-brand is made the brand's (see the object's comment). */
   def readsWallet(recording: Recording): Boolean = recording.steps.exists(_.request.path.contains("wallet%2F"))
 
@@ -95,6 +105,10 @@ object Parity:
       readWhileWaiting),
     Divergence(Seq(".body.status", ".body.failureReason"), "the deadline is one clock: the original's sweep decided before expires_at, so its read was not yet past it; ours is, and reads EXPIRED (FR-017) while the payment waits",
       readWhileWaiting),
+    // Recorded before the original's #817 made an abandon a mark (e192ef5c6): to retake at 3eac7e33a (tests/port/README.md).
+    Divergence(Seq(".body.status", ".body.failedAt", ".body.failureCode", ".body.failureReason", ".body.abandonedAt"),
+      "spec 034: retaken at the new pin; an abandon leaves the payment open with the time it was abandoned, as the original since #817",
+      readAfterAbandon),
     Divergence(Seq(".status", ".body"), "health is the runtime's readiness, GET /ready on the probe port, not a route",
       (_, s) => s.request.method == "GET" && s.request.path == "/health")
   )
