@@ -19,7 +19,7 @@ that makes them true, as dated notes (contracts/amendments.md).
 
 ## Phase 1: Setup
 
-- [ ] T001 Set `CASINO_VERSION=0.2.0-034-SNAPSHOT` for every `just service` run of this branch and confirm `justfile` honours it; note it at the top of `specs/034-drift-corrections/quickstart.md`
+- [X] T001 Set `CASINO_VERSION=0.2.0-034-SNAPSHOT` for every `just service` run of this branch and confirm `justfile` honours it; note it at the top of `specs/034-drift-corrections/quickstart.md`
 - [ ] T002 [P] Check research R2's cost: read ankka 0.18's documentation (`search_docs`/`read_doc`: workflows, pause) and source for what a paused workflow holds and whether paused workflows are bounded; record the answer under *Checks the build makes* in `specs/034-drift-corrections/research.md`. If a paused workflow has a cost that grows without bound, stop and ask the person before T013 (an expiry of the pause is a decision)
 - [ ] T003 [P] Check research R14: against the dev installation's Keycloak (or `StateIt`'s Keycloak 26.0.7 container if no installation is up), send a partial `PUT /admin/realms/{realm}` with two of R14's keys and read the realm back; record in `research.md` whether the other settings survived, and so whether `updateRealm` sends a patch or read-merge-put
 

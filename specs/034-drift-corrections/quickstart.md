@@ -1,5 +1,8 @@
 # Quickstart: proving the corrections
 
+Every command below runs with `export CASINO_VERSION=0.2.0-034-SNAPSHOT`: other checkouts publish
+the shared `0.2.0-SNAPSHOT`, and every build (the root and each service) reads the variable.
+
 Prerequisites: `sbt contract/publishLocal` (the contract changes first), Docker for the
 integration kits, `npm ci` for the SDK and backoffice. Nothing here needs kind or the original.
 
