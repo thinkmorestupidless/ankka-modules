@@ -220,10 +220,11 @@ object OperatorEndpoint:
  * figures, no call out; an unreadable request is `400`, which every caller takes as a refusal.
  */
 final class ServiceEndpoint(ctx: Ctx, bags: RoleBags) extends HttpEndpoint(s"/v1/casino/brands/${ctx.slug}/rg"):
-  val acl: Acl = Routes.service()
+  /** Each route group names its callers (spec 034 FR-011); nothing is admitted by the endpoint alone. */
+  val acl: Acl = Acl.DenyAll
 
-  // spec 030 G4 (F): the views' freshness, for an operator who may read protection, or for the project's services
-  withAcl(Acl.anyOf(Routes.operatorMay(ctx.slug, "protection.read", bags, ctx.authenticate()), Routes.service())) {
+  // spec 030 G4 (F): the views' freshness, for an operator who may read protection; no service reads it (spec 034 D7)
+  withAcl(Routes.operatorMay(ctx.slug, "protection.read", bags, ctx.authenticate())) {
     get("/status") { () =>
       io.eitheror.casino.rg.freshness.Freshness.answer(io.eitheror.casino.rg.freshness.Freshness.of(ctx.clients.componentClient))
     }
