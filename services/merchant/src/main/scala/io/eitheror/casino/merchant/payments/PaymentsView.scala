@@ -64,8 +64,10 @@ object PaymentsView extends View.Companion[PaymentsViewRows, PaymentEvent, Payme
     case (Some(r), PaymentEvent.Captured(variance, credited, at)) =>
       val under    = variance.exists(_.kind == Variance.Underpayment)
       val original = if under && r.originalAmount.isEmpty then Some(r.amount) else r.originalAmount
+      // A capture over a failure or an expiry clears the failure (spec 034 FR-002).
       Some(r.copy(status = Status.Captured, capturedAt = Some(at), variance = variance.map(_.kind), amount = if under then credited else r.amount,
-        originalAmount = original, uncredited = r.brand.isDefined && !r.credited, creditStatus = r.creditStatus.orElse(Some(CreditState.Pending))))
+        originalAmount = original, uncredited = r.brand.isDefined && !r.credited, creditStatus = r.creditStatus.orElse(Some(CreditState.Pending)),
+        failureCode = None, failureReason = None))
     case (Some(r), PaymentEvent.CreditAttempted(answer, _)) => Some(r.copy(attempts = r.attempts + 1, lastAnswer = Some(answer)))
     case (Some(r), PaymentEvent.Credited(_, _)) =>
       Some(r.copy(credited = true, uncredited = false, creditStatus = Some(CreditState.Credited), attempts = r.attempts + 1, lastAnswer = Some("credited")))

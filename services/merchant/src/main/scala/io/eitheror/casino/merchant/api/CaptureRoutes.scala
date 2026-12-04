@@ -62,15 +62,17 @@ final class CaptureRoutes(ctx: Ctx):
         // Refused, not acknowledged: the gateway keeps the outcome undelivered for an operator (FR-026).
         refuse(503, reason)
       case Right(input) =>
-        if p.status == Status.Failed || p.status == Status.Expired then acknowledged
-        else
-          val flow = ctx.components.forWorkflow(EntityId(paymentId))
+        // A failed or expired payment is captured too: the capture supersedes it (spec 034 FR-002).
+        val flow = ctx.components.forWorkflow(EntityId(paymentId))
+        val first = flow.call(DepositWorkflow.capture).invoke(input)
+        // A failure being recorded is not yet one the capture can supersede: once it is, the capture is sent again.
+        if first.status == DepositFlow.Failing then
+          Commands.await(flow.call(DepositWorkflow.status).invoke())(_.status != DepositFlow.Failing): Unit
           flow.call(DepositWorkflow.capture).invoke(input): Unit
-          // A failure or an expiry that won the race is final: the capture is acknowledged and changes nothing (Edge cases).
-          val ended = Set(DepositFlow.Failed, DepositFlow.Expired)
-          Commands.await(flow.call(DepositWorkflow.status).invoke())(f => DepositFlow.CaptureSettled(f.status) || ended(f.status)) match
-            case Some(_) => acknowledged
-            case None    => refuse(503, "OUTCOME_PENDING", "The wallet has not answered yet; deliver the capture again")
+        // Acknowledged only once the capture is settled: one not yet taken is delivered again, never dropped.
+        Commands.await(flow.call(DepositWorkflow.status).invoke())(f => DepositFlow.CaptureSettled(f.status)) match
+          case Some(_) => acknowledged
+          case None    => refuse(503, "OUTCOME_PENDING", "The wallet has not answered yet; deliver the capture again")
 
   /**
    * A dispute the provider reported (spec 015 R11): `outcome` `dispute_opened`, with the amount and

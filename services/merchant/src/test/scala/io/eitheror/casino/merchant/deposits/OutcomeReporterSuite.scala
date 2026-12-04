@@ -1,6 +1,6 @@
 package io.eitheror.casino.merchant.deposits
 
-import com.thinkmorestupidless.ankka.testkit.{ConsumerTestKit, LogCapturing}
+import com.thinkmorestupidless.ankka.testkit.{ConsumerTestKit, LogCapturing, TestTransport}
 import io.eitheror.casino.merchant.payments.*
 import io.eitheror.casino.merchant.wallet.*
 
@@ -34,6 +34,20 @@ class OutcomeReporterSuite extends munit.FunSuite with LogCapturing:
   test("a payment of a sub-brand that names no brand reports nothing") {
     ConsumerTestKit.of(OutcomeReporter).onMessage(PaymentEvent.Initiated(opened(None), Status.AwaitingRedirect), subject = "pay-2", sequenceNumber = 1): Unit
     assertEquals(reports.size, 0)
+  }
+
+  test("an abandon reports nothing: it is a mark, not an outcome (spec 034 FR-001)") {
+    ConsumerTestKit.of(OutcomeReporter).onMessage(PaymentEvent.Abandoned(at), subject = "pay-4", sequenceNumber = 2): Unit
+    assertEquals(reports.size, 0)
+  }
+
+  test("an abandon recorded as a failure in a journal written before spec 034 still reaches the brand as abandoned") {
+    val payment = PaymentState("pay-5", Some(opened(Some("acme"))), Status.Failed)
+    val client  = TestTransport().stub(Payment.get)(() => payment).client
+    ConsumerTestKit.of(OutcomeReporter, client).onMessage(PaymentEvent.Failed(Some(FailureReason.AbandonedCode), FailureReason.Abandoned, None, at),
+      subject = "pay-5", sequenceNumber = 2): Unit
+    assertEquals(reports.map(r => (r.paymentId, r.outcome, r.code, r.reason)).toVector,
+      Vector(("pay-5", "abandoned", Some("player_abandoned"), Some("Payment not completed"))))
   }
 
   test("a report the wallet does not acknowledge fails the handler, so the event is delivered again") {

@@ -4,7 +4,7 @@ import io.eitheror.casino.merchant.Json
 import io.eitheror.casino.merchant.Json.*
 import io.eitheror.casino.merchant.deposits.DepositFlow
 import io.eitheror.casino.merchant.it.FakeGateway
-import io.eitheror.casino.merchant.payments.{CreditState, Status}
+import io.eitheror.casino.merchant.payments.{CreditState, FailureReason, Status}
 import io.eitheror.casino.merchant.security.Secrets
 
 import java.time.Duration as JDuration
@@ -15,11 +15,13 @@ class DepositsFeatures extends MerchantFeatures("deposits.feature"):
   private val Secret = "whsec-features"
   private var body   = """{"outcome":"success"}"""
   private var before = 0
+  private var endedAs = ""
 
   override def beforeEach(context: BeforeEach): Unit =
     super.beforeEach(context)
     body = """{"outcome":"success"}"""
     before = 0
+    endedAs = ""
 
   Given("a sub-brand {string} naming brand {string}") { (_: String, b: String) => ready = kit.subBrand(brand = Some(b)) }
 
@@ -112,9 +114,55 @@ class DepositsFeatures extends MerchantFeatures("deposits.feature"):
   When("the player's frontend abandons the session with its cashier ticket") { () =>
     last = kit.request("POST", s"/v1/cashier/sessions/$token/abandon", None, kit.asIngest)
   }
-  Then("the payment is failed with code {string} and reason {string}") { (code: String, reason: String) =>
+  Then("the payment stays open and records the time it was abandoned") { () =>
+    assertEquals((last.status, last.str("status")), (200, Status.AwaitingRedirect), last.text)
+    assert(last.str("abandonedAt").nonEmpty, last.text)
     val s = kit.paymentState(paymentId)
-    assertEquals((s.status, s.failureCode, s.failureReason), (Status.Failed, Some(code), Some(reason)))
+    assertEquals((s.status, s.failureCode), (Status.AwaitingRedirect, None))
+    assert(kit.read(paymentId).str("abandonedAt").nonEmpty)
+  }
+  Then("no outcome reaches the brand") { () =>
+    kit.eventually("initiated reported")(kit.wallet.reported.find(r => r.paymentId == paymentId && r.outcome == "initiated")): Unit
+    Thread.sleep(500)
+    assertEquals(kit.wallet.reported.filter(_.paymentId == paymentId).map(_.outcome), Vector("initiated"))
+  }
+
+  // ── a capture after an abandon, a failure or an expiry (spec 034 FR-001, FR-002) ─────────────────
+
+  private def abandonPayment(): Unit =
+    paymentAwaiting()
+    assertEquals(kit.request("POST", s"/v1/cashier/sessions/$token/abandon", None, kit.asIngest).status, 200)
+
+  Given("a payment the player abandoned") { () => abandonPayment() }
+  Given("a payment the player abandoned whose deadline has passed and whose provider session the gateway reports as resolved or unknown") { () =>
+    shortDeadline()
+    abandonPayment()
+    kit.gateway.session(paymentId, FakeGateway.Session.Resolved)
+  }
+  Given("a payment that is failed") { () =>
+    endedAs = Status.Failed
+    paymentAwaiting()
+    assertEquals(kit.fail(paymentId, "failureCode" -> "declined", "failureReason" -> "Payment declined").status, 200)
+  }
+  Given("a payment that is expired") { () =>
+    endedAs = Status.Expired
+    shortDeadline()
+    paymentAwaiting()
+    kit.gateway.session(paymentId, FakeGateway.Session.Resolved)
+    kit.eventually("expired")(Option(kit.flow(paymentId)).filter(_.status == DepositFlow.Expired)): Unit
+  }
+  Then("the brand's wallet is asked to confirm the deposit once, keyed by the payment id") { () =>
+    val calls = kit.wallet.depositsOf(paymentId)
+    assertEquals(calls.size, 1)
+    assertEquals(calls.head.json.get.textOr("paymentId", ""), paymentId)
+  }
+  Then("the payment reads with the status, code and reason the capture superseded") { () =>
+    val r = kit.read(paymentId)
+    val expected =
+      if endedAs == Status.Failed then (Status.Failed, "declined", "Payment declined")
+      else (Status.Expired, "", FailureReason.Abandoned)
+    assertEquals((r.str("status"), r.str("supersededStatus"), r.str("supersededFailureCode"), r.str("supersededFailureReason"), r.str("failureCode")),
+      ("COMPLETED", expected._1, expected._2, expected._3, ""), r.text)
   }
 
   When("a failure arrives for it") { () => last = kit.fail(paymentId, "failureCode" -> "late") }
