@@ -77,7 +77,7 @@ trait Harness extends munit.FunSuite with LogCapturing:
 
   override def beforeAll(): Unit =
     server = held.hold(HttpServer.at("127.0.0.1", 0)(WalletService.endpoints(brand, () => TestTokens.authenticate, project = Harness.Project,
-      bags = Some(_ => roles))*))
+      bags = Some(_ => roles), grants = Harness.PoolGrants)*))
     // Timers for the workflows' pauses: the deposit flow's `open-case` waits with backoff (034 FR-004).
     kit = AnkkaTestKit.start(components, Seq(ProjectionRuntime.withPublisher(publisher), TimerRuntime(200.millis), server), localServices = localServices)
 
@@ -129,6 +129,16 @@ trait Harness extends munit.FunSuite with LogCapturing:
 object Harness:
   /** The integration kit's project: what `Caller.Service` names for a service of this one. */
   val Project = "local"
+
+  /** A pool's project, bound to the brand (spec 024): its `clearing` service is granted the clearing routes (spec 022 FR-013). */
+  val PoolProject = "pool-north"
+
+  val PoolGrants: Vector[io.eitheror.casino.contract.Layout.Grant] =
+    import io.eitheror.casino.contract.Layout.{Grant, GrantTarget}
+    io.eitheror.casino.contract.Layout.BrandGrantsMade ++ Vector(
+      Grant(s"service:$PoolProject/clearing", GrantTarget.Route("wallet", "POST", "/v1/casino/brands/{brand}/accounts/{kind}/{name}/moves")),
+      Grant(s"service:$PoolProject/clearing", GrantTarget.Route("wallet", "PUT", "/v1/casino/brands/{brand}/accounts/{kind}/{name}/credit-line"))
+    )
 
   /** The wallet's kept description of its player routes (spec 031). */
   val description: java.nio.file.Path =

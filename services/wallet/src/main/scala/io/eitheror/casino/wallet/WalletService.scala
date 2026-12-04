@@ -54,13 +54,14 @@ object WalletService:
    * brand's roles the operator routes decide from: by default read from the brand's `players`.
    */
   def endpoints(brand: String, authenticate: () => Acl = () => Oidc.authenticate(), project: String = "",
-      bags: Option[EndpointClients => RoleBags] = None)
+      bags: Option[EndpointClients => RoleBags] = None,
+      grants: Vector[io.eitheror.casino.contract.Layout.Grant] = io.eitheror.casino.contract.Layout.BrandGrantsMade)
       : Seq[EndpointClients => HttpEndpoint] =
     def roles(clients: EndpointClients) = bags.fold(BrandRoles.of(clients.services, brand))(_(clients))
     Seq(
     // spec 030 W4 (F): the views' freshness for an operator who may read the wallet, or for the project's services
     clients => ServiceEndpoint(clients.componentClient, clients.viewClient, brand, project = project,
-      statusAcl = Acl.anyOf(Routes.operatorMay(brand, "wallet.read", roles(clients), authenticate()), Routes.service())),
+      statusAcl = Acl.anyOf(Routes.operatorMay(brand, "wallet.read", roles(clients), authenticate()), Routes.service()), grants = grants),
     clients => OperatorEndpoint(clients.componentClient, clients.viewClient, brand, authenticate(), bags = roles(clients)),
     clients => PlayerEndpoint(clients.componentClient, clients.viewClient, brand, authenticate())
   )

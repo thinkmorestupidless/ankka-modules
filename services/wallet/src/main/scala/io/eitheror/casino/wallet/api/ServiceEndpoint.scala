@@ -44,7 +44,13 @@ final class ServiceEndpoint(
      */
     project: String = "",
     /** Who may read `wallet/status` (spec 030 W4): the project's services, and the operators `WalletService` names. */
-    statusAcl: Acl = Routes.service()
+    statusAcl: Acl = Routes.service(),
+    /**
+     * The grants the brand makes on this service's routes: the modules' (Layout.BrandGrantsMade); a
+     * kit gives the pool's clearing its grant on the clearing routes (spec 022 FR-013), as a brand
+     * bound to a pool will (spec 024).
+     */
+    grants: Vector[io.eitheror.casino.contract.Layout.Grant] = io.eitheror.casino.contract.Layout.BrandGrantsMade
 ) extends HttpEndpoint(s"/v1/casino/brands/$brand"):
   import ServiceEndpoint.{*, given}
 
@@ -351,7 +357,7 @@ final class ServiceEndpoint(
     }
   }
 
-  withAcl(Routes.serviceNamed(ownProject, Set("exchange"), Some(GrantTarget.Route("wallet", "POST", "/v1/casino/brands/{brand}/accounts/{kind}/{name}/moves")))) {
+  withAcl(Routes.serviceNamed(ownProject, Set("exchange"), Some(GrantTarget.Route("wallet", "POST", "/v1/casino/brands/{brand}/accounts/{kind}/{name}/moves")), grants)) {
     postBody("/accounts/{kind}/{name}/moves") { (kind: String, name: String, r: AccountMoveRequest) =>
       val direction = r.direction match
         case Some("to-wallet")   => Right(AccountMoveWorkflow.FromAccount)
@@ -364,7 +370,7 @@ final class ServiceEndpoint(
     }
   }
 
-  withAcl(Routes.serviceNamed(ownProject, Set("exchange"), Some(GrantTarget.Route("wallet", "PUT", "/v1/casino/brands/{brand}/accounts/{kind}/{name}/credit-line")))) {
+  withAcl(Routes.serviceNamed(ownProject, Set("exchange"), Some(GrantTarget.Route("wallet", "PUT", "/v1/casino/brands/{brand}/accounts/{kind}/{name}/credit-line")), grants)) {
     putBody("/accounts/{kind}/{name}/credit-line") { (kind: String, name: String, r: CreditLineRequest) =>
       accountKind(kind)
         .flatMap(_ => Currency.from(r.currency).left.map(m => Wire.refusal("INVALID_REQUEST", m)))

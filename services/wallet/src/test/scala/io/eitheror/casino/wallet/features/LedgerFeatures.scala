@@ -10,7 +10,7 @@ import java.time.Instant
 /**
  * Spec 022's features about two wallets and non-player accounts, bound to the whole service over
  * HTTP against Postgres (constitution VII): the exchange's calls as `Caller.Service(project,
- * "exchange")`, the clearing's as `"clearing"`, the operator's with a staff token.
+ * "exchange")`, the clearing's as the pool's `"clearing"` by its grant, the operator's with a staff token.
  *
  * The kit is shared by a suite's scenarios, so each scenario's players, markets and pools carry
  * the scenario's tag and never meet another's.
@@ -34,7 +34,9 @@ abstract class LedgerFeatures(file: String) extends GherkinSuite(s"../../feature
   protected def p(name: String): String         = s"$name-$tag"
 
   protected def exchange: Caller = Caller.Service(Harness.Project, "exchange")
-  protected def service(name: String): Caller = Caller.Service(Harness.Project, name)
+  /** A service of the brand's project; the pool's `clearing` is of the pool's project, by its grant (spec 022 FR-013). */
+  protected def service(name: String): Caller =
+    if name == "clearing" then Caller.Service(Harness.PoolProject, name) else Caller.Service(Harness.Project, name)
 
   /** A wallet as the migration opens one: any real balance, zero included, with no deposit. */
   protected def open(player: String, real: Long): Unit =
