@@ -30,13 +30,15 @@ final case class Settings(
     /** The erasure targets the brand's modules add beyond core's own, as service and route prefix (spec 023 R13). */
     erasureTargets: Vector[(String, String)] = Vector.empty,
     /** An installation marked for tests (spec 034 FR-012): `X-Test-IP` is the caller's address. Never with real money. */
-    trustTestAddress: Boolean = false
+    trustTestAddress: Boolean = false,
+    /** The brand's project (`CASINO_PROJECT`), where its `player-site` runs; the brand's slug when not told. */
+    tenantProject: String = ""
 ):
   /** The brand's realm (contracts/realm.md). */
   def realm: String = s"casino-$brand"
 
-  /** The brand's project, named by its slug (spec 001): where its `player-site` runs. */
-  def project: String = brand
+  /** The brand's project: where its `player-site` runs. */
+  def project: String = if tenantProject.isEmpty then brand else tenantProject
 
   /** The caller's address (spec 034 FR-012): the one the platform's edge saw, unless a caller this brand believes stated it. */
   def callerAddress(caller: com.thinkmorestupidless.ankka.http.Caller, header: String => Option[String]): Option[String] =
@@ -83,7 +85,8 @@ object Settings:
       registrationBound = register,
       erasureHoldPoll = holdPoll,
       erasureTargets = targets,
-      trustTestAddress = trustTest
+      trustTestAddress = trustTest,
+      tenantProject = text(env, "CASINO_PROJECT").getOrElse("")
     )
 
   /** `ERASURE_TARGETS`: `service=prefix` pairs, comma-separated, or `none` (the modules tool's value when no module adds one). */

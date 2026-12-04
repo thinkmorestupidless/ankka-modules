@@ -80,4 +80,7 @@ class SettingsSuite extends munit.FunSuite with LogCapturing:
     assert(Settings.fromEnvironment(brand + ("CASINO_TRUST_TEST_IP_HEADER" -> "yes")).left.exists(_.startsWith("CASINO_TRUST_TEST_IP_HEADER")))
     val both = Settings.fromEnvironment(brand + ("CASINO_TRUST_TEST_IP_HEADER" -> "true") + ("CASINO_REAL_MONEY" -> "true"))
     assert(both.left.exists(m => m.startsWith("CASINO_TRUST_TEST_IP_HEADER") && m.contains("CASINO_REAL_MONEY")), both.toString)
+    // the project whose player-site is believed: CASINO_PROJECT (a vendor's tenant project), else the brand's slug
+    assertEquals(Settings.fromEnvironment(brand).map(_.project), Right("goldvibe"))
+    assertEquals(Settings.fromEnvironment(brand + ("CASINO_PROJECT" -> "acme-vendor")).map(_.project), Right("acme-vendor"))
   }
