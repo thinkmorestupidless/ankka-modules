@@ -2,6 +2,8 @@ package io.eitheror.casino.ingest.shape
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
+import com.thinkmorestupidless.ankka.http.Caller
+import io.eitheror.casino.contract.http.CallerAddress
 import io.eitheror.casino.ingest.Json
 
 import scala.jdk.CollectionConverters.*
@@ -22,9 +24,16 @@ object Shape:
     CustomerFields.foreach(f => Option(body.get(f)).filterNot(_.isNull).foreach(v => command.set[JsonNode](f, v)))
     command
 
-  /** The player's address: the first `X-Forwarded-For` entry, else empty, never the gateway's (research R11). */
-  def clientIp(forwardedFor: Option[String]): String =
-    forwardedFor.flatMap(_.split(',').headOption).map(_.trim).getOrElse("")
+  /** The shared project this service runs in. */
+  val Project = "payments"
+
+  /**
+   * The caller's address (spec 034 FR-012, closing research R11 the other way): the last `X-Forwarded-For` entry,
+   * the one the platform's edge appended, else empty. What the caller wrote in front, `X-Real-IP` from anyone but a
+   * local caller, and `X-Test-IP` are never believed here.
+   */
+  def clientIp(caller: Caller, header: String => Option[String]): String =
+    CallerAddress.resolve(caller, Project, header, trustTestHeader = false).getOrElse("")
 
   /** A submit's body is the player's choice of terminal and their entries: passed on as received. */
   def submitBody(body: JsonNode): JsonNode = body

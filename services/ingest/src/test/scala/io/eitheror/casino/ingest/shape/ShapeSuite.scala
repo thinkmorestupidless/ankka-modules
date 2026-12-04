@@ -1,5 +1,6 @@
 package io.eitheror.casino.ingest.shape
 
+import com.thinkmorestupidless.ankka.http.Caller
 import com.thinkmorestupidless.ankka.testkit.LogCapturing
 import io.eitheror.casino.ingest.Json
 import io.eitheror.casino.ingest.Json.*
@@ -24,8 +25,11 @@ class ShapeSuite extends munit.FunSuite with LogCapturing:
     assertEquals(Shape.toCommand("sb-1", "t-1", checked, body, "").text("subBrandId"), Some("sb-1"))
   }
 
-  test("the client's address is the first forwarded-for entry, else empty") {
-    assertEquals(Shape.clientIp(Some("1.2.3.4, 10.0.0.1")), "1.2.3.4")
-    assertEquals(Shape.clientIp(Some(" 203.0.113.9 ")), "203.0.113.9")
-    assertEquals(Shape.clientIp(None), "")
+  test("spec 034 FR-012: the client's address is the last forwarded-for entry, whatever else the caller states, else empty") {
+    def headers(hs: (String, String)*): String => Option[String] = hs.toMap.get
+    assertEquals(Shape.clientIp(Caller.Gateway, headers("x-forwarded-for" -> "1.2.3.4, 10.0.0.1")), "10.0.0.1")
+    assertEquals(Shape.clientIp(Caller.Gateway, headers("x-forwarded-for" -> " 203.0.113.9 ")), "203.0.113.9")
+    assertEquals(Shape.clientIp(Caller.Gateway, headers("x-forwarded-for" -> "203.0.113.9", "x-real-ip" -> "1.2.3.4", "x-test-ip" -> "5.6.7.8")),
+      "203.0.113.9")
+    assertEquals(Shape.clientIp(Caller.Gateway, headers()), "")
   }

@@ -126,7 +126,7 @@ class LeakSuite extends munit.FunSuite with LogCapturing:
     val clickId = kit.fresh("c")
     val tag     = kit.network.mint("aff-1", kit.fresh("lnk"), Some("autumn"), Vector("s1"))
     val click = kit.request("POST", "/v1/track/click", Some(Json.render(Json.obj("btag" -> tag, "clickId" -> clickId))),
-      kit.fromInternet ++ Seq("X-Forwarded-For" -> s"${marker("address")}, 10.0.0.1", "User-Agent" -> marker("fingerprint"),
+      kit.fromInternet ++ Seq("X-Forwarded-For" -> s"10.0.0.1, ${marker("address")}", "User-Agent" -> marker("fingerprint"),
         "From" -> marker("email")))
     assertEquals(click.status, 200, click.text)
     val digest = kit.components.forKeyValueEntity(EntityId(clickId)).call(Click.get).invoke().click.flatMap(_.addressDigest)
