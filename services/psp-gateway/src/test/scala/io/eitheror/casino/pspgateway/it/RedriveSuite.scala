@@ -146,10 +146,10 @@ class RedriveSuite extends munit.FunSuite with LogCapturing:
   test("the status page counts the undelivered and the refused") {
     val stuck = settled(Scripted.Pending)
     until("undelivered")(_.isInstanceOf[Delivery.Undelivered])(stuck): Unit
-    val first = kit.request("GET", "/status", None, kit.asService("local", "ingest"))
+    val first = kit.request("GET", "/status", None, kit.asOperator())
     assertEquals(first.status, 200, first.text)
     kit.eventually("counted") {
-      val s = kit.request("GET", "/status", None, kit.asService("local", "ingest"))
+      val s = kit.request("GET", "/status", None, kit.asOperator())
       Option.when(s.json.path("undelivered").asLong >= 1 && s.json.has("refused"))(s)
     }: Unit
     kit.merchant.answer = Scripted.Ok
