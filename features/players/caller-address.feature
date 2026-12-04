@@ -30,3 +30,14 @@ Feature: A caller's address is the one the platform's edge saw
       | register              |
       | sign in               |
       | ask where they are    |
+
+  Scenario Outline: an address the player site states is believed, and the same statement from any other caller is not
+    Given a request stating the visitor's address
+    When it arrives from <caller>
+    Then the caller's address is <address>
+
+    Examples:
+      | caller                         | address                              |
+      | the brand's player site        | the stated address                   |
+      | a caller outside the brand     | the one the platform's edge saw      |
+      | another part of the brand      | the one the platform's edge saw      |

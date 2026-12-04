@@ -55,7 +55,7 @@ Feature: A captured deposit reaches the brand's wallet once, and a failed, expir
     Given a payment awaiting redirect
     When the player's frontend abandons the session with its cashier ticket
     Then the payment stays open and records the time it was abandoned
-    And no "payment.failed" outcome reaches the brand
+    And no outcome reaches the brand
 
   Scenario: a capture for an abandoned payment captures it and confirms the deposit to the wallet once
     Given a payment the player abandoned

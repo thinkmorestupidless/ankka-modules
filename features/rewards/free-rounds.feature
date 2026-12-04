@@ -136,3 +136,15 @@ Feature: Free rounds are created at the game provider and settled from play
     Given free rounds completed and paid
     When the reward's clock runs again
     Then nothing more is paid
+
+  Scenario: free rounds the game provider reports finished stay live and are not cancelled
+    Given live free rounds partly played
+    When the game provider reports them finished
+    Then the reward stays live
+    And the free rounds are not cancelled
+
+  Scenario: free rounds nothing was played on are not asked about at the game provider and expire unused
+    Given live free rounds nothing was played on
+    When their expiry passes
+    Then the game provider was not asked about them
+    And the reward is expired

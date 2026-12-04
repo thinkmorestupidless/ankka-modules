@@ -50,3 +50,9 @@ Feature: The game provider reads a balance or a player profile, or moves money o
     Given a round of a player with a bet and a win
     When an operator reads the round by the id of its win
     Then the round is answered with its player
+
+  Scenario: a player profile read is answered from the brand's player records, which admit the game provider alone
+    Given a registered player with a default currency, a country, a date of birth and a time of registration
+    When the game provider asks their player profile
+    Then it is answered "ok" with those fields, read from the brand's player records as the game provider
+    And any other part of the brand asking the player records for them is refused

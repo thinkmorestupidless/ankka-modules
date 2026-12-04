@@ -149,3 +149,14 @@ Feature: The game provider debits a stake, credits a win or closes a round as a 
     Given the categories the game provider lists
     When each is mapped
     Then each maps to one of "slots", "table", "live_dealer", "poker", "sports" or "bingo", or to none
+
+  Scenario Outline: a game whose category is itself a kind is sent with that kind
+    Given a game the game provider lists under the category "<category>"
+    When the game provider debits "10.00" in a round of that game
+    Then the bet reaches the wallet with <kind>
+
+    Examples:
+      | category | kind             |
+      | slots    | the kind "slots" |
+      | table    | the kind "table" |
+      | pools    | no kind          |

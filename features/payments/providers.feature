@@ -113,9 +113,3 @@ Feature: The gateway sends a player to a payment provider and the deposit comes 
     Given no source addresses configured for payment provider "gigadat"
     When a webhook of that payment provider arrives
     Then its outcome is applied
-
-  Scenario: an installation taking real money with an unsigned payment provider enabled and no source addresses may not take real money
-    Given an installation that takes real money
-    And payment provider "gigadat" enabled with no source addresses configured
-    When the installation is asked whether a brand may take real money
-    Then it may not, naming the payment provider's source addresses

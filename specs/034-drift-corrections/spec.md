@@ -42,6 +42,16 @@ code before it is built, and restates or drops any that does not hold.
   off, as the original? → A: No: it is not ready for real money until they are set (FR-013).
 - Q: Do the four proposed glossary terms stand (caller's address, source addresses, deposit
   captured over a limit, kind of game)? → A: All four, as proposed.
+- Q: A capture after a failure or an expiry needs the deposit's workflow to take a command after it
+  has ended; ankka 0.18 allows that but does not document or test it. Rely on it? → A: No. A failed
+  or expired deposit's workflow pauses and never ends, so a late capture is an ordinary command
+  (research R2).
+- Q: eitheror's own games and the simulator's carry the categories `slots`, `table` and `pools`,
+  which the original's table does not hold. → A: A category that is already a kind maps to itself;
+  `pools` maps to none and counts in full (FR-010).
+- Q: The game provider reads a player's profile from `players` on a route that refuses it. Fix it
+  here? → A: Investigate, and fix here if it touches money or stops free rounds being created. It
+  does: the provider's profile read is answered an error (FR-018).
 - Q: Do service routes go on admitting any service of the project? → A: No. Services name their
   callers or otherwise restrict access (Trevor, 2026-12-04; FR-011).
 
@@ -94,6 +104,10 @@ player's winnings arrive once, in the place the reward names.
 - added `features/game-provider/rounds.feature`: a credit with no debit in its round, in a game session opened with free rounds, is counted to the free rounds and credits no real balance
 - changed `features/game-provider/free-rounds.feature`: free rounds asked for a player known to the game provider are created under the reward's id and their status reported back
 - added `features/game-provider/free-rounds.feature`: free rounds the game provider reports finished are read as finished
+- added `features/rewards/free-rounds.feature`: free rounds the game provider reports finished stay live and are not cancelled
+- added `features/rewards/free-rounds.feature`: free rounds nothing was played on are not asked about at the game provider and expire unused
+- added `features/game-provider/reads.feature`: a player profile read is answered from the brand's player records, which admit the game provider alone
+- added `features/players/games-played.feature`: a game the game provider reports launched is listed as recently played
 - added `features/rewards/free-rounds.feature`: free rounds partly played that the game provider has reported finished for five minutes are paid in full and completed before their expiry
 - added `features/rewards/free-rounds.feature`: free rounds the game provider reported finished less than five minutes ago stay live
 - added `features/rewards/free-rounds.feature`: a batch of free rounds the game provider reports as one round is paid in full once the game provider reports it finished
@@ -121,6 +135,7 @@ category, bet 100: wagering moves by 10.
 - added `features/game-provider/rounds.feature`: a bet is sent to the wallet with the kind of game the brand sets a contribution rate for
 - added `features/game-provider/rounds.feature`: a bet on a game whose category maps to no kind is sent with no kind and counts in full
 - added `features/game-provider/rounds.feature`: every category the game provider lists maps to one kind a brand sets a contribution rate for, or to none
+- added `features/game-provider/rounds.feature`: a game whose category is itself a kind is sent with that kind
 
 ---
 
@@ -140,6 +155,7 @@ project: refused. From each service it names: admitted as before.
 - added `features/brands/access.feature`: one part of a brand is refused by a part that does not name it
 - added `features/brands/access.feature`: a part of a brand that faces the internet is refused the wallet's service routes with no sign-in
 - added `features/brands/access.feature`: no service route admits a caller for being part of the brand alone
+- added `features/brands/access.feature`: a service route nothing calls admits no part of the brand
 
 ---
 
@@ -163,11 +179,14 @@ refused, and the payment does not move.
 - added `features/players/caller-address.feature`: a request forwarded through several hops is read at the entry the platform's edge added
 - added `features/players/caller-address.feature`: a forged forwarded address does not change the country a player is judged by
 - added `features/payments/cashier.feature`: a deposit's customer address is the address the platform's edge saw, whatever the request claims
+- added `features/players/deposit-start.feature`: a deposit started from the player site carries the player's own address to the payment provider
+- added `features/players/caller-address.feature`: an address the player site states is believed, and the same statement from any other caller is not
+- added `features/brands/manifest.feature`: an installation marked for tests is refused a brand marked for real money
 - added `features/attribution/landing.feature`: a click's address is the one the platform's edge saw, whatever the request claims
 - added `features/payments/providers.feature`: a webhook from outside a payment provider's configured source addresses is refused so that it is sent again, and moves nothing
 - added `features/payments/providers.feature`: a webhook from inside a payment provider's configured source addresses is applied
 - added `features/payments/providers.feature`: a webhook of a payment provider with no source addresses configured is admitted from any address
-- added `features/payments/providers.feature`: an installation taking real money with an unsigned payment provider enabled and no source addresses may not take real money
+- changed `features/brands/manifest.feature`: a brand marked for real money is refused on an installation that is not fit for it
 
 ---
 
@@ -186,6 +205,7 @@ retention are set.
 
 - added `features/brands/access.feature`: an operators' realm refuses further sign-ins after repeated failures and keeps its record of sign-ins for ninety days
 - added `features/brands/access.feature`: a brand's player realm keeps its record of sign-ins for ninety days
+- added `features/brands/access.feature`: a realm that already exists is brought to the same settings when its brand is next applied, and a second time changes nothing
 
 ---
 
@@ -197,13 +217,17 @@ retention are set.
   reverse.
 - A payment refunded or charged back, then "captured" again: not superseded; only failed and
   expired are.
-- Gigadat's source addresses are not configured: the check is off, as in the original, and the
-  installation's readiness for real money says so (FR-013).
+- Gigadat's source addresses are not configured: the check is off, as in the original, and a
+  real-money brand is refused on that installation (FR-013).
+- The installation's edge sits behind another hop that the edge sees as the sender (a load
+  balancer): the last forwarded entry is then that hop's, not the sender's. This is checked on the
+  installation with one request before any source address is configured or a real-money brand is
+  applied (quickstart), and corrected in the platform's edge, not by a longer rule here.
 - Gigadat's source addresses are malformed: the gateway does not start.
 - The provider reports free rounds finished and a round settles a moment later: the five minutes
   let it land first; a round that settles after finalisation is still paid as spec 011 FR-024 says.
-- The provider reports finished for a reward nothing was played on: it is finalised with no
-  winnings.
+- The provider reports finished for a reward nothing was played on: the reward is not asked about,
+  and expires unused at its expiry.
 - A free-rounds session's win with no bet arrives when the session's reward has already been
   finalised: it is paid as a late round, to the place the reward names.
 - A service is added that calls an existing service route: the route refuses it until the route
@@ -217,9 +241,9 @@ retention are set.
 
 **Deposits (amends specs 004, 005, 002, 010)**
 
-- **FR-001**: Abandoning a deposit MUST record when it was abandoned and MUST NOT end the payment
-  or publish a payment-failed fact. The payment stays open until its provider answers or its expiry
-  passes.
+- **FR-001**: Abandoning a deposit MUST record when it was abandoned and MUST NOT end the payment.
+  Nothing is published for it: no outcome reaches the brand. The payment stays open until its
+  provider answers or its expiry passes.
 - **FR-002**: A capture for a payment that failed or expired MUST be applied: the wallet is
   credited under the payment's key, the payment becomes captured, and the failure it replaces is
   kept on the payment (its status, code and reason) and returned by the payment's read with the
@@ -230,15 +254,16 @@ retention are set.
   MUST always open a responsible-gambling case of kind deposit limit, opened by the system, open
   for an operator's review, naming the player, the payment, the amount and the limit breached. What happens to the
   money is the brand's setting, one of two: *credit* (the wallet is credited; the default, and the
-  original's behaviour) or *refuse* (the wallet is not credited and the payment ends refused, for
-  an operator to refund at the provider). There is no setting that refuses without a case. The
+  original's behaviour) or *refuse* (the wallet is not credited; the payment stays captured and reads as not credited,
+  with the reason, for an operator to refund at the provider). There is no setting that refuses without a case. The
   setting is changed by an operator holding the brand's configuration permission, in the
   backoffice, and each change is audited. One capture opens one case, however often it is
-  delivered.
+  delivered. The automatic refund at the provider that specs 004 (FR-021) and 010 (FR-013) describe
+  was never built and is not built here: the case is what tells an operator to refund.
 
 - **FR-017**: A deposit a provider has captured for a player on a break or self-excluded MUST NOT
-  be credited, whatever the brand's setting, and MUST open a case, opened by the system, naming the
-  player, the payment and the amount, for an operator to refund at the provider. One capture opens
+  be credited, whatever the brand's setting, and MUST open a case of kind deposit refused, opened by
+  the system, naming the player, the payment and the amount, for an operator to refund at the provider. One capture opens
   one case.
 
 **Free rounds (amends specs 003, 011, 020)**
@@ -246,13 +271,15 @@ retention are set.
 - **FR-005**: A win with no bet for its round, in a game session opened with a free-rounds reward,
   MUST be counted to that reward and MUST NOT be credited to real balance.
 - **FR-006**: The game provider's status for a free-rounds grant MUST distinguish finished from
-  processing, and a brand's read of the grant MUST return it.
+  processing, and a brand's read of the grant MUST return it. Rewards MUST read finished as a
+  status of live free rounds, never as a reason to cancel them.
 - **FR-007**: A free-rounds reward that is partly played MUST be finalised once its provider has
   reported it finished for five minutes, whatever its expiry. The reward is asked about at the
-  provider no more often than every two minutes, and only while partly played.
+  provider no more often than every two minutes, and only while partly played. A reward nothing
+  was played on is not asked about and expires unused, as in the original.
 - **FR-008**: A finalised free-rounds reward whose winnings payment has not started MUST have it
-  started without anyone acting: by the reward's clock, at start-up, or by any later round. The
-  payment is made once (constitution II).
+  started without anyone acting, by a clock of the reward's own that survives a restart at any
+  point of the finalisation. The payment is made once (constitution II).
 - **FR-009**: The game provider simulator MUST be able to play what FR-005 to FR-007 need: a free
   round's win sent as a free credit, a trailing free credit of zero after a winning free round, a
   batch reported as one round, and a spent grant reported finished.
@@ -261,28 +288,45 @@ retention are set.
 
 - **FR-010**: The game's kind sent with a bet MUST be one of the kinds a brand sets a contribution
   rate for (slots, table, live dealer, poker, sports, bingo), mapped from the provider's category by
-  the original's table; a category the table does not hold counts in full.
+  the original's table; a category that is itself one of those kinds maps to itself; any other
+  category counts in full.
 
 **Callers (amends specs 001, 008, 006, 012, 005)**
 
 - **FR-011**: Every route of the service class MUST name the services it admits. No route admits a
   caller for being in the project. A check that runs with the build MUST fail when a service-class
   route admits by project alone. Granted routes keep admitting their grantees; callers outside a
-  cluster stay admitted as local.
-- **FR-012**: The caller's address MUST be the one the platform's edge saw: the test address header
-  is honoured only on an installation marked for tests; otherwise the edge's own header, else the
-  last forwarded entry. This holds for registration, sign-in, the session's recorded address, the
-  geography lookup, a deposit's customer address and a tracked click's address.
+  cluster stay admitted as local. A route nothing calls admits no service. The house provider names
+  the games it admits from its configuration. A status route an operator reads is admitted by the
+  operator's sign-in alone.
+- **FR-012**: The caller's address MUST be the one the platform's edge saw: the last forwarded
+  entry, which the edge appends. Any other statement of the address is believed only from the
+  brand's own player site server, which is an authenticated caller. The test address header is
+  honoured only on an installation marked for tests, and such an installation cannot run a
+  real-money brand. This holds for registration, sign-in, the session's recorded address, the
+  geography lookup, a tracked click's address and a deposit's customer address, which is the
+  player's own address carried from the player site through the deposit's start.
 - **FR-013**: Gigadat's webhook MUST be refused, with an answer that makes Gigadat retry, when its
   sender's address is outside the configured source addresses. An empty configuration turns the
   check off; a malformed one stops the gateway starting. An installation that takes real money with
-  Gigadat enabled and no source addresses is reported as not ready.
+  Gigadat enabled and no source addresses is refused a real-money brand by the modules tool. The
+  vendor's agent does not run that check, as it does not yet report erasure; until it does, a
+  real-money brand is applied with the tool.
+
+**The game provider's reads of a player (amends specs 003, 008)**
+
+- **FR-018**: `players` MUST serve the game provider, and no other caller, the profile fields a
+  launch, a session check and the provider's profile read need (default currency, country, date of
+  birth, time of registration), and MUST accept from it that a game was played, for the player's
+  recently played list. Today both calls are refused, so the provider's profile read is answered an
+  error, a session check answers a default country, and nothing is recorded as recently played.
 
 **Realm (amends spec 001)**
 
 - **FR-014**: The operators' realm MUST lock out repeated failed sign-ins with the original's
   settings, and MUST keep sign-in events for ninety days; a brand's player realm template MUST keep
-  them for ninety days.
+  them for ninety days. A realm that already exists MUST be brought to these settings the next time
+  its realm step runs, and a second run changes nothing.
 **Evidence**
 
 - **FR-015**: Each correction MUST be verified against this repository's code and the original at
@@ -303,6 +347,15 @@ retention are set.
   exist, chosen per brand, and the refusal opens a case too.
 - **A deposit captured for a player on a break or self-excluded opens a case (FR-017).** It is
   refused as before; the case is new, so the payment is not left unseen at the provider.
+- **The caller's address is the last forwarded entry only (FR-012).** The original prefers the
+  edge's own header; ankka's edge sets none, so a caller could. Here that header is believed only
+  from the brand's own player site.
+- **A deposit carries the player's address to the provider (FR-012).** Today the provider is sent
+  the cluster's own address, as `players` starts the deposit; the original's site called the
+  cashier itself.
+- **A category that is itself a kind maps to itself (FR-010).** The original has only ST8's
+  categories; eitheror's own games name theirs by kind.
+- **A captured deposit that is refused opens a case of a new kind, deposit refused (FR-017).**
 - **Not ready without Gigadat's source addresses (FR-013).** The original starts and leaves the
   check off. Here the installation's readiness says so, as it says of every other fact a real-money
   brand needs.
@@ -325,11 +378,11 @@ player sign-in.
 
 ### Key Entities
 
-- **Brand configuration**: gains what the brand does with a deposit captured over a limit.
 - **Responsible-gambling case**: gains the kind deposit limit, opened by the system.
 - **Payment**: gains the time it was abandoned and the failure a capture superseded.
 - **Free-rounds reward**: gains what its provider last reported and since when.
 - **Service route**: gains the names of the services it admits.
+- **Brand settings of responsible gambling**: hold the brand's choice for a deposit captured over a limit.
 - **Caller's address**: the address the platform's edge saw for a request.
 
 ## Success Criteria *(mandatory)*
@@ -357,9 +410,9 @@ player sign-in.
 
 - The original at `3eac7e33a` (2026-12-04) is the reference; later changes to it are a later
   comparison's.
-- The platform's edge sets its own header for the caller's address and appends to the forwarded
-  chain; the plan confirms which header ankka's ingress sets and whether a web-hosted server's call
-  carries the browser's address.
+- The platform's edge appends the peer it accepted the connection from to the forwarded chain and
+  sets no header of its own (ankka's documentation; research R12). Whether that peer is the sender
+  on the GKE installation is checked there before real money.
 - An installation says whether it is for tests through the same settings that say whether a brand
   may take real money.
 - The original's table of provider categories (27 of ST8's, to five kinds) is carried as it stands;

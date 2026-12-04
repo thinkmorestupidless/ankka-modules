@@ -1577,3 +1577,7 @@ A deposit a payment provider has already captured whose amount exceeds what rema
 What a brand sets a contribution rate for: slots, table, live dealer, poker, sports or bingo. The game provider's category for a game maps to one kind or to none.
 
 Avoid: game type
+
+### deposit refused case
+A case responsible gambling opens by itself when a deposit a payment provider has captured is not credited because the player is on a break or self-excluded. It names the payment and the amount, so an operator refunds it at the payment provider. It carries no end and suppresses nothing.
+

@@ -93,3 +93,14 @@ Feature: The right person reaches the right brand
     Given the player realm of a new brand
     When its settings are read
     Then its record of sign-ins is kept for ninety days
+
+  Scenario: a service route nothing calls admits no part of the brand
+    Given a service route no part of the brand calls
+    When any part of the brand calls it
+    Then it is refused
+
+  Scenario: a realm that already exists is brought to the same settings when its brand is next applied, and a second time changes nothing
+    Given an operators' realm made before these settings
+    When a brand is applied
+    Then the realm refuses further sign-ins after repeated failures and keeps its record of sign-ins for ninety days
+    And applying the brand again changes nothing in the realm

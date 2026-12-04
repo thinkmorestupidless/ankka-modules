@@ -41,3 +41,8 @@ Feature: A player starts a deposit at the brand
     Given the player started a deposit of "5000" minor units of "EUR" under the request id "r-1"
     When the player starts a deposit of "9000" minor units of "EUR" under the request id "r-1"
     Then the player is refused naming the request id "r-1"
+
+  Scenario: a deposit started from the player site carries the player's own address to the payment provider
+    Given a player signed in at the player site
+    When they start a deposit
+    Then the cashier session is created with the address the platform's edge saw for the player as the customer address
