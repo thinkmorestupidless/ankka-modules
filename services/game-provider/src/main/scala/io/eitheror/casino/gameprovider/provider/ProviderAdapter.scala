@@ -29,6 +29,8 @@ final case class ListedGame(code: String, fields: GameFields)
 object BonusStatus:
   val Active        = "active"
   val Processing    = "processing"
+  /** Every round of the grant spent (spec 034 FR-006): ST8's `finished`. */
+  val Finished      = "finished"
   val Rejected      = "rejected"
   val Failed        = "failed"
   val Cancelled     = "cancelled"

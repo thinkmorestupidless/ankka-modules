@@ -41,11 +41,13 @@ class FreeRoundsFeatures extends ProviderFeatures("free-rounds.feature"):
     assert(kit.st8.badSignatures.isEmpty, "signed with the brand's operator key")
   }
 
-  Then("their status is reported back as active, processing, rejected, failed, cancelled or not configured") { () =>
+  Then("their status is reported back as active, processing, finished, rejected, failed, cancelled or not configured") { () =>
     assertEquals(last.status, 200, last.text)
     assertEquals(last.json.text("status"), Some(BonusStatus.Active))
-    kit.st8.bonusStatus = "rejected"
-    assertEquals(rewards("GET", s"/bonuses/$grant").json.text("status"), Some(BonusStatus.Rejected))
+    for (word, status) <- Seq("processing" -> BonusStatus.Processing, "finished" -> BonusStatus.Finished, "rejected" -> BonusStatus.Rejected,
+        "error" -> BonusStatus.Failed, "canceled" -> BonusStatus.Cancelled) do
+      kit.st8.bonusStatus = word
+      assertEquals(rewards("GET", s"/bonuses/$grant").json.text("status"), Some(status), word)
     provider = "nova"
     assertEquals(create().json.text("status"), Some(BonusStatus.NotConfigured))
   }
@@ -94,4 +96,18 @@ class FreeRoundsFeatures extends ProviderFeatures("free-rounds.feature"):
     rewards("GET", s"/spin-values?gameCodes=${id("g1")},${id("g2")}&currency=EUR")
     assertEquals(last.json.strings("values"), Vector("0.10", "0.20", "0.50"))
     assertEquals(kit.st8.offerRequests.size, 1, "the second ask was answered from the day's cache")
+  }
+
+  // ── finished (spec 034 FR-006, research R8) ───────────────────────────────────────────────────
+
+  Given("free rounds the game provider reports finished") { () =>
+    assertEquals(create().json.text("status"), Some(BonusStatus.Active))
+    kit.st8.bonusStatus = "finished"
+  }
+
+  When("the brand's rewards read their status") { () => rewards("GET", s"/bonuses/$grant") }
+
+  Then("they are answered finished") { () =>
+    assertEquals(last.status, 200, last.text)
+    assertEquals(last.json.text("status"), Some(BonusStatus.Finished))
   }

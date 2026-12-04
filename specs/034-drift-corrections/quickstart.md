@@ -44,6 +44,13 @@ just backoffice-test && just backoffice-features     # the credit-or-refuse choi
 just features                                        # 0 findings
 ```
 
+### Applying to a brand: rewards before or with game-provider
+
+game-provider now answers a free-rounds grant `finished` (FR-006). A rewards service that does not
+know the word reads it as an error and, during a create's poll, cancels the reward
+`provider_failed` (research R8). Apply rewards first, or both in the same apply; never
+game-provider alone.
+
 ## 5. On an installation, before real money (needs Trevor)
 
 1. **The edge's forwarded entries.** Send one request to a public route from a known address and

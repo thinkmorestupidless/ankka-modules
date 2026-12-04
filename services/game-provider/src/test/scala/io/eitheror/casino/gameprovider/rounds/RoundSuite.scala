@@ -122,6 +122,17 @@ class RoundSuite extends munit.FunSuite with LogCapturing:
     assertEquals(s.walletTransactionIds, Vector.empty)
   }
 
+  test("a credit recorded on a round tagged with no debit settles win with no stake and no real parts (spec 034 FR-005)") {
+    val k = kit
+    k.call(Round.tagFreeRounds)(TagFreeRounds(opening, "grant-1"))
+    val r = k.call(Round.record)(RecordTransaction(opening, ProviderTransaction("c-1", "free_credit", 500, None, Vector.empty, ok(1000), at)))
+    val s = r.eventOfType[RoundEvent.RoundSettled].summary
+    assertEquals(s.freeRoundsGrant, Some("grant-1"))
+    assertEquals((s.outcome, s.win, s.stake), (Outcome.Win, 500L, 0L))
+    assertEquals((s.realStake, s.realWin), (Some(0L), Some(0L)))
+    assertEquals(s.walletTransactionIds, Vector.empty)
+  }
+
   test("an unacknowledged callback records no transaction, and is cleared when its retry is recorded") {
     val k     = kit
     val entry = UnacknowledgedEntry("c-1", "credit", "credit", 500, "wallet unreachable", "{}", at)

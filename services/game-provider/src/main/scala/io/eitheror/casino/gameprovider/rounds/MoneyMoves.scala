@@ -78,6 +78,15 @@ final class MoneyMoves(provider: String, components: ComponentClient, wallet: Wa
   private def credit(job: BetJob): Either[String, Moved] =
     // The round's open bets: every debit answered before this credit was recorded before its answer (R18).
     val state = round(job.roundEntity).call(Round.get).invoke()
+    Settlement.creditOnly(state, job.amount, job.freeRoundsGrant) match
+      case Some(grant) =>
+        // A win with no debit in a free-rounds session (spec 034 FR-005): the round is tagged as a free debit tags it, and
+        // nothing is credited; its win travels on `round_settled` with the grant. A re-run finds the round tagged.
+        round(job.roundEntity).call(Round.tagFreeRounds).invoke(TagFreeRounds(Openings.catalogued(components, job.opening), grant)): Unit
+        balance(job).map(b => Moved(RecordTransaction(job.opening, tx(job, job.amount, Vector.empty, ok(job, b)))))
+      case None => settleCredit(job, state)
+
+  private def settleCredit(job: BetJob, state: RoundState): Either[String, Moved] =
     val plan  = Settlement.credit(state.openBets, job.key, job.amount, state.freeRoundsGrant.isDefined)
     settle(plan, job, ref(job, state.sessionId.getOrElse(job.sessionId))).flatMap { settled =>
       after(settled.lastBalances, job).map(b =>

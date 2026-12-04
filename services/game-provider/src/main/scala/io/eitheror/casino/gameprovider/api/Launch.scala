@@ -7,6 +7,7 @@ import io.eitheror.casino.gameprovider.Json
 import io.eitheror.casino.gameprovider.Json.*
 import io.eitheror.casino.gameprovider.api.Context.*
 import io.eitheror.casino.gameprovider.api.callbacks.Callbacks
+import io.eitheror.casino.gameprovider.catalogue.ContributionKind
 import io.eitheror.casino.gameprovider.clients.*
 import io.eitheror.casino.gameprovider.players.*
 import io.eitheror.casino.gameprovider.provider.LaunchRequest
@@ -79,7 +80,9 @@ final class Launch(ctx: Context):
 
     val token  = UUID.randomUUID().toString
     val ticket = ctx.components.forKeyValueEntity(EntityId(token))
-    ticket.call(Ticket.issue).invoke(IssueTicket(provider, playerId, gameId, game.flatMap(_.fields.map(_.category)), "", currency, grant, demo, ctx.now())): Unit
+    // The ticket carries the kind of game a brand sets a contribution rate for, not the provider's category (spec 034 FR-010).
+    val kind = game.flatMap(_.fields).flatMap(f => ContributionKind.of(f.category))
+    ticket.call(Ticket.issue).invoke(IssueTicket(provider, playerId, gameId, kind, "", currency, grant, demo, ctx.now())): Unit
 
     val request = LaunchRequest(
       gameCode = gameId, currency = currency, token = token, playerId = playerId, funMode = demo, siteId = configuration.site,

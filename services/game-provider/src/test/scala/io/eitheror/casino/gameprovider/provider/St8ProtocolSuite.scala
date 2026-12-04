@@ -61,3 +61,8 @@ class St8ProtocolSuite extends munit.FunSuite with LogCapturing:
   test("only debit, credit, cancel, buyin and payout move money") {
     assertEquals(Callback.values.filter(Callback.movesMoney).map(_.wire).toSet, Set("debit", "credit", "cancel", "buyin", "payout"))
   }
+
+  test("a bonus instance ST8 reports finished is read as finished, not processing (spec 034 FR-006)") {
+    val answer = Json.parseObject("""{"status":"ok","bonus":{"instances":[{"player":"p-1","status":"finished"}]}}""")
+    assertEquals(St8Adapter.bonusStatus(answer), "finished")
+  }
