@@ -279,3 +279,21 @@ Each one's `port/DescriptionSuite` replays every recording here against it, thro
 `contract.port.DescriptionCheck`: a recorded call to one of its player routes must answer a status
 the description names, or one of the platform's own, with a body its schema admits. The routes no
 recording calls are listed, per service, in `unrecorded-player-routes/` (its `README.md`).
+
+## To retake at 3eac7e33a
+
+Recordings the original changed under after they were taken (spec 034). Each one's parity test names
+it as a divergence, "spec 034: retaken at the new pin", until it is recorded again from the original at
+`3eac7e33a` or later.
+
+- psp-gateway, Gigadat (`<scenario>/gigadat.json`; d31dcc46d: Gigadat names the reference
+  `?transaction=`, and the webhook is refused `403 forbidden` from outside `GIGADAT_WEBHOOK_SOURCE_IPS`;
+  retake with the reference as `transaction`, and add a recording from outside the list):
+  - a provider's webhook reporting the withdrawal's outcome tells the brand once with the provider's reference (completed)
+  - a provider's webhook reporting the withdrawal's outcome tells the brand once with the provider's reference (failed)
+  - a verified webhook reporting success tells the cashier the payment is captured, once, and the provider session records it delivered
+  - a webhook for a reference the gateway does not know is acknowledged and moves nothing
+  - a webhook reporting a failure tells the cashier the payment failed with the provider's code and a reason a player can read
+  - a webhook reporting a status that is not final leaves the provider session open and the cashier untold
+  - a webhook whose signature does not verify is refused as a bad request, logged, and moves nothing
+  - the same webhook arriving again for a captured provider session is acknowledged and the cashier is not told twice
