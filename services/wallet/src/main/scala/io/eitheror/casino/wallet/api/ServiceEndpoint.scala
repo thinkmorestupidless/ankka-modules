@@ -24,9 +24,10 @@ import java.time.Instant
 import io.eitheror.casino.contract.http.Json
 
 /**
- * The routes of the project's own services (`Routes.service()`, no token: the caller's identity is
- * the platform's) and the two routes the brand grants `payments`/`merchant` (spec 001 FR-016), under
- * `/v1/casino/brands/<brand>`. The brand is this project's, fixed in the prefix: another brand's path
+ * The routes of the project's own services (no token: the caller's identity is the platform's) and
+ * the two routes the brand grants `payments`/`merchant` (spec 001 FR-016), under
+ * `/v1/casino/brands/<brand>`. Each route group names the services that call it, and no other
+ * (spec 034 FR-011, research/callers.md rows 15 to 21); a route nothing calls admits no one. The brand is this project's, fixed in the prefix: another brand's path
  * matches no route (FR-032, spec 001 FR-005).
  *
  * Thin: boundary checks (key present, amount whole, currency a code); every rule is the entity's. A
@@ -43,8 +44,8 @@ final class ServiceEndpoint(
      * told its own): the brand's project is its slug; the integration kit's is `local`.
      */
     project: String = "",
-    /** Who may read `wallet/status` (spec 030 W4): the project's services, and the operators `WalletService` names. */
-    statusAcl: Acl = Routes.service(),
+    /** Who may read `wallet/status` (spec 030 W4): the operators `WalletService` names, and no service (spec 034 FR-011, D7). */
+    statusAcl: Acl = Acl.DenyAll,
     /**
      * The grants the brand makes on this service's routes: the modules' (Layout.BrandGrantsMade); a
      * kit gives the pool's clearing its grant on the clearing routes (spec 022 FR-013), as a brand
@@ -54,7 +55,24 @@ final class ServiceEndpoint(
 ) extends HttpEndpoint(s"/v1/casino/brands/$brand"):
   import ServiceEndpoint.{*, given}
 
-  val acl: Acl = Routes.service()
+  /** Every route names its callers in a `withAcl` group below; nothing is admitted by the endpoint alone. */
+  val acl: Acl = Acl.DenyAll
+
+  // ── who calls which routes (spec 034 FR-011; research/callers.md row 16) ──
+  private val gameProvider        = Routes.serviceOf("game-provider")
+  private val gameProviderRewards = Routes.serviceOf("game-provider", "rewards")
+  private val rewards             = Routes.serviceOf("rewards")
+  private val payouts             = Routes.serviceOf("payouts")
+  private val payoutsSupport      = Routes.serviceOf("payouts", "support-agent")
+  private val gameProviderSupport = Routes.serviceOf("game-provider", "support-agent")
+  private val supportAgent        = Routes.serviceOf("support-agent")
+  private val exchange            = Routes.serviceOf("exchange")
+  /**
+   * Spec 002's routes no service calls (bet switches, adjustments, lifetime totals, sums): the
+   * backoffice reaches adjustments and lifetime totals on the operator prefix. Spec 002 gives them a
+   * caller when one needs them (spec 034 D6).
+   */
+  private val noCaller            = Acl.DenyAll
 
   private val transactions = views.forView(TransactionsView)
   private val sums         = views.forView(SumsView)
@@ -85,6 +103,7 @@ final class ServiceEndpoint(
 
   // ── bets (game-provider) ──────────────────────────────────────────────────
 
+  withAcl(gameProvider) {
   postBody("/wallets/{player}/{currency}/bets") { (player: String, currency: String, r: BetRequest) =>
     money(currency) {
       for k <- key(r.key); a <- amount(r.amount) yield
@@ -107,13 +126,19 @@ final class ServiceEndpoint(
     money(currency)(key(r.key).map(k => wallet(player, currency).call(WalletEntity.settleLoss).invoke(SettleLoss(k, r.roundId, clock(), r.betKey, label(r.gameRoundId), label(r.sessionId)))))
   }
 
+  }
+
+  withAcl(gameProviderRewards) {
   postBody("/wallets/{player}/{currency}/provider-credits") { (player: String, currency: String, r: ProviderCreditRequest) =>
     money(currency)(for k <- key(r.key); a <- amount(r.amount) yield
       wallet(player, currency).call(WalletEntity.providerCredit).invoke(ProviderCredit(k, a, r.providerRef, r.reason, r.actor, clock())))
   }
 
+  }
+
   // ── restricted funds (rewards) ────────────────────────────────────────────
 
+  withAcl(rewards) {
   postBody("/wallets/{player}/{currency}/awards") { (player: String, currency: String, r: AwardRequest) =>
     money(currency) {
       for k <- key(r.key); a <- amount(r.amount) yield
@@ -151,6 +176,9 @@ final class ServiceEndpoint(
     Wire.json(200, wallet(player, currency).call(WalletEntity.restrictedFundsStatus).invoke())
   }
 
+  }
+
+  withAcl(noCaller) {
   putBody("/wallet-config/bet-switches") { (r: BetSwitchesRequest) =>
     val by = caller match
       case Caller.Service(_, name) => name
@@ -159,19 +187,28 @@ final class ServiceEndpoint(
       .invoke(SetBetSwitches(r.contributionRateByGameType, r.bonusWageringCounts, r.partialSplitsAllowed, r.maxConcurrentAwards, by, clock())))
   }
 
+  }
+
   // ── holds (payouts) ───────────────────────────────────────────────────────
 
+  withAcl(payouts) {
   postBody("/wallets/{player}/{currency}/holds") { (player: String, currency: String, r: HoldRequest) =>
     money(currency)(for k <- key(r.key); a <- amount(r.amount) yield
       wallet(player, currency).call(WalletEntity.hold).invoke(Hold(k, a, r.playerConfirmed, clock())))
   }
 
+  }
+
+  withAcl(payoutsSupport) {
   get("/wallets/{player}/{currency}/holds/preview") { (player: String, currency: String) =>
     AmountText(query.required[String]("amount")).minorUnits match
       case Left(e)  => Wire.invalidAmount(e)
       case Right(a) => Wire.json(200, wallet(player, currency).call(WalletEntity.previewHold).invoke(PreviewHold(a.value)))
   }
 
+  }
+
+  withAcl(payouts) {
   /** `requestId` rides in the body for the same reason as the grant (two path parameters at most). */
   postBody("/wallets/{player}/{currency}/holds/release") { (player: String, currency: String, r: HoldLifecycleRequest) =>
     money(currency) {
@@ -190,8 +227,11 @@ final class ServiceEndpoint(
     money(currency)(key(r.key).map(k => wallet(player, currency).call(WalletEntity.reverse).invoke(Reverse(k, r.requestId, clock()))))
   }
 
-  // ── adjustments (support-agent) ───────────────────────────────────────────
+  }
 
+  // ── adjustments: no service calls them (the backoffice's go to the operator prefix) ──
+
+  withAcl(noCaller) {
   postBody("/wallets/{player}/{currency}/adjustments") { (player: String, currency: String, r: AdjustRequest) =>
     money(currency) {
       for
@@ -203,36 +243,40 @@ final class ServiceEndpoint(
     }
   }
 
+  }
+
   // ── reads ─────────────────────────────────────────────────────────────────
 
+  withAcl(gameProviderSupport) {
   get("/wallets/{player}/{currency}/balance") { (player: String, currency: String) =>
     Wire.json(200, wallet(player, currency).call(WalletEntity.balance).invoke())
   }
+  }
 
+  withAcl(Routes.playersOnly) {
   get("/wallets/{player}/{currency}/deposit-sums") { (player: String, currency: String) =>
     Wire.json(200, wallet(player, currency).call(WalletEntity.depositSums).invoke(DepositSumsAt(clock())))
   }
+  }
 
+  withAcl(noCaller) {
   get("/wallets/{player}/{currency}/lifetime-totals") { (player: String, currency: String) =>
     val id = s"$player/$currency"
     Wire.json(200, lifetime.get(id).getOrElse(LifetimeTotals(id, 0L, 0L, 0L)))
   }
 
   get("/wallets/{player}/{currency}/sums") { (player: String, currency: String) =>
-    val kind = query.required[String]("type")
-    val from = query.optional[String]("from").getOrElse("0000-01-01")
-    val to   = query.optional[String]("to").getOrElse("9999-12-31")
-    val rows = sums.where(
-      jsonText("walletId") ++ sql" = ${s"$player/$currency"} AND " ++ jsonText("type") ++ sql" = $kind AND " ++
-        jsonText("day") ++ sql" >= $from AND " ++ jsonText("day") ++ sql" <= $to"
-    )
-    Wire.json(200, SumReply(kind, rows.map(_.total).sum, currency, rows.map(_.count).sum))
+    Wire.json(200, ServiceEndpoint.sum(sums, player, currency, query.required[String]("type"),
+      query.optional[String]("from").getOrElse("0000-01-01"), query.optional[String]("to").getOrElse("9999-12-31")))
+  }
   }
 
+  withAcl(supportAgent) {
   get("/wallets/{player}/{currency}/transactions") { (player: String, currency: String) =>
     Wire.json(200, TransactionsQuery.page(transactions, s"$player/$currency", query.optional[String]("type"),
       query.optional[String]("walletType"), query.optional[Long]("from"), query.optional[Long]("to"),
       query.optional[Int]("page").getOrElse(0), query.optional[Int]("pageSize").getOrElse(50)))
+  }
   }
 
   // ── spec 022: reservations (the exchange) ─────────────────────────────────
@@ -242,6 +286,7 @@ final class ServiceEndpoint(
     amount(a).flatMap(v => if v > 0 then Right(v) else Left(Wire.refusal("INVALID_REQUEST", s"the amount ${a.text} is not above zero",
       Map("amount" -> a.text))))
 
+  withAcl(exchange) {
   postBody("/wallets/{player}/{currency}/reservations") { (player: String, currency: String, r: ReservationRequest) =>
     money(currency)(for k <- key(r.key); a <- positive(r.amount) yield
       wallet(player, currency).call(WalletEntity.reserve).invoke(Reserve(k, a, clock())))
@@ -281,6 +326,7 @@ final class ServiceEndpoint(
           if !o.accepted then Wire.outcome(o, r.currency)
           else Wire.json(200, SettlementReply(SettlementBuyer(o.realBalance, o.reserved.getOrElse(0L), o.available.getOrElse(0L), o.transactionId),
             SettlementSeller(o.counterpartyRealBalance.getOrElse(0L), o.counterpartyTransactionId), r.currency)))
+  }
   }
 
   // ── spec 022: non-player accounts (FR-005 to FR-008, FR-012) ──────────────
@@ -403,7 +449,7 @@ final class ServiceEndpoint(
 
   // ── granted to payments/merchant (FR-022, FR-022a) ────────────────────────
 
-  withAcl(Routes.service(Some(GrantTarget.Route("wallet", "POST", "/v1/casino/brands/{brand}/wallets/{player}/{currency}/deposits")))) {
+  withAcl(Routes.granted(new GrantTarget.Route("wallet", "POST", "/v1/casino/brands/{brand}/wallets/{player}/{currency}/deposits"))) {
     postBody("/wallets/{player}/{currency}/deposits") { (player: String, currency: String, r: DepositRequest) =>
       money(currency) {
         for
@@ -418,7 +464,7 @@ final class ServiceEndpoint(
     }
   }
 
-  withAcl(Routes.service(Some(GrantTarget.Route("wallet", "POST", "/v1/casino/brands/{brand}/payments/{paymentId}/outcome")))) {
+  withAcl(Routes.granted(new GrantTarget.Route("wallet", "POST", "/v1/casino/brands/{brand}/payments/{paymentId}/outcome"))) {
     postBody("/payments/{paymentId}/outcome") { (paymentId: String, r: OutcomeRequest) =>
       if !Facts.outcomeKinds.contains(r.outcome) then Wire.refusal("INVALID_REQUEST", s"'${r.outcome}' is not a payment outcome")
       else if Facts.needsCurrency(r.outcome) && r.currency.forall(c => Currency.from(c).isLeft) then
@@ -444,6 +490,15 @@ object ServiceEndpoint:
   given JsonValueCodec[SettlementReply]           = Codecs.make[SettlementReply]
   given JsonValueCodec[AccountMoveReply]          = Codecs.make[AccountMoveReply]
   given JsonValueCodec[AccountBalanceReply]       = Codecs.make[AccountBalanceReply]
+
+  /** A sum by type over a date range of days, from the sums view (FR-029). */
+  def sum(rows: com.thinkmorestupidless.ankka.runtime.ViewQueries[SumRow], player: String, currency: String, kind: String, from: String,
+      to: String): SumReply =
+    val found = rows.where(
+      jsonText("walletId") ++ sql" = ${s"$player/$currency"} AND " ++ jsonText("type") ++ sql" = $kind AND " ++
+        jsonText("day") ++ sql" >= $from AND " ++ jsonText("day") ++ sql" <= $to"
+    )
+    SumReply(kind, found.map(_.total).sum, currency, found.map(_.count).sum)
 
   /** An account's balance as the service route answers it; an account no one has moved money through is not found. */
   def accountBalance(b: AccountBalance): Respond[Json] =

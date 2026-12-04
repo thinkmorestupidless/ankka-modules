@@ -59,9 +59,9 @@ object WalletService:
       : Seq[EndpointClients => HttpEndpoint] =
     def roles(clients: EndpointClients) = bags.fold(BrandRoles.of(clients.services, brand))(_(clients))
     Seq(
-    // spec 030 W4 (F): the views' freshness for an operator who may read the wallet, or for the project's services
+    // spec 030 W4 (F): the views' freshness for an operator who may read the wallet, and no service (spec 034 FR-011, D7)
     clients => ServiceEndpoint(clients.componentClient, clients.viewClient, brand, project = project,
-      statusAcl = Acl.anyOf(Routes.operatorMay(brand, "wallet.read", roles(clients), authenticate()), Routes.service()), grants = grants),
+      statusAcl = Routes.operatorMay(brand, "wallet.read", roles(clients), authenticate()), grants = grants),
     clients => OperatorEndpoint(clients.componentClient, clients.viewClient, brand, authenticate(), bags = roles(clients)),
     clients => PlayerEndpoint(clients.componentClient, clients.viewClient, brand, authenticate())
   )

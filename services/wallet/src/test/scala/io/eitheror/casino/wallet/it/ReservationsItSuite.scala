@@ -94,11 +94,11 @@ class ReservationsItSuite extends Harness:
   test("the transactions read lists a reservation with its reference; a hold preview answers against available; deposit sums are unchanged") {
     open("rv4", 1000)
     reserve("rv4", "o1", 600)
-    val page = eventually(send("GET", s"${wallet("rv4")}/transactions?type=reservation")._2)(field(_, "total").contains("1"))
+    val page = eventually(send("GET", s"${wallet("rv4")}/transactions?type=reservation", as = Caller.Service(Harness.Project, "support-agent"))._2)(field(_, "total").contains("1"))
     assert(page.contains("\"reference\":\"o1\""), page)
-    val preview = send("GET", s"${wallet("rv4")}/holds/preview?amount=500")._2
+    val preview = send("GET", s"${wallet("rv4")}/holds/preview?amount=500", as = Caller.Service(Harness.Project, "payouts"))._2
     assertEquals((field(preview, "refusal"), field(preview, "available")), (Some("INSUFFICIENT_FUNDS"), Some("400")))
-    val sums = send("GET", s"${wallet("rv4")}/deposit-sums")._2
+    val sums = send("GET", s"${wallet("rv4")}/deposit-sums", as = Caller.Service(Harness.Project, "players"))._2
     assert(!sums.contains("600"), sums)
   }
 

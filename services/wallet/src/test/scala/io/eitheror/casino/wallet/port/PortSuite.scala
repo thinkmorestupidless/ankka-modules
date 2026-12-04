@@ -35,7 +35,8 @@ class PortSuite extends Harness:
       var index      = 0
       val differences = Replay.run(recording, { request =>
         val t = WireTranslation.request(recording.scenario, index, request, brand)
-        val caller = if t.verb == "deposit" then Caller.Service("payments", "merchant") else Caller.Service("local", "game-provider")
+        // The caller research/callers.md names on the route (spec 034 FR-011); a route no service calls is refused, as the original's never was.
+        val caller = PortSuite.callers.collectFirst { case (verbs, name) if verbs(t.verb) => name }.getOrElse(Caller.Service(Harness.Project, "game-provider"))
         val (status, body) = send(t.request.method, t.request.path, t.request.body.map(_.toString), as = caller)
         val observed = Recording.Response(status, Option(body).filter(_.nonEmpty).map(WireTranslation.parse))
         val expected = recording.steps(index).response
@@ -48,3 +49,14 @@ class PortSuite extends Harness:
 
   for (name, blockedBy) <- Blocked.recordings do
     test(s"$name: blocked by $blockedBy".ignore) {}
+
+object PortSuite:
+  /** The service that calls each translated verb's route, as the wallet's ACLs name it (spec 034 FR-011). */
+  val callers: Vector[(Set[String], Caller)] = Vector(
+    Set("deposit") -> Caller.Service("payments", "merchant"),
+    Set("bonus/award", "bonus/forfeit", "cancel-bonus", "bonus/close-pending-cap", "bonus/switch", "bonus/status", "bonus") ->
+      Caller.Service(Harness.Project, "rewards"),
+    Set("create-withdrawal-request", "cancel-withdrawal-request", "reject-withdrawal-request", "fail-withdrawal-request",
+      "complete-withdrawal-request", "reverse-withdrawal-request") -> Caller.Service(Harness.Project, "payouts"),
+    Set("transactions") -> Caller.Service(Harness.Project, "support-agent")
+  )
