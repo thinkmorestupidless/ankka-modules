@@ -1,15 +1,17 @@
 package io.eitheror.casino.support.it
 
-/** The kit itself (T021): the service starts, answers its health, refuses with the agent off, and streams a turn. */
+/** The kit itself (T021): the service starts, refuses every service its health route, refuses with the agent off, and streams a turn. */
 class KitSuite extends munit.FunSuite with io.eitheror.casino.support.it.Held:
   override val munitTimeout = scala.concurrent.duration.Duration(120, "s")
   private lazy val kit = SharedKit.kit
 
   override def beforeEach(context: BeforeEach): Unit = kit.reset()
 
-  test("the health route answers the project's services"):
-    val r = kit.request("GET", "/v1/casino/agent-service/goldvibe/health", headers = kit.asService("players"))
-    assertEquals((r.status, r.str("status")), (200, "ok"))
+  test("the health route, which no service calls, admits no service of the brand (spec 034 FR-011, D6)"):
+    Vector("players", "backoffice", "support-agent").foreach { name =>
+      val r = kit.request("GET", "/v1/casino/agent-service/goldvibe/health", headers = kit.asService(name))
+      assertEquals(r.status, 403, s"$name: ${r.text}")
+    }
 
   test("the agent off is 503 agent_unavailable, before any model call"):
     kit.configure(_.copy(enabled = false)): Unit

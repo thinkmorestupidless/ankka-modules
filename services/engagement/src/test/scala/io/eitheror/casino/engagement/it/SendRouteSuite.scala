@@ -98,6 +98,18 @@ class SendRouteSuite extends munit.FunSuite with io.eitheror.casino.engagement.i
     assertEquals(to(p), Vector.empty)
   }
 
+  test("034 FR-011: a service of the brand that is not players is refused and nothing is sent") {
+    val p = facts.player("unnamed")
+    Vector("rewards", "support-agent", "player-site").foreach { name =>
+      val other = send(body(p, "PasswordResetRequest"), kit.asService(name))
+      assertEquals(other.status, 403, s"$name: ${other.text}")
+    }
+    val served = send(body(p, "PasswordResetRequest"))
+    assertEquals(served.status, 200, served.text)
+    Thread.sleep(300)
+    assertEquals(to(p).size, 1)
+  }
+
   test("a caller from another project is refused and nothing is sent; the link is in no log line above debug") {
     val p = facts.player("route")
     val other = send(body(p, "PasswordResetRequest"), kit.asService("players", project = "another-brand"))
