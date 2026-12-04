@@ -361,6 +361,9 @@ await bind("deposit.feature", ({ Background, Scenario, ScenarioOutline }) => {
     });
     Then("the cashier session is abandoned under its cashier ticket", () => {
       expect(w.doubles.askedOf("abandonCashier")[0]!.headers.cashierTicket).toBe(ticket());
+      // The payment stays open with the time it was abandoned (spec 034 FR-001).
+      const p = [...w.doubles.brand.payments.values()].at(-1)!;
+      expect(p).toMatchObject({ status: "AWAITING_REDIRECT", abandonedAt: expect.any(String) });
     });
   });
 

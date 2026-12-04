@@ -16,6 +16,7 @@ export const refusals = {
   timed_out: "The payment did not finish in time. Nothing was taken on our side.",
   payment_failed: "The payment was declined.",
   payment_expired: "The payment expired before it was finished.",
+  payment_not_credited: "The payment went through but was not added to your balance. Contact support.",
   wrong_brand: "This request is meant for another site.",
   unauthenticated: "Sign in to continue.",
   brand_not_found: "This site is not available.",

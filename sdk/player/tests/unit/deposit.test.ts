@@ -195,6 +195,15 @@ describe("the deposit behaviour", () => {
     }
   });
 
+  it("a payment captured and not credited by the brand's wallet fails as not credited with the wallet's reason, and the funds are not read again (spec 034 FR-004)", async () => {
+    const s = await atProvider();
+    const balances = s.d.askedOf("balance").length;
+    Object.assign(s.d.brand.payments.get(s.paymentId)!, { status: "COMPLETED", credit: "refused", creditReason: "OVER_LIMIT" });
+    await s.clock.advance(3000);
+    expect(s.dep.step()).toEqual({ kind: "failed", allowed: ["back", "close"], code: "payment_not_credited", fields: { creditReason: "OVER_LIMIT" } });
+    expect(s.d.askedOf("balance")).toHaveLength(balances);
+  });
+
   it("a read that fails is ignored and read again; twenty minutes from the submit with no outcome times out", async () => {
     const s = await atProvider();
     s.d.script("payment", { status: 503, body: { error: "TRY_AGAIN" } }, 1);
@@ -231,6 +240,10 @@ describe("the deposit behaviour", () => {
     await s.clock.settle();
     const ticket = [...s.d.brand.cashierSessions.keys()][0]!;
     expect(s.d.askedOf("abandonCashier")[0]!.headers.cashierTicket).toBe(ticket);
+    // An abandon is a mark: the payment stays open, and a capture arriving later still credits (spec 034 FR-001).
+    const p = s.d.brand.payments.get(s.paymentId)!;
+    expect(p.status).toBe("AWAITING_REDIRECT");
+    expect(p.abandonedAt).toEqual(expect.any(String));
     expect(s.site.currentDeposit).toBeUndefined();
     expect(s.dep.step().kind).toBe("closed");
   });
