@@ -37,6 +37,12 @@ class SuppressionSuite extends munit.FunSuite:
     assertEquals(Suppression.of(p), Suppression.Verdict(None, None, None))
   }
 
+  test("a deposit case the system opens, deposit_limit or deposit_refused, suppresses nothing (spec 034 FR-004, FR-017)") {
+    Seq("deposit_limit", "deposit_refused").foreach { t =>
+      assertEquals(Suppression.of(consented.copy(cases = Map("c-1" -> RgCase(t, None)))), Suppression.Verdict(None, None, None), t)
+    }
+  }
+
   test("operator: the messages consent withdrawn suppresses every channel") {
     val p = consented.copy(consents = consented.consents + ("messages" -> consent(false)))
     assertEquals(Suppression.of(p), all("operator"))

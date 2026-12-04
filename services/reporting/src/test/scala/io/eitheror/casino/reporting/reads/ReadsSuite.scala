@@ -131,6 +131,16 @@ class ReadsSuite extends munit.FunSuite:
     }
   }
 
+  test("spec 034: a deposit's case the system opens is a case row of its type, not a self-exclusion, a break or a feed entry") {
+    import PlayerLogEvent.*
+    Seq("deposit_limit", "deposit_refused").foreach { t =>
+      val opened = RgCaseOpened("f1", "p-1", s"c-$t", t, "system", None, false, at)
+      val rows   = ComplianceRows.of(1, opened).toVector.map((k, next) => k -> next(None))
+      assertEquals(rows, Vector(s"rg/c-$t" -> ComplianceRow(1, "rg", "p-1", t, Some(at), None, "", "system")), t)
+      assertEquals(Activities.ofPlayer(opened), None, t)
+    }
+  }
+
   test("T062: a case's opening and closing meet in one row; limits, self-exclusions and KYC decisions rows of their own") {
     import PlayerLogEvent.*
     def fold(es: PlayerLogEvent*): Map[String, ComplianceRow] = es.foldLeft(Map.empty[String, ComplianceRow]) { (m, e) =>
