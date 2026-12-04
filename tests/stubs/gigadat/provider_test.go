@@ -120,9 +120,10 @@ func mapStatus(status string) string {
 	return ""
 }
 
-// gatewayReads encodes a webhook as the stub delivers it and reads it as handler/gigadat.go:56-90
-// does: transactionId and status from the query, the rest from the body. Gigadat signs nothing; the
-// gateway only logs the cookie (handler/gigadat.go:84-87), so a recognised body is what "verifies".
+// gatewayReads encodes a webhook as the stub delivers it and reads it as handler/gigadat.go does since
+// d31dcc46d: the reference from the query's transaction, as Gigadat sends it, and the status there, the
+// rest from the body. Gigadat signs nothing and its cookie is its own tracking parameter, so a
+// recognised body is what "verifies" (the gateway's source-address check is not the stub's).
 func gatewayReads(t *testing.T, cfg Config, h Webhook) (txnRef, platformStatus string, wb webhookBody) {
 	t.Helper()
 	target, _, body, err := Encode(cfg, h)
@@ -137,7 +138,10 @@ func gatewayReads(t *testing.T, cfg Config, h Webhook) (txnRef, platformStatus s
 	if !ok {
 		t.Fatalf("gateway would not recognise body %s", body)
 	}
-	return u.Query().Get("transactionId"), mapStatus(u.Query().Get("status")), wb
+	if u.Query().Has("transactionId") {
+		t.Errorf("webhook query %q names the reference as transactionId; Gigadat sends transaction", u.RawQuery)
+	}
+	return u.Query().Get("transaction"), mapStatus(u.Query().Get("status")), wb
 }
 
 func await(t *testing.T, hooks chan Webhook) Webhook {

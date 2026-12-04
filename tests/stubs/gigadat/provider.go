@@ -172,7 +172,7 @@ func (p *Provider) paymentToken(w http.ResponseWriter, r *http.Request) {
 	p.mu.Unlock()
 
 	// adapter.go:62-67 reads token and data.transactionId. Gigadat echoes the merchant's
-	// transactionId, which is why the webhook's ?transactionId= is the gateway's own txnRef.
+	// transactionId, which is why the webhook's ?transaction= is the gateway's own txnRef.
 	stubhttp.WriteJSON(w, http.StatusOK, map[string]any{
 		"token": tx.token,
 		"data": map[string]any{
@@ -333,7 +333,7 @@ func Encode(cfg Config, h Webhook) (target, contentType string, body []byte, err
 		return "", "", nil, err
 	}
 	q := u.Query()
-	q.Set("transactionId", h.TransactionId)
+	q.Set("transaction", h.TransactionId) // as Gigadat sends it (the original's d31dcc46d, spec 034 FR-003)
 	q.Set("status", h.Status)
 	u.RawQuery = q.Encode()
 	arr, _ := json.Marshal(h.Pairs)

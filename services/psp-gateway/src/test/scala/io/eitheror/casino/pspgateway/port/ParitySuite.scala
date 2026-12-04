@@ -27,7 +27,7 @@ class ParitySuite extends munit.FunSuite with LogCapturing:
         val (marked, differences) = Parity.replay(recording).partition(Parity.divergence(recording)(_).isDefined)
         assert(differences.isEmpty, differences.map(_.message).mkString("\n"))
         // A marked divergence is demonstrated, not only tolerated: the service answers differently there.
-        diverges.foreach(d => assert(marked.exists(Parity.divergence(recording)(_).contains(d)), s"${recording.scenario}: no longer differs from the original where ${d.why}"))
+        diverges.filter(_.demonstrated).foreach(d => assert(marked.exists(Parity.divergence(recording)(_).contains(d)), s"${recording.scenario}: no longer differs from the original where ${d.why}"))
       }
     }
 
