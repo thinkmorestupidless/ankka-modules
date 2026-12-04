@@ -77,7 +77,7 @@ class EntitySuite extends munit.FunSuite with LogCapturing:
     assertEquals(kit.call(ScenarioEntity.seed)(StoredScenario("default", 1, "{}", shipped = true)).replyValue, false)
   }
 
-  test("a free spin takes the lowest bonus with an active instance for the player's game, and is used at zero") {
+  test("a free spin takes the lowest bonus with an active instance for the player's game, and is finished at zero") {
     val kit = KeyValueEntityTestKit.of(BonusBook, "book")
     def bonus(id: String, games: String*) = Bonus(id, Vector("p1"), 1, "0.10", "free_bets", "", games.toVector, "s", Map("p1" -> Instance("active", 1)))
     kit.call(BonusBook.createBonus)(bonus("b2", "book-of-ra")): Unit
@@ -85,8 +85,17 @@ class EntitySuite extends munit.FunSuite with LogCapturing:
     kit.call(BonusBook.createBonus)(bonus("b0", "fake-slot-002")): Unit
     val first = kit.call(BonusBook.spend)(BonusBook.Spend("p1", "book-of-ra", "EUR")).replyValue
     assertEquals((first.bonusId, first.remaining, first.currency), ("b1", 0, "EUR"))
-    assertEquals(kit.call(BonusBook.get)("b1").replyValue.instances("p1").status, "used")
+    assertEquals(kit.call(BonusBook.get)("b1").replyValue.instances("p1").status, "finished")
     assertEquals(kit.call(BonusBook.spend)(BonusBook.Spend("p1", "book-of-ra", "EUR")).replyValue.bonusId, "b2")
+    assert(kit.call(BonusBook.spend)(BonusBook.Spend("p1", "book-of-ra", "EUR")).isError)
+  }
+
+  test("a batch spends the whole instance as one round and finishes it") {
+    val kit = KeyValueEntityTestKit.of(BonusBook, "book")
+    kit.call(BonusBook.createBonus)(Bonus("b1", Vector("p1"), 10, "0.10", "free_bets", "EUR", Vector("book-of-ra"), "s", Map("p1" -> Instance("active", 10)))): Unit
+    val spent = kit.call(BonusBook.spend)(BonusBook.Spend("p1", "book-of-ra", "EUR", all = true)).replyValue
+    assertEquals((spent.bonusId, spent.remaining), ("b1", 0))
+    assertEquals(kit.call(BonusBook.get)("b1").replyValue.instances("p1"), Instance("finished", 0))
     assert(kit.call(BonusBook.spend)(BonusBook.Spend("p1", "book-of-ra", "EUR")).isError)
   }
 

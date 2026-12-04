@@ -69,8 +69,12 @@ final class OperatorApi(sim: Simulator) extends HttpEndpoint("/api/operator/v1")
   }
 
 object OperatorApi:
-  /** `{"bonus":{"bonus_id","instances":[{player,remaining,status}]},"status":"ok"}`, instances in `players` order. */
+  /**
+   * `{"bonus":{"bonus_id","instances":[{player,status}]},"status":"ok"}`, instances in `players`
+   * order (`bonusInstancesJSON`, `main.go:150-168`): real ST8 carries no remaining count; it stays
+   * on the `/test/bonus/{id}` hook.
+   */
   def envelope(b: Bonus): Http.Answer =
     val instances = b.players.flatMap(p => b.instances.get(p).map(i =>
-      GoJson.sorted("player" -> Str(p), "remaining" -> Num(i.remaining.toString), "status" -> Str(i.status))))
+      GoJson.sorted("player" -> Str(p), "status" -> Str(i.status))))
     Http.json(200, GoJson.sorted("bonus" -> GoJson.sorted("bonus_id" -> Str(b.bonusId), "instances" -> Arr(instances)), "status" -> Str("ok")))
