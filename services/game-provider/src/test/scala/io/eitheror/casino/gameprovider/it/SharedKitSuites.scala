@@ -306,6 +306,15 @@ class RewardsEndpointSuite extends SharedKitSuite:
     assertEquals(games("engagement").status, 403, "another service of the project is refused")
   }
 
+  test("spec 034: make-known and the free-rounds routes admit rewards and no other service of the brand") {
+    def known(caller: String) =
+      kit.request("POST", s"/v1/casino/brands/${kit.brand}/game-provider/st8/players/$run-named-$caller/known", Some("""{"currency":"EUR"}"""),
+        Seq(LocalCallers.header(Caller.Service("local", caller))))
+    assertEquals(known("rewards").status, 204)
+    for other <- Seq("kyc", "players", "backoffice", "player-site") do
+      assertEquals(known(other).status, 403, s"$other is not named")
+  }
+
   test("make-known answers no content and the profile then answers") {
     val r = kit.request("POST", s"/v1/casino/brands/${kit.brand}/game-provider/st8/players/$run-k/known", Some("""{"currency":"EUR"}"""))
     assertEquals(r.status, 204, r.text)
