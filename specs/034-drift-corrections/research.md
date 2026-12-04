@@ -59,7 +59,7 @@ and neither its documentation nor its tests hold. **Alternatives**: re-enter the
 **Consequences**: every failed or expired deposit keeps a paused workflow. Workflows of deposits
 that ended before this change stay ended: a late capture for one of those is acknowledged and
 changes nothing, as today. No brand has taken real money on these modules, so none exists outside
-test installations. The task list sizes the paused workflows against ankka's limits (T-R2).
+test installations. The task list sizes the paused workflows against ankka's limits (tasks T002).
 
 ### R3. Gigadat's reference is `transaction`, then `transactionId` (FR-003)
 **Decision**: the webhook collects both query parameters; `locate` and `locatePayout` read
@@ -222,10 +222,10 @@ real money".
 
 ## Checks the build makes before relying on a decision
 
-- T-R2: the number of paused deposit workflows a brand accumulates, against what ankka documents
+- T002: the number of paused deposit workflows a brand accumulates, against what ankka documents
   for paused workflows; if there is a cost, an expiry of the pause after a period (the original's
   providers do not capture after days) is added and named.
-- T-R14: a partial `PUT /admin/realms/{realm}` on the dev installation's Keycloak.
+- T003: a partial `PUT /admin/realms/{realm}` on the dev installation's Keycloak.
 - quickstart §5: the GKE edge's forwarded entries (needs the installation; Trevor).
 
 ## Follow-ups this spec leaves
@@ -238,3 +238,7 @@ real money".
   `merchant` and `psp-gateway` admit `players`/`payouts` by name in any project;
   `backoffice`'s worklist asks a path its table does not hold (research/callers.md, "Found on the
   way"). Each is recorded for the drift spec of its area.
+
+## Design finished
+
+2026-12-04: analyze reported nothing above LOW.

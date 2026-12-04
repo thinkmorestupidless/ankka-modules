@@ -231,7 +231,7 @@ retention are set.
 - A free-rounds session's win with no bet arrives when the session's reward has already been
   finalised: it is paid as a late round, to the place the reward names.
 - A service is added that calls an existing service route: the route refuses it until the route
-  names it, and the check of FR-010 fails the build that forgets.
+  names it, and the check of FR-011 fails the build that forgets.
 - The simulator and the test kits call service routes as a local caller: admitted as now, outside a
   cluster only.
 
@@ -378,7 +378,7 @@ player sign-in.
 
 ### Key Entities
 
-- **Responsible-gambling case**: gains the kind deposit limit, opened by the system.
+- **Responsible-gambling case**: gains the kinds deposit limit, opened by the system, and deposit refused.
 - **Payment**: gains the time it was abandoned and the failure a capture superseded.
 - **Free-rounds reward**: gains what its provider last reported and since when.
 - **Service route**: gains the names of the services it admits.
