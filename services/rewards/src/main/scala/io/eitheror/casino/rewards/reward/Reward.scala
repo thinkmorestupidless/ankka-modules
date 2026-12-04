@@ -135,6 +135,22 @@ final class Reward(context: EventSourcedEntityContext) extends EventSourcedEntit
           case Right(fin)                  => writePaying(fin.payment, Reward.ending(s, fin, c.at)*)
   }
 
+  /**
+   * `Clock.Provider` read `finished` (spec 034 FR-007, `Settlement.finished`): the first sighting is recorded with its
+   * time; inside the grace nothing is written; after it the rounds are finalised as at expiry, answering the payment.
+   * Once finalised a repeat answers the same payment.
+   */
+  def providerFinished(c: ProviderFinished): Effect[RewardAnswer] = rounds { (s, f) =>
+    if !s.status.isTerminal && s.status != Active then skip(Skip.NotLive.reason)
+    else
+      Settlement.finished(s.status, f.tally, f.terms.destination, f.finishedSince, c.at, c.grace) match
+        case Left(Skip.AlreadyFinalised)  => skip(Skip.AlreadyFinalised.reason, s.finalPayment)
+        case Left(other)                  => skip(other.reason)
+        case Right(Finished.First)        => write(ProviderStatusRecorded(FreeRoundsState.Finished, c.at))
+        case Right(Finished.Waiting)      => skip("finished_waiting")
+        case Right(Finished.Due(fin))     => writePaying(fin.payment, Reward.ending(s, fin, c.at)*)
+  }
+
   private def rounds(f: (RewardState, FreeRoundsState) => Effect[RewardAnswer]): Effect[RewardAnswer] = opened { s =>
     s.freeRounds.fold(refuse(NotFreeRounds, "the reward is not free rounds"))(f(s, _))
   }
@@ -164,6 +180,7 @@ object Reward
   given Serializer[ProviderStatus] = RewardsCodecs.serializer[ProviderStatus]("reward-provider-status")
   given Serializer[RoundSettled] = RewardsCodecs.serializer[RoundSettled]("reward-round-settled")
   given Serializer[Finalise]     = RewardsCodecs.serializer[Finalise]("reward-finalise")
+  given Serializer[ProviderFinished] = RewardsCodecs.serializer[ProviderFinished]("reward-provider-finished")
 
   def create(context: EventSourcedEntityContext) = new Reward(context)
 
@@ -182,6 +199,7 @@ object Reward
   val providerStatus = command("provider-status")(_.providerStatus)
   val roundSettled   = command("round-settled")(_.roundSettled)
   val finalise       = command("finalise")(_.finalise)
+  val providerFinished = command("provider-finished")(_.providerFinished)
   val get            = query("get")(_.get)
 
   /** The pending selection's deadline: the offer's claim window days, else 3 (research R10). */
@@ -238,7 +256,7 @@ object Reward
     case e: RewardEvent.Cancelled     => ended(s, RewardStatus.Cancelled, e.reason.wire, e.at)
     case e: RewardEvent.Revoked       => ended(s, RewardStatus.Revoked, e.mode.wire, e.at).copy(revoke = Some(Revocation(e.by, e.mode)))
     case Switched(step, priority, _)  => s.copy(switches = step, priority = priority.orElse(s.priority))
-    case ProviderStatusRecorded(p, _) => onRounds(s)(_.copy(providerStatus = Some(p)))
+    case ProviderStatusRecorded(p, at) => onRounds(s)(_.copy(providerStatus = Some(p), providerSince = Some(at)))
     case RoundCounted(id, win, _, _)  => onRounds(s)(f => f.copy(tally = f.tally.counted(id, win)))
     case LatePaid(id, win, _)         => onRounds(s)(f => f.copy(tally = f.tally.late(id), latePaid = f.latePaid + (id -> win)))
     case FreeRoundsFinalised(amount, _) => onRounds(s)(f => f.copy(tally = f.tally.finalise(amount)))

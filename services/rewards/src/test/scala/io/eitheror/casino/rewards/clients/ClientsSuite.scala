@@ -113,6 +113,15 @@ class ClientsSuite extends munit.FunSuite:
     provider.createStatus("r-8", "something-new")
     assertEquals(g.create(grant.copy(grantId = "r-8")), Called.Done(BonusStatus.Error))
 
+  test("free rounds the provider reports finished are read as finished, which is playable (FR-006)"):
+    val g = GameProvider.http(services, settings)
+    provider.statusFor("r-9", "finished")
+    g.status("r-9") match
+      case Called.Done(st) => assertEquals(st.wire, "finished")
+      case other           => fail(s"not read: $other")
+    assertEquals(BonusStatus.from("finished").wire, "finished")
+    assert(BonusStatus.from("finished").playable)
+
   test("spin values and a game's bonus types; an unknown game is refused game_not_found"):
     val g = GameProvider.http(services, settings)
     provider.spinValues("EUR", "0.10", "0.20")

@@ -14,9 +14,14 @@ enum BonusStatus(val wire: String):
   case Failed        extends BonusStatus("failed")
   case Cancelled     extends BonusStatus("cancelled")
   case Error         extends BonusStatus("error")
+  /** Every round spent at the provider (spec 034 FR-006; `St8BonusClient.isFinished`): rounds that were playable. */
+  case Finished      extends BonusStatus("finished")
 
-  /** A create answered so is playable (research R8); the rest cancel the reward `provider_failed`. */
-  def playable: Boolean = this == Active || this == Processing || this == NotConfigured
+  /**
+   * A create answered so is playable (research R8; `finished`, spec 034 R8); the rest cancel the reward
+   * `provider_failed`.
+   */
+  def playable: Boolean = this == Active || this == Processing || this == NotConfigured || this == Finished
 
 object BonusStatus:
   /** An unrecognised status is the provider's error. */

@@ -195,9 +195,13 @@ object Kit:
     val failures = started.asScala.toVector.flatMap(k => scala.util.Try(k.held.assertHeld()).failed.toOption)
     failures.headOption.foreach(throw _)
 
-  /** The original's waits, shortened: the provider polled every 1 s, the code document refreshed every 2 s, stale after 6 s. */
+  /**
+   * The original's waits, shortened: the provider polled every 1 s, the code document refreshed every 2 s, stale after
+   * 6 s, a partly played reward's provider asked whether it is finished every 1 s. The five minutes `finished` must
+   * hold are kept, and passed by moving the kit's clock.
+   */
   val Base: Settings = Settings(brand = "goldvibe", pollEvery = JDuration.ofSeconds(1), codesEvery = JDuration.ofSeconds(2),
-    codesStaleAfter = JDuration.ofSeconds(6))
+    codesStaleAfter = JDuration.ofSeconds(6), finishedEvery = JDuration.ofSeconds(1))
 
   /** Stands in for the token verifier: what is tested is what each audience's ACL decides once a token is verified. */
   val authenticate: Acl = Acl.Authenticate { context =>

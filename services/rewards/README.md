@@ -19,7 +19,7 @@ An ankka 0.18 service in Scala, one sbt build.
 | `CodeDocument`, `CodesTimer` | key value, id = brand slug; timed action | the programme's code document, fetched on `codes-<slug>` |
 | `WalletStep` | workflow, id = `<reward>/<step>` | one keyed call to the wallet, retried until it answers, the answer delivered to the reward |
 | `FreeRounds` | workflow, id = reward | the grant at the provider: known, create once, poll every 30 s up to 50 times, cancel (a revoke's too) |
-| `Reward`'s clocks: `RewardClocks`, `ClockTimer` | consumer of the rewards; timed action | `pending-`, `claim-`, `wagering-`, `cap-` and `rounds-<reward>`, each set and cancelled with the deadline it guards |
+| `Reward`'s clocks: `RewardClocks`, `ClockTimer` | consumer of the rewards; timed action | `pending-`, `claim-`, `wagering-`, `cap-` and `rounds-<reward>`, each set and cancelled with the deadline it guards; `provider-<reward>`, recurring every two minutes while free rounds are partly played, asking the provider whether they are finished (spec 034); `payment-<reward>`, set by a finalisation that owes something and run until its payment has started, which no ending cancels |
 | `RewardsView` | view of the rewards | one row per reward, no personal column; the player's list and history, the brand's search |
 | `PlayersConsumer`, `MoneyConsumer`, `RoundsConsumer`, `IndexConsumer` | consumers | players' facts, the wallet's deposits and restricted funds, settled free rounds, and the reward index |
 | `RewardsPublisher`, `CodesPublisher`, `AuditPublisher`, `OfferAuditPublisher` | consumers | the facts on `casino.rewards` (`bonus_code_entered` from the player's codes); operator awards, revokes and offer changes on `platform.audit`, a revoke's reason named, never written |

@@ -36,10 +36,28 @@ class ClocksSuite extends munit.FunSuite:
       RewardEvent.Expired(ExpireReason.ClaimExpired, Active, at),
       RewardEvent.Cancelled(CancelReason.PlayerCancel, 0L, at),
       RewardEvent.Revoked(RevokeMode.Forfeit, "op-1", None, 0L, at))
-    terminal.foreach(e => assertEquals(Clocks.changes(e, freeRounds = false), Clock.values.toVector.map(Off(_))))
-    assertEquals(Clocks.changes(FreeRoundsFinalised(0L, at), freeRounds = true), Vector(Off(Clock.Rounds)))
+    val allButPayment = Clock.values.toVector.filterNot(_ == Clock.Payment).map(Off(_))
+    terminal.foreach(e => assertEquals(Clocks.changes(e, freeRounds = false), allButPayment))
+    assertEquals(Clocks.changes(FreeRoundsFinalised(0L, at), freeRounds = true), Vector(Off(Clock.Rounds), Off(Clock.Provider)))
     assertEquals(Clocks.changes(AwardRefused("X", at), freeRounds = false), Vector.empty)
     assertEquals(Clocks.changes(RoundCounted("r", 1L, 0, at), freeRounds = true), Vector.empty)
+
+  private val every = java.time.Duration.ofMinutes(2)
+
+  test("a round counted with rounds remaining sets the provider's recurring clock; the last round does not (FR-007)"):
+    assertEquals(Clocks.changes(RoundCounted("r", 1L, 3, at), freeRounds = true, every), Vector(TimerChange.Recur(Clock.Provider, every)))
+    assertEquals(Clocks.changes(RoundCounted("r", 1L, 0, at), freeRounds = true, every), Vector.empty)
+
+  test("finalisation with an amount cancels the rounds and provider clocks and sets the payment clock, due at once (FR-008)"):
+    assertEquals(Clocks.changes(FreeRoundsFinalised(300L, at), freeRounds = true),
+      Vector(Off(Clock.Rounds), Off(Clock.Provider), On(Clock.Payment, at)))
+
+  test("the ending that follows a finalisation does not cancel the payment clock"):
+    val events = Vector(FreeRoundsFinalised(300L, at), RewardEvent.Closed(CloseReason.FreeSpinsFinalised, false, at))
+    val changes = events.flatMap(Clocks.changes(_, freeRounds = true))
+    assert(changes.contains(On(Clock.Payment, at)))
+    assert(!changes.contains(Off(Clock.Payment)), s"$changes")
+    assert(changes.contains(Off(Clock.Provider)))
 
   private val state = RewardState(opened = true, rewardId = "r-1", status = Active, expiresAt = Some(due))
   private val rounds = state.copy(freeRounds = Some(FreeRoundsState(FreeRoundsTerms("g", "st8", 1, 1L, Destination.RealBalance), Tally(1))))
@@ -54,6 +72,23 @@ class ClocksSuite extends munit.FunSuite:
     assertEquals(Clocks.onDue(state, Clock.Pending, due), Fire.Idle)
     assertEquals(Clocks.onDue(rounds, Clock.Claim, due), Fire.Idle)
 
+  private def partly(t: Tally) = rounds.copy(freeRounds = rounds.freeRounds.map(_.copy(tally = t)))
+
+  test("the provider's clock asks while free rounds are active, partly played and not finalised; else it is idle"):
+    val played = Tally(10, Set("a"), 1, 100)
+    assertEquals(Clocks.onDue(partly(played), Clock.Provider, at), Fire.AskProvider)
+    assertEquals(Clocks.onDue(partly(Tally(10)), Clock.Provider, at), Fire.Idle)
+    assertEquals(Clocks.onDue(partly(Tally(1, Set("a"), 1, 100)), Clock.Provider, at), Fire.Idle)
+    assertEquals(Clocks.onDue(partly(played.finalise(100)), Clock.Provider, at), Fire.Idle)
+    assertEquals(Clocks.onDue(partly(played).copy(status = RewardStatus.Closed), Clock.Provider, at), Fire.Idle)
+    assertEquals(Clocks.onDue(state, Clock.Provider, at), Fire.Idle)
+
+  test("the payment clock pays the finalisation's payment whatever the status; with none it is idle"):
+    val paid = partly(Tally(10, Set("a"), 1, 100).finalise(100)).copy(status = RewardStatus.Closed)
+    assertEquals(Clocks.onDue(paid, Clock.Payment, at), Fire.Pay(Payment(Destination.RealBalance, 100)))
+    assertEquals(Clocks.onDue(partly(Tally(10, Set("a"), 1, 0).finalise(0)), Clock.Payment, at), Fire.Idle)
+    assertEquals(Clocks.onDue(partly(Tally(10)), Clock.Payment, at), Fire.Idle)
+
   test("a timer for a deadline the reward no longer holds does nothing"):
     assertEquals(Clocks.onDue(state, Clock.Claim, at), Fire.Idle)
 
@@ -65,4 +100,4 @@ class ClocksSuite extends munit.FunSuite:
       Fire.Wallet("forfeit", Ending.Expire(ExpireReason.ClaimExpired)))
 
   test("timers are named by the reward"):
-    assertEquals(Clock.values.toVector.map(_.name("r-1")), Vector("pending-r-1", "claim-r-1", "wagering-r-1", "cap-r-1", "rounds-r-1"))
+    assertEquals(Clock.values.toVector.map(_.name("r-1")), Vector("pending-r-1", "claim-r-1", "wagering-r-1", "cap-r-1", "rounds-r-1", "provider-r-1", "payment-r-1"))

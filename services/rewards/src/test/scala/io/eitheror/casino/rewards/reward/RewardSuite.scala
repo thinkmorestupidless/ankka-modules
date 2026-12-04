@@ -222,6 +222,31 @@ class RewardSuite extends munit.FunSuite with io.eitheror.casino.rewards.it.Held
     assertEquals(unused.call(Reward.finalise)(Finalise(at.plus(7, DAYS))).events.toVector,
       Vector(FreeRoundsFinalised(0L, at.plus(7, DAYS)), RewardEvent.Expired(ExpireReason.FreeSpinsExpiredUnused, Active, at.plus(7, DAYS))))
 
+  test("ProviderFinished: the first sighting records finished once, its time the since; inside the grace nothing; after it finalises; a repeat answers the payment"):
+    val grace = java.time.Duration.ofMinutes(5)
+    val kit   = active(rounds)
+    kit.call(Reward.providerStatus)(ProviderStatus("active", at)): Unit
+    kit.call(Reward.roundSettled)(RoundSettled("rd-1", 90L, at)): Unit
+    val seen  = at.plusSeconds(60)
+    assertEquals(kit.call(Reward.providerFinished)(ProviderFinished(seen, grace)).events.toVector,
+      Vector(ProviderStatusRecorded("finished", seen)))
+    assertEquals(kit.currentState.freeRounds.flatMap(_.providerSince), Some(seen))
+    val waiting = kit.call(Reward.providerFinished)(ProviderFinished(seen.plusSeconds(120), grace))
+    assertEquals((waiting.events.toVector, waiting.replyValue.payment), (Vector.empty, None))
+    assertEquals(kit.currentState.freeRounds.flatMap(_.providerSince), Some(seen), "a second sighting does not move the since")
+    val due  = seen.plus(grace)
+    val done = kit.call(Reward.providerFinished)(ProviderFinished(due, grace))
+    assertEquals(done.events.toVector, Vector(FreeRoundsFinalised(90L, due),
+      RewardEvent.Closed(CloseReason.FreeSpinsFinalised, afterConversion = false, due)))
+    assertEquals(done.replyValue.payment, Some(Payment(Destination.RealBalance, 90L)))
+    val again = kit.call(Reward.providerFinished)(ProviderFinished(due.plusSeconds(120), grace))
+    assertEquals((again.events.toVector, again.replyValue.payment), (Vector.empty, Some(Payment(Destination.RealBalance, 90L))))
+
+  test("ProviderFinished on rounds nothing was played on writes nothing"):
+    val kit = active(rounds)
+    val r   = kit.call(Reward.providerFinished)(ProviderFinished(at, java.time.Duration.ofMinutes(5)))
+    assertEquals((r.events.toVector, r.replyValue.skipped), (Vector.empty, Some("not_due")))
+
   test("a move the table does not list is INVALID_TRANSITION naming both, and writes nothing"):
     val kit = opened()
     val r   = kit.call(Reward.convert)(Convert(at))
