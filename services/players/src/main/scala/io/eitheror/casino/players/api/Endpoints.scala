@@ -129,7 +129,7 @@ final class PlayerEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/players/$
     postBody("/{playerId}/email-change") { (id: String, b: JsonBody) => profile.emailChange(principal, id, b.text) }
   }
   described(_.summary("Start a deposit: the checks of kyc, the wallet and responsible gambling, then ingest's cashier").body[Described.Deposit].answers[Described.Cashier](200).refuses(400, "invalid_amount, invalid_currency, invalid_request_id, ingest's code").refuses(401, Described.noToken).refuses(403, "player_id_mismatch, account_restricted, kyc's code, responsible gambling's code").refuses(404, "player_not_found").refuses(409, "REQUEST_ID_REUSED, ingest's code").refuses(422, "ingest's code").refuses(429, "ingest's code").refuses(503, "service_unavailable").tag("player")) {
-    postBody("/{playerId}/deposits") { (id: String, b: JsonBody) => DepositRoutes(ctx).deposit(principal, id, b.text) }
+    postBody("/{playerId}/deposits") { (id: String, b: JsonBody) => DepositRoutes(ctx).deposit(principal, id, b.text, ctx.settings.callerAddress(request.caller, request.header)) }
   }
   described(_.summary("File the player's own erasure, once the account is closed").answers[Described.Erasure](202).refuses(401, Described.noToken).refuses(403, Described.mine).refuses(404, "player_not_found").refuses(409, "account_not_closed").tag("player")) {
     post("/{playerId}/erasure") { (id: String) => ErasureRoutes(ctx).fileMine(principal, id) }

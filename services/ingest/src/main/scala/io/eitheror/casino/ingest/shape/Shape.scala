@@ -14,8 +14,10 @@ import scala.jdk.CollectionConverters.*
  * the caller sent it (FR-008), which this service passes on and keeps nowhere.
  */
 object Shape:
+  /** `customerIp` is the key holder's statement of its customer's address, which merchant prefers to `clientIp` (spec 034 FR-012). */
   val CustomerFields: Vector[String] = Vector("customerEmail", "customerFirstName", "customerLastName", "customerPhone",
-    "customerMobile", "customerProvince", "customerCountry", "customerCity", "customerAddress", "customerPostCode", "customerState")
+    "customerMobile", "customerProvince", "customerIp", "customerCountry", "customerCity", "customerAddress", "customerPostCode",
+    "customerState")
 
   def toCommand(subBrand: String, requestId: String, checked: Checked, body: JsonNode, clientIp: String): ObjectNode =
     val command = Json.obj("subBrandId" -> subBrand, "transactionId" -> requestId, "amount" -> checked.amount,

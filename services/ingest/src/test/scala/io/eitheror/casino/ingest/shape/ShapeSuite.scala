@@ -25,6 +25,12 @@ class ShapeSuite extends munit.FunSuite with LogCapturing:
     assertEquals(Shape.toCommand("sb-1", "t-1", checked, body, "").text("subBrandId"), Some("sb-1"))
   }
 
+  test("spec 034 FR-012: a customerIp the key's holder states is passed on, for merchant to prefer to clientIp") {
+    val stated = Json.parseObject("""{"customerIp":"198.51.100.88","customerEmail":"p@example.com"}""").get
+    assertEquals(Shape.toCommand("sb-1", "t-1", checked, stated, "10.0.0.1").text("customerIp"), Some("198.51.100.88"))
+    assertEquals(Shape.toCommand("sb-1", "t-1", checked, body, "10.0.0.1").text("customerIp"), None)
+  }
+
   test("spec 034 FR-012: the client's address is the last forwarded-for entry, whatever else the caller states, else empty") {
     def headers(hs: (String, String)*): String => Option[String] = hs.toMap.get
     assertEquals(Shape.clientIp(Caller.Gateway, headers("x-forwarded-for" -> "1.2.3.4, 10.0.0.1")), "10.0.0.1")

@@ -145,6 +145,20 @@ describe("the pass-through (FR-001, FR-004, FR-008)", () => {
     await reader.cancel();
   });
 
+  it("a deposit's start carries the visitor's address and user agent, the last forwarded entry, so players can name the customer (spec 034 FR-012)", async () => {
+    const s = await site();
+    await s.signIn();
+    const r = await s.request("POST", "/api/c/core/startDeposit?player=p-ana", {
+      body: { amount: 5000, currency: "EUR" },
+      headers: { "x-forwarded-for": "198.51.100.7, 203.0.113.9", "user-agent": "Firefox/140" },
+    });
+    expect(r.status, await r.clone().text()).toBe(200);
+    const asked = s.doubles.askedOf("startDeposit")[0]!;
+    expect(asked.headers["x-forwarded-for"]).toBe("203.0.113.9");
+    expect(asked.headers["x-real-ip"]).toBe("203.0.113.9");
+    expect(asked.headers["user-agent"]).toBe("Firefox/140");
+  });
+
   it("logs the route id, the method, the status and the time, and nothing of the query", async () => {
     const s = await site();
     await s.signIn();
