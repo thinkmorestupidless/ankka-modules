@@ -78,7 +78,7 @@ class ReadFeatures extends ProviderFeatures("reads.feature"):
   Given("a registered player who has never launched a game") { () =>
     kit.publishPlayers(PlayerRegistered(player, kit.clock, None, None, None, Some("mt"), Some("EUR"), None, kit.clock))
     kit.eventually("the registration in the view")(kit.testKit.service.viewClient.forView(PlayerStatus).get(player))
-    kit.neighbours.profiles.update(player, io.eitheror.casino.gameprovider.it.FakeNeighbours.Profile("EUR", "mt", "1991-02-03", "2026-03-04T15:16:17Z", Some(15000L)))
+    kit.neighbours.profiles.update(player, io.eitheror.casino.gameprovider.it.FakeNeighbours.Profile("EUR", "mt", "1991-02-03", "2026-03-04T15:16:17Z"))
   }
 
   When("the game provider asks their player profile") { () => last = kit.callback("player_profile", json("player" -> player)) }
@@ -94,6 +94,32 @@ class ReadFeatures extends ProviderFeatures("reads.feature"):
       assertEquals(a.text("reg_date"), Some("2026-03-04"))
       assertEquals(a.text("birth_date"), Some("1991-02-03"))
       assertEquals(a.text("bet_limits"), Some("medium"))
+  }
+
+  // ── Spec 034 FR-018: the profile from `players`' game-profile, which names the game provider alone ──
+
+  Given("a registered player with a default currency, a country, a date of birth and a time of registration") { () =>
+    kit.publishPlayers(PlayerRegistered(player, kit.clock, None, None, None, Some("br"), Some("BRL"), None, kit.clock))
+    kit.eventually("the registration in the view")(kit.testKit.service.viewClient.forView(PlayerStatus).get(player))
+    kit.neighbours.profiles.update(player, io.eitheror.casino.gameprovider.it.FakeNeighbours.Profile("BRL", "br", "1988-07-09", "2026-05-06T07:08:09Z"))
+  }
+
+  Then("it is answered {string} with those fields, read from the brand's player records as the game provider") { (word: String) =>
+    answered(word)
+    val a = last.json
+    assertEquals((a.text("default_currency"), a.text("reg_country"), a.text("birth_date"), a.text("reg_date")),
+      (Some("BRL"), Some("BR"), Some("1988-07-09"), Some("2026-05-06")))
+    val asked = kit.neighbours.received.filter(_.method == "GET").map(_.path).filter(_.contains(s"/players/$player/"))
+    assertEquals(asked, Vector(io.eitheror.casino.gameprovider.clients.NeighbourPaths.profile(kit.brand, player)))
+    assert(asked.forall(_.endsWith("/game-profile")), asked.mkString(", "))
+  }
+
+  // The route's audience is `players`' to hold: its SmokeSuite calls it as `game-provider` (served) and as
+  // `kyc` (403). Here: the provider asked only the route that names it, never the operator's `…/profile`,
+  // which no service is admitted to.
+  Then("any other part of the brand asking the player records for them is refused") { () =>
+    assert(!kit.neighbours.received.exists(_.path.endsWith(s"/players/$player/profile")),
+      "the provider asked the operator's profile route")
   }
 
   Given("an unknown player id") { () => kit.neighbours.unknown += player }

@@ -63,12 +63,13 @@ final class FakeNeighbours(brand: String) extends FakeServer:
       case Players(_, _) if down("players") => unavailable
       case Players(player, "status") =>
         Answer.ok(Json.obj("status" -> accountStatus.getOrElse(player, "active")))
-      case Players(player, "profile") =>
+      // spec 034 FR-018: the game provider's own read; the operator's `…/profile` is not served to it
+      case Players(player, "game-profile") =>
         if unknown(player) then Answer(404, """{"error":"PLAYER_NOT_FOUND"}""")
         else
           val p = profiles.getOrElse(player, Profile())
           Answer.ok(Json.obj("defaultCurrency" -> p.defaultCurrency, "country" -> p.country, "dateOfBirth" -> p.dateOfBirth,
-            "registeredAt" -> p.registeredAt, "dailyDepositLimit" -> p.dailyDepositLimit))
+            "registeredAt" -> p.registeredAt))
       case Players(_, "game-sessions") =>
         nextSession += 1
         Answer.ok(Json.obj("sessionId" -> s"gs-$nextSession"))
@@ -101,4 +102,4 @@ final class FakeNeighbours(brand: String) extends FakeServer:
 
 object FakeNeighbours:
   final case class Profile(defaultCurrency: String = "EUR", country: String = "mt", dateOfBirth: String = "1990-01-01",
-      registeredAt: String = "2026-01-02T10:00:00Z", dailyDepositLimit: Option[Long] = None)
+      registeredAt: String = "2026-01-02T10:00:00Z")

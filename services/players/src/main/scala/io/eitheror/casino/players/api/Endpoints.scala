@@ -394,6 +394,11 @@ final class ServiceEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/$
   withAcl(Routes.serviceOf("game-provider")) {
     postBody("/{playerId}/game-sessions") { (playerId: String, text: String) => games.open(playerId, text) }
   }
+  // spec 034 FR-018: the provider's profile read and its report of a launch
+  withAcl(Routes.serviceOf("game-provider")) {
+    get("/{playerId}/game-profile") { (playerId: String) => games.gameProfile(playerId) }
+    postBody("/{playerId}/recently-played") { (playerId: String, text: String) => games.launched(playerId, text) }
+  }
   withAcl(Routes.serviceOf("support-agent")) {
     get("/{playerId}/game-sessions") { (playerId: String) => games.history(playerId, query.raw("offset")) }
     postBody("/game-sessions/{sessionId}/end") { (sessionId: String, text: String) => games.endByAgent(sessionId, text) }

@@ -13,7 +13,8 @@ object NeighbourPaths:
   def accountStatus(brand: String, player: String)  = s"/v1/casino/brands/${Http.segment(brand)}/players/${Http.segment(player)}/status"
   def gameSessions(brand: String, player: String)   = s"/v1/casino/brands/${Http.segment(brand)}/players/${Http.segment(player)}/game-sessions"
   def recentlyPlayed(brand: String, player: String) = s"/v1/casino/brands/${Http.segment(brand)}/players/${Http.segment(player)}/recently-played"
-  def profile(brand: String, player: String)        = s"/v1/casino/brands/${Http.segment(brand)}/players/${Http.segment(player)}/profile"
+  /** The game provider's own read (spec 034 FR-018); the operator's `…/profile` beside it admits no service. */
+  def profile(brand: String, player: String)        = s"/v1/casino/brands/${Http.segment(brand)}/players/${Http.segment(player)}/game-profile"
   def playCheck(brand: String, player: String)      = s"/v1/casino/brands/${Http.segment(brand)}/kyc/${Http.segment(player)}/play-check"
   def mayPlay(brand: String, player: String)        = s"/v1/casino/brands/${Http.segment(brand)}/rg/${Http.segment(player)}/may-play"
   /** The bet-time check, the path spec 002 used before it moved here (contracts/neighbours.md, research R18). */
@@ -29,8 +30,7 @@ final case class PlayerProfile(
     defaultCurrency: Option[String],
     country: Option[String],
     dateOfBirth: Option[String],
-    registeredAt: Option[String],
-    dailyDepositLimit: Option[Long]
+    registeredAt: Option[String]
 )
 
 enum ProfileAnswer:
@@ -64,8 +64,7 @@ final class PlayersClient(services: ServiceClients, brand: String):
     http.get(NeighbourPaths.profile(brand, player)) match
       case Reply.Answered(404, _, _) => ProfileAnswer.NotFound
       case Reply.Answered(s, Some(b), _) if s / 100 == 2 =>
-        ProfileAnswer.Found(PlayerProfile(b.text("defaultCurrency"), b.text("country"), b.text("dateOfBirth"),
-          b.text("registeredAt"), b.long("dailyDepositLimit")))
+        ProfileAnswer.Found(PlayerProfile(b.text("defaultCurrency"), b.text("country"), b.text("dateOfBirth"), b.text("registeredAt")))
       case Reply.Answered(s, _, text) => ProfileAnswer.Unavailable(s"profile answered $s: ${text.take(200)}")
       case Reply.Unreachable(reason)  => ProfileAnswer.Unavailable(reason)
 

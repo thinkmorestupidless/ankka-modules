@@ -47,6 +47,22 @@ class SmokeSuite extends munit.FunSuite with LogCapturing with io.eitheror.casin
     assertEquals(status("POST", kit.realmPath("/webhook"), kit.asVisitor), 401)
   }
 
+  test("spec 034 FR-018: the game provider's two reads are served to game-provider alone") {
+    val (_, id) = kit.activePlayer("dateOfBirth" -> "1990-04-05", "country" -> "BR", "currency" -> "BRL")
+    val profile = kit.request("GET", kit.servicePath(s"/$id/game-profile"), None, kit.asService("game-provider"))
+    assertEquals(profile.status, 200, profile.text)
+    val p = profile.json
+    assertEquals((p.get("defaultCurrency").asText, p.get("country").asText, p.get("dateOfBirth").asText), ("BRL", "BR", "1990-04-05"))
+    assert(scala.util.Try(Instant.parse(p.get("registeredAt").asText)).isSuccess, p.toString)
+    assertEquals(kit.request("GET", kit.servicePath("/p-none/game-profile"), None, kit.asService("game-provider")).status, 404)
+    assertEquals(kit.request("GET", kit.servicePath(s"/$id/game-profile"), None, kit.asService("kyc")).status, 403)
+
+    val played = kit.request("POST", kit.servicePath(s"/$id/recently-played"), Some("""{"gameId":"g-34"}"""), kit.asService("game-provider"))
+    assertEquals(played.status, 204, played.text)
+    assertEquals(kit.request("POST", kit.servicePath(s"/$id/recently-played"), Some("""{"gameId":"g-35"}"""), kit.asService("kyc")).status, 403)
+    assertEquals(kit.eventually("the launched game recently played")(RecentlyPlayedView.ofPlayer(kit.views, id, 10).headOption).gameId, "g-34")
+  }
+
   test("a player token of another brand's realm is refused on the player routes") {
     val other = FakeRealm.jwt(io.eitheror.casino.players.Json.obj("iss" -> "https://auth.example/realms/casino-other",
       "eitheror_twin_id" -> "p-1", "session_state" -> "s"))

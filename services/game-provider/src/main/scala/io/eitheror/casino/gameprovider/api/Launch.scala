@@ -87,7 +87,7 @@ final class Launch(ctx: Context):
       defaultCurrency = profile.flatMap(_.defaultCurrency).getOrElse(currency), regCountry = profile.flatMap(_.country).map(_.toUpperCase).getOrElse(""),
       jurisdiction = configuration.jurisdiction, birthDate = profile.flatMap(_.dateOfBirth).getOrElse(""),
       regDate = profile.flatMap(_.registeredAt).map(Callbacks.calendarDay).getOrElse(""),
-      betLimits = BetLimits.band(profile.flatMap(_.dailyDepositLimit), Currency.unsafe(currency))
+      betLimits = BetLimits.band(None, Currency.unsafe(currency))
     )
     adapter.launch(configuration, request) match
       case Left(error) =>

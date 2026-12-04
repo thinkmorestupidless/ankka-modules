@@ -176,7 +176,7 @@ final class Callbacks(
           "reg_country" -> p.country.map(_.toUpperCase).getOrElse(""),
           "birth_date" -> p.dateOfBirth.getOrElse(""),
           "reg_date" -> p.registeredAt.map(Callbacks.calendarDay).getOrElse(""),
-          "bet_limits" -> BetLimits.band(p.dailyDepositLimit, Currency.from(currency).getOrElse(Currency.unsafe("EUR")))
+          "bet_limits" -> BetLimits.band(None, Currency.from(currency).getOrElse(Currency.unsafe("EUR")))
         ))
 
   // ── Money callbacks: one bet workflow per transaction (FR-011, FR-020, research R18) ────────────
