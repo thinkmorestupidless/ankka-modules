@@ -35,6 +35,13 @@ code before it is built, and restates or drops any that does not hold.
   depends on the operator's appetite for risk and their regulator's rules: credit and open a case,
   or refuse and open a case. Never refuse alone, which leaves the payment hanging at the provider
   with no one knowing until the player complains (Trevor; FR-004).
+- Q: A provider captures a deposit for a player on a break or self-excluded. Does the brand's
+  setting cover it? → A: No. It is always refused, whatever the setting, and a case is always
+  opened naming the payment, so an operator refunds it at the provider (FR-017).
+- Q: A real-money installation has Gigadat enabled and no source addresses. Start with the check
+  off, as the original? → A: No: it is not ready for real money until they are set (FR-013).
+- Q: Do the four proposed glossary terms stand (caller's address, source addresses, deposit
+  captured over a limit, kind of game)? → A: All four, as proposed.
 - Q: Do service routes go on admitting any service of the project? → A: No. Services name their
   callers or otherwise restrict access (Trevor, 2026-12-04; FR-011).
 
@@ -65,6 +72,7 @@ captured.
 - added `features/responsible-gambling/deposits.feature`: a brand that has chosen neither credits a captured deposit over the deposit limit and opens the case
 - added `features/responsible-gambling/deposits.feature`: the same captured deposit over the deposit limit arriving again credits nothing more and opens no second case
 - changed `features/responsible-gambling/deposits.feature`: a deposit refused for a limit is recorded captured and not credited, and the player is told the remaining allowance
+- added `features/responsible-gambling/deposits.feature`: a captured deposit for a player on a break or self-excluded is not credited whatever the brand chose, and opens a case naming the payment
 - added `features/backoffice/configuration.feature`: an operator chooses whether the brand credits or refuses a deposit captured over a limit, and the choice is audited
 
 ---
@@ -228,6 +236,11 @@ retention are set.
   backoffice, and each change is audited. One capture opens one case, however often it is
   delivered.
 
+- **FR-017**: A deposit a provider has captured for a player on a break or self-excluded MUST NOT
+  be credited, whatever the brand's setting, and MUST open a case, opened by the system, naming the
+  player, the payment and the amount, for an operator to refund at the provider. One capture opens
+  one case.
+
 **Free rounds (amends specs 003, 011, 020)**
 
 - **FR-005**: A win with no bet for its round, in a game session opened with a free-rounds reward,
@@ -288,6 +301,8 @@ retention are set.
 - **A deposit captured over a limit is the brand's choice, and always a case (FR-004).** The
   original credits and opens a case; specs 002 and 004 refused with no case. Both outcomes now
   exist, chosen per brand, and the refusal opens a case too.
+- **A deposit captured for a player on a break or self-excluded opens a case (FR-017).** It is
+  refused as before; the case is new, so the payment is not left unseen at the provider.
 - **Not ready without Gigadat's source addresses (FR-013).** The original starts and leaves the
   check off. Here the installation's readiness says so, as it says of every other fact a real-money
   brand needs.

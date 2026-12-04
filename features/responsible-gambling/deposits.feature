@@ -88,3 +88,15 @@ Feature: A deposit is refused before it is credited
     When the same deposit arrives again
     Then nothing more is credited
     And no second case is opened
+
+  Scenario Outline: a captured deposit for a player on a break or self-excluded is not credited whatever the brand chose, and opens a case naming the payment
+    Given a brand that credits a deposit captured over a limit
+    And the player is <state>
+    When a captured deposit arrives
+    Then no balance changes
+    And a case is opened by the system, naming the payment and the amount
+
+    Examples:
+      | state         |
+      | on a break    |
+      | self-excluded |
