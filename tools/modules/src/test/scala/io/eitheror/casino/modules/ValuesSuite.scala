@@ -73,6 +73,14 @@ class ValuesSuite extends munit.FunSuite:
     assertEquals(Values.tenantProject("goldvibe", Some("goldvibe-ltd")), "goldvibe-ltd-vendor")
   }
 
+  test("an installation marked for tests is derived to casino-trust-test-address, and any other is not (spec 034 FR-012)") {
+    val v = goldvibe.toOption.get
+    assertEquals(Values.derived(v, "goldvibe", Some(Fixtures.devKind)).get("casino-trust-test-address"), Some("true"))
+    val gke = Installation.load(Fixtures.root, "gke").toOption
+    assertEquals(Values.derived(v, "goldvibe", gke).get("casino-trust-test-address"), Some("false"))
+    assertEquals(Values.derived(v, "goldvibe", None).get("casino-trust-test-address"), Some("false"))
+  }
+
   test("every secret key of core and casino is covered by goldvibe's secrets; one not declared is named") {
     val v = goldvibe.toOption.get
     assertEquals(Values.uncovered(v, keys, Set("players-realm-admin", "st8-api-key")), Vector.empty)

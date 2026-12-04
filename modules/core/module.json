@@ -151,6 +151,10 @@
             "key": "ingest-url"
           },
           {
+            "name": "CASINO_TRUST_TEST_IP_HEADER",
+            "key": "casino-trust-test-address"
+          },
+          {
             "name": "PLAYERS_REALM_ADMIN",
             "key": "players-realm-admin"
           },
@@ -662,6 +666,11 @@
     {
       "key": "ingest-url",
       "type": "url",
+      "secret": false
+    },
+    {
+      "key": "casino-trust-test-address",
+      "type": "boolean",
       "secret": false
     },
     {
