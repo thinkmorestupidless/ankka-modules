@@ -3,7 +3,6 @@ package io.eitheror.casino.players.api
 import com.thinkmorestupidless.ankka.http.*
 import io.eitheror.casino.contract.access.Routes
 import io.eitheror.casino.players.PlayersRuntime
-import io.eitheror.casino.players.clients.Geo
 
 import com.thinkmorestupidless.ankka.http.openapi.Description
 import io.eitheror.casino.contract.http.Json as JsonBody
@@ -26,10 +25,10 @@ final class PlayerEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/players/$
   // Spec 031: every route described for the player SDK; the public ones before a token exists.
   withAcl(Routes.public) {
     described(_.summary("Register a player: the account opened in the realm, its verification email sent").body[Described.Register].answers[Described.Registered](201).refuses(400, "missing_fields").refuses(404, "brand_not_found").refuses(409, "email_already_exists").refuses(422, "password_too_weak").refuses(503, "service_unavailable").tag("player")) {
-    postBody("/register") { (b: JsonBody) => registration.register(b.text, request.header) }
+    postBody("/register") { (b: JsonBody) => registration.register(b.text, request.caller, request.header) }
   }
     described(_.summary("Sign in: the tokens, and the player's currency and country").body[Described.Login].answers[Described.LoggedIn](200).refuses(400, "missing_fields").refuses(401, "invalid_credentials, email_not_verified, missing_token").refuses(403, "account_restricted, cooling_off").refuses(503, "service_unavailable").tag("player")) {
-    postBody("/login") { (b: JsonBody) => sessions.login(b.text, request.header) }
+    postBody("/login") { (b: JsonBody) => sessions.login(b.text, request.caller, request.header) }
   }
     described(_.summary("Refresh the sign-in's tokens").body[Described.Refresh].answers[Described.Refreshed](200).refuses(400, "missing_refresh_token").refuses(401, "refresh_expired").refuses(503, "service_unavailable").tag("player")) {
     postBody("/refresh") { (b: JsonBody) => sessions.refresh(b.text) }
@@ -451,7 +450,7 @@ final class GeoEndpoint(ctx: Ctx) extends HttpEndpoint("/v1/casino/geo"):
     .answers[Described.Country](200).tag("player")) {
     get("/lookup") { () =>
       val r      = request
-      val answer = ctx.neighbours.geo.lookup(Geo.callerAddress(r.header))
+      val answer = ctx.neighbours.geo.lookup(ctx.settings.callerAddress(r.caller, r.header))
       val body   = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
       body.put("country", answer.country.orNull)
       body.put("dialCode", answer.dialCode.orNull)

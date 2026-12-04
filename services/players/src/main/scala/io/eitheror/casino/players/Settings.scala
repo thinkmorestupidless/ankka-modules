@@ -28,10 +28,19 @@ final case class Settings(
     registrationBound: Duration = Duration.ofSeconds(5),
     erasureHoldPoll: Duration = Duration.ofHours(1),
     /** The erasure targets the brand's modules add beyond core's own, as service and route prefix (spec 023 R13). */
-    erasureTargets: Vector[(String, String)] = Vector.empty
+    erasureTargets: Vector[(String, String)] = Vector.empty,
+    /** An installation marked for tests (spec 034 FR-012): `X-Test-IP` is the caller's address. Never with real money. */
+    trustTestAddress: Boolean = false
 ):
   /** The brand's realm (contracts/realm.md). */
   def realm: String = s"casino-$brand"
+
+  /** The brand's project, named by its slug (spec 001): where its `player-site` runs. */
+  def project: String = brand
+
+  /** The caller's address (spec 034 FR-012): the one the platform's edge saw, unless a caller this brand believes stated it. */
+  def callerAddress(caller: com.thinkmorestupidless.ankka.http.Caller, header: String => Option[String]): Option[String] =
+    io.eitheror.casino.contract.http.CallerAddress.resolve(caller, project, header, trustTestAddress)
 
 object Settings:
 
@@ -53,6 +62,9 @@ object Settings:
       register   <- duration(env, "REGISTRATION_BOUND", d.registrationBound)
       holdPoll   <- duration(env, "ERASURE_HOLD_POLL", d.erasureHoldPoll)
       targets    <- erasureTargets(env)
+      trustTest  <- flag(env, io.eitheror.casino.contract.http.CallerAddress.TrustTestHeaderEnv, d.trustTestAddress)
+      _          <- Either.cond(!(trustTest && realMoney), (),
+                      s"${io.eitheror.casino.contract.http.CallerAddress.TrustTestHeaderEnv}: an installation marked for tests runs no brand that takes real money (CASINO_REAL_MONEY is true)")
     yield Settings(
       brand = brand,
       realMoney = realMoney,
@@ -70,7 +82,8 @@ object Settings:
       exportRetention = exportKept,
       registrationBound = register,
       erasureHoldPoll = holdPoll,
-      erasureTargets = targets
+      erasureTargets = targets,
+      trustTestAddress = trustTest
     )
 
   /** `ERASURE_TARGETS`: `service=prefix` pairs, comma-separated, or `none` (the modules tool's value when no module adds one). */

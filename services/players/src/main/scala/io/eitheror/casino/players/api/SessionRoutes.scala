@@ -1,10 +1,10 @@
 package io.eitheror.casino.players.api
 
 import com.thinkmorestupidless.ankka.core.EntityId
-import com.thinkmorestupidless.ankka.http.Principal
+import com.thinkmorestupidless.ankka.http.{Caller, Principal}
 import io.eitheror.casino.players.{Background, Json, PlayersRuntime}
 import io.eitheror.casino.players.Json.*
-import io.eitheror.casino.players.clients.{Bound, Geo, LogIn, Raced}
+import io.eitheror.casino.players.clients.{Bound, LogIn, Raced}
 import io.eitheror.casino.players.config.BrandConfigEntity
 import io.eitheror.casino.players.player.*
 import io.eitheror.casino.players.realm.{RealmRefusal, RealmTokens}
@@ -56,7 +56,7 @@ final class SessionRoutes(ctx: Ctx):
 
   // ── POST /login ────────────────────────────────────────────────────────────────────────────────
 
-  def login(text: String, header: String => Option[String]): Reply =
+  def login(text: String, caller: Caller, header: String => Option[String]): Reply =
     val body     = Json.parse(text).filter(_.isObject).getOrElse(Json.obj())
     val email    = body.text("email")
     val password = Option(body.get("password")).filter(_.isTextual).map(_.asText).filter(_.nonEmpty)
@@ -73,9 +73,10 @@ final class SessionRoutes(ctx: Ctx):
         case Right(tokens) if tokens.playerId.isEmpty || tokens.realmSessionId.isEmpty =>
           if tokens.realmSessionId.nonEmpty then realmCall(realm.revokeSession(tokens.realmSessionId)): Unit
           refusal(401, "missing_token", "the realm's token names no player or session")
-        case Right(tokens) => signedIn(tokens, body, header)
+        case Right(tokens) => signedIn(tokens, body, ctx.settings.callerAddress(caller, header), header)
 
-  private def signedIn(tokens: RealmTokens, body: com.fasterxml.jackson.databind.JsonNode, header: String => Option[String]): Reply =
+  private def signedIn(tokens: RealmTokens, body: com.fasterxml.jackson.databind.JsonNode, address: Option[String],
+      header: String => Option[String]): Reply =
     val at    = now()
     val id    = tokens.playerId
     val realm = ctx.neighbours.realm
@@ -102,17 +103,17 @@ final class SessionRoutes(ctx: Ctx):
             player(id).call(PlayerEntity.signInRefused).invoke(RefuseSignIn("may_log_in", at)): Unit
             revoke()
             r
-          case None => open(tokens, answer, body, header, at)
+          case None => open(tokens, answer, body, address, header, at)
 
   private def open(tokens: RealmTokens, answer: SignInAnswer, body: com.fasterxml.jackson.databind.JsonNode,
-      header: String => Option[String], at: Instant): Reply =
+      address: Option[String], header: String => Option[String], at: Instant): Reply =
     val id        = tokens.playerId
     val sessionId = UUID.randomUUID().toString
     components.forEventSourcedEntity(EntityId(sessionId)).call(PlayerSessionEntity.open)
-      .invoke(OpenPlayerSession(id, tokens.realmSessionId, Geo.callerAddress(header).getOrElse(""), header("user-agent").getOrElse(""),
+      .invoke(OpenPlayerSession(id, tokens.realmSessionId, address.getOrElse(""), header("user-agent").getOrElse(""),
         body.textOr("deviceFingerprint", ""), at)): Unit
     val others = player(id).call(PlayerEntity.sessionOpened).invoke(SessionId(sessionId, at)).others
-    seen(id, body, header, at)
+    seen(id, body, address, header, at)
     val single = components.forKeyValueEntity(EntityId(ctx.slug)).call(BrandConfigEntity.get).invoke().singleSession
     if single then
       val bound = ctx.settings.sessionEndBound.toMillis.millis
@@ -131,9 +132,10 @@ final class SessionRoutes(ctx: Ctx):
    * The log-in's device, kept under the player (spec 030 P8): the fingerprint's digest or the user agent's
    * family, and the country its address resolves to. A failure here is logged and lets the log-in through.
    */
-  private def seen(id: String, body: com.fasterxml.jackson.databind.JsonNode, header: String => Option[String], at: Instant): Unit =
+  private def seen(id: String, body: com.fasterxml.jackson.databind.JsonNode, address: Option[String], header: String => Option[String],
+      at: Instant): Unit =
     try
-      val country = ctx.neighbours.geo.lookup(Geo.callerAddress(header)).country
+      val country = ctx.neighbours.geo.lookup(address).country
       player(id).call(PlayerEntity.seeDevice).invoke(Devices.seen(body.text("deviceFingerprint"), header("user-agent"), country, at)): Unit
     catch case scala.util.control.NonFatal(e) => SessionRoutes.log.warn(s"sign-in of $id: its device was not recorded: ${e.getClass.getSimpleName}")
 

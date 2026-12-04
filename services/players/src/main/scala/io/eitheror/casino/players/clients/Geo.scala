@@ -24,12 +24,6 @@ trait Geo:
 object Geo:
   val CacheMillis: Long = 6L * 60 * 60 * 1000
 
-  /** The original's `resolveClientIp`: `x-test-ip`, the first of `x-forwarded-for`, `x-real-ip`. */
-  def callerAddress(header: String => Option[String]): Option[String] =
-    header("x-test-ip")
-      .orElse(header("x-forwarded-for").map(_.split(",").head.trim).filter(_.nonEmpty))
-      .orElse(header("x-real-ip"))
-
   val builtin: Map[String, String] = Map(
     "81.2.69.144" -> "GB", "81.2.69.145" -> "GB", "81.2.69.160" -> "GB", "196.25.255.1" -> "ZA", "149.101.100.0" -> "US")
 
