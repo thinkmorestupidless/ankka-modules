@@ -135,24 +135,64 @@ class RoutesSuite extends munit.FunSuite:
       case other                    => fail(s"admitted at another brand: $other")
   }
 
-  test("a service of the project is admitted by its identity, with no token; one of another project is not") {
-    assertEquals(outcome(Routes.service(), Request(caller = Caller.Service("goldvibe", "game-provider"))), Outcome.Served)
-    assert(outcome(Routes.service(), Request(caller = Caller.Service("spinvibe", "game-provider"))).isInstanceOf[Outcome.Refused])
-    assert(outcome(Routes.service(), Request(caller = Caller.Gateway)).isInstanceOf[Outcome.Refused], "the internet is not a service")
+  test("a named service of the project is admitted by its identity, with no token; another of it, or one of another project, is not") {
+    val acl = Routes.serviceOf("game-provider")
+    assertEquals(outcome(acl, Request(caller = Caller.Service("goldvibe", "game-provider"))), Outcome.Served)
+    assert(outcome(acl, Request(caller = Caller.Service("goldvibe", "kyc"))).isInstanceOf[Outcome.Refused], "not named")
+    assert(outcome(acl, Request(caller = Caller.Service("spinvibe", "game-provider"))).isInstanceOf[Outcome.Refused])
+    assert(outcome(acl, Request(caller = Caller.Gateway)).isInstanceOf[Outcome.Refused], "the internet is not a service")
+    assertEquals(outcome(acl, Request(caller = Caller.Local)), Outcome.Served, "outside a cluster every caller is local")
+  }
+
+  test("spec 034: a route names only services of a module") {
+    intercept[IllegalArgumentException](Routes.serviceOf("game-providr"))
+    intercept[IllegalArgumentException](Routes.serviceOf("wallet", "nobody"))
+    intercept[IllegalArgumentException](Routes.granted(depositRoute, "nobody"))
+  }
+
+  private def depositRoute: GrantTarget.Route =
+    io.eitheror.casino.contract.Layout.BrandGrantsMade.collectFirst { case io.eitheror.casino.contract.Layout.Grant(_, r @ GrantTarget.Route("wallet", _, p)) if p.endsWith("/deposits") => r }.get
+
+  test("spec 034: a granted route admits its grantees and the services named beside them, and no other service of the project") {
+    val merchant = Request(caller = Caller.Service("payments", "merchant"))
+    val grantedOnly = Routes.granted(depositRoute)
+    assertEquals(outcome(grantedOnly, merchant), Outcome.Served)
+    assert(outcome(grantedOnly, Request(caller = Caller.Service("goldvibe", "players"))).isInstanceOf[Outcome.Refused], "no in-project name")
+    val withPlayers = Routes.granted(depositRoute, "players")
+    assertEquals(outcome(withPlayers, merchant), Outcome.Served)
+    assertEquals(outcome(withPlayers, Request(caller = Caller.Service("goldvibe", "players"))), Outcome.Served)
+    assert(outcome(withPlayers, Request(caller = Caller.Service("goldvibe", "kyc"))).isInstanceOf[Outcome.Refused])
+    val nobody = Routes.granted(GrantTarget.Route("wallet", "GET", "/v1/casino/brands/{brand}/nothing"): GrantTarget.Route)
+    assert(outcome(nobody, merchant).isInstanceOf[Outcome.Refused], "a route nobody is granted, with no name, admits nobody")
+  }
+
+  test("spec 034: the named service class admits only the services it names") {
+    val acl = Routes.serviceNamed("goldvibe", Set("exchange"))
+    def principal(caller: Caller): Option[String] = acl match
+      case Acl.Authenticate(check) =>
+        check(Request(caller = caller)) match
+          case AuthDecision.Allow(p) => Some(p.subject)
+          case _                     => None
+      case other => fail(s"not an authenticating ACL: $other")
+    assertEquals(principal(Caller.Service("goldvibe", "exchange")), Some("service:goldvibe/exchange"))
+    assertEquals(principal(Caller.Service("goldvibe", "players")), None, "a service of the project it does not name")
+    assertEquals(principal(Caller.Service("goldvibe", "backoffice")), None)
+    assertEquals(principal(Caller.Local), Some("local"))
+    intercept[IllegalArgumentException](Routes.serviceNamed("goldvibe", Set.empty[String]))
   }
 
   test("the shared payments is admitted to the deposit route the brand grants it, and to nothing else") {
     val deposit = Routes.granted("wallet").find(_._1.path.endsWith("/deposits")).get._2
     val merchant = Request(caller = Caller.Service("payments", "merchant"))
     assertEquals(outcome(deposit, merchant), Outcome.Served)
-    assert(outcome(Routes.service(), merchant).isInstanceOf[Outcome.Refused], "an ungranted route refuses it")
+    assert(outcome(Routes.serviceOf("game-provider"), merchant).isInstanceOf[Outcome.Refused], "an ungranted route refuses it")
     assert(outcome(deposit, Request(caller = Caller.Service("payments", "psp-gateway"))).isInstanceOf[Outcome.Refused])
   }
 
-  test("spec 022: the named service class admits the project's services and a route's grantees by name, and nobody else") {
+  test("spec 022: the named service class admits the services it names and a route's grantees by name, and nobody else") {
     val moves: GrantTarget.Route = GrantTarget.Route("wallet", "POST", "/v1/casino/brands/{brand}/accounts/{kind}/{name}/moves")
     val grants = Vector(io.eitheror.casino.contract.Layout.Grant("service:pool-north/clearing", moves))
-    val acl    = Routes.serviceNamed("goldvibe", Some(moves), grants)
+    val acl    = Routes.serviceNamed("goldvibe", Set("exchange"), Some(moves), grants)
     def principal(caller: Caller): Option[String] = acl match
       case Acl.Authenticate(check) =>
         check(Request(caller = caller)) match
@@ -164,7 +204,7 @@ class RoutesSuite extends munit.FunSuite:
     assertEquals(principal(Caller.Service("pool-north", "markets")), None, "another service of the grantee's project")
     assertEquals(principal(Caller.Service("spinvibe", "exchange")), None, "another brand's service")
     assertEquals(principal(Caller.Gateway), None, "the internet is not a service")
-    val ungranted = Routes.serviceNamed("goldvibe", None, grants)
+    val ungranted = Routes.serviceNamed("goldvibe", Set("exchange"), None, grants)
     assert(outcome(ungranted, Request(caller = Caller.Service("pool-north", "clearing"))).isInstanceOf[Outcome.Refused],
       "a grantee of one route is not admitted to a route it was not granted")
   }

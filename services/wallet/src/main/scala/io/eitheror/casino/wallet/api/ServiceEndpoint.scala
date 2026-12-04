@@ -317,7 +317,7 @@ final class ServiceEndpoint(
 
   private val ownProject = if project.isEmpty then brand else project
 
-  withAcl(Routes.serviceNamed(ownProject)) {
+  withAcl(Routes.serviceNamed(ownProject, Set("exchange"))) {
     postBody("/accounts/{kind}/{name}/splits") { (kind: String, name: String, r: AccountMoveRequest) =>
       onPool(kind) {
         Currency.from(r.currency).left.map(m => Wire.refusal("INVALID_REQUEST", m))
@@ -351,7 +351,7 @@ final class ServiceEndpoint(
     }
   }
 
-  withAcl(Routes.serviceNamed(ownProject, Some(GrantTarget.Route("wallet", "POST", "/v1/casino/brands/{brand}/accounts/{kind}/{name}/moves")))) {
+  withAcl(Routes.serviceNamed(ownProject, Set("exchange"), Some(GrantTarget.Route("wallet", "POST", "/v1/casino/brands/{brand}/accounts/{kind}/{name}/moves")))) {
     postBody("/accounts/{kind}/{name}/moves") { (kind: String, name: String, r: AccountMoveRequest) =>
       val direction = r.direction match
         case Some("to-wallet")   => Right(AccountMoveWorkflow.FromAccount)
@@ -364,7 +364,7 @@ final class ServiceEndpoint(
     }
   }
 
-  withAcl(Routes.serviceNamed(ownProject, Some(GrantTarget.Route("wallet", "PUT", "/v1/casino/brands/{brand}/accounts/{kind}/{name}/credit-line")))) {
+  withAcl(Routes.serviceNamed(ownProject, Set("exchange"), Some(GrantTarget.Route("wallet", "PUT", "/v1/casino/brands/{brand}/accounts/{kind}/{name}/credit-line")))) {
     putBody("/accounts/{kind}/{name}/credit-line") { (kind: String, name: String, r: CreditLineRequest) =>
       accountKind(kind)
         .flatMap(_ => Currency.from(r.currency).left.map(m => Wire.refusal("INVALID_REQUEST", m)))

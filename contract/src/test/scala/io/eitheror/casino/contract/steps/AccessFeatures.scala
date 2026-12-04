@@ -11,7 +11,12 @@ class AccessFeatures extends GherkinSuite("features/brands/access.feature"):
 
   override protected def ranElsewhere: Map[String, String] = Map(
     "a payment provider's webhook is served only when its signature verifies" -> "the gateway's suites (spec 005): the route is public and each provider's adapter verifies its own signature",
-    "a registration is reported to the brand's player records and to no other part of the brand" -> "the player records' suites (spec 008), with the realm template's audit listener"
+    "a registration is reported to the brand's player records and to no other part of the brand" -> "the player records' suites (spec 008), with the realm template's audit listener",
+    "a part of a brand that faces the internet is refused the wallet's service routes with no sign-in" -> "the wallet's RouteFeatures (spec 034): every service route of the wallet, called as the player site and the backoffice",
+    "no service route admits a caller for being part of the brand alone" -> "ServiceRouteScanSuite (spec 034), until every route names its callers (task T050 binds it here)",
+    "an operators' realm refuses further sign-ins after repeated failures and keeps its record of sign-ins for ninety days" -> "the modules tool's RealmSuite (spec 034), over the realm files",
+    "a brand's player realm keeps its record of sign-ins for ninety days" -> "the modules tool's RealmSuite (spec 034), over the realm files",
+    "a realm that already exists is brought to the same settings when its brand is next applied, and a second time changes nothing" -> "the modules tool's RealmSuite (spec 034), over InMemoryRealms"
   )
 
   private var brand     = "goldvibe"
@@ -52,7 +57,7 @@ class AccessFeatures extends GherkinSuite("features/brands/access.feature"):
   Given("brand {string}") { (slug: String) => brand = slug }
 
   When("its game provider places a bet with its wallet") { () =>
-    outcomes = Vector(decide(Routes.service(), Request(caller = Caller.Service(brand, "game-provider")), at(brand)))
+    outcomes = Vector(decide(Routes.serviceOf("game-provider"), Request(caller = Caller.Service(brand, "game-provider")), at(brand)))
   }
 
   Then("it is admitted by its identity and never signs in") { () =>
@@ -71,7 +76,7 @@ class AccessFeatures extends GherkinSuite("features/brands/access.feature"):
     // reading a wallet is a player's, an operator's or the brand's own services' route: none granted
     val merchant = Request(caller = Caller.Service("payments", "merchant"))
     outcomes = Vector(
-      decide(Routes.service(), merchant, at(slug)),
+      decide(Routes.serviceOf("game-provider", "support-agent"), merchant, at(slug)),
       decide(Routes.player(slug, verified), merchant, at(slug)),
       decide(Routes.operator(slug, verified), merchant, at(slug))
     )
@@ -80,6 +85,19 @@ class AccessFeatures extends GherkinSuite("features/brands/access.feature"):
   Then("it is admitted") { () => assertEquals(outcomes, Vector(Outcome.Served)) }
 
   Then("it is refused") { () => assert(outcomes.forall(_.isInstanceOf[Outcome.Refused]), outcomes.toString) }
+
+  When("a part of it calls a service route of another part that does not name it") { () =>
+    // the game provider's free-rounds routes name rewards alone (spec 034 FR-011)
+    outcomes = Vector(decide(Routes.serviceOf("rewards"), Request(caller = Caller.Service(brand, "kyc")), at(brand, "game-provider")))
+  }
+
+  private var uncalled: Acl = Acl.AllowAll
+
+  Given("a service route no part of the brand calls") { () => uncalled = Acl.DenyAll }
+
+  When("any part of the brand calls it") { () =>
+    outcomes = io.eitheror.casino.contract.Layout.Services.map(n => decide(uncalled, Request(caller = Caller.Service(brand, n)), at(brand)))
+  }
 
   When("a visitor registers without signing in") { () =>
     outcomes = Vector(decide(Routes.public, Request(), at(brand, "players")))

@@ -165,6 +165,7 @@ object Routes:
    * not told the service's own; outside a cluster every caller is local and admitted, as
    * `Acl.allowCallers` admits it.
    */
+  @deprecated("spec 034 FR-011: a status route is the payments operator's alone (paymentsOperator)", "0.2.0")
   def projectOrPaymentsOperator(project: String, authenticate: => Acl = Oidc.authenticate()): Acl =
     lazy val operator = paymentsOperator(authenticate)
     Acl.Authenticate { (context: RequestContext) =>
@@ -309,25 +310,40 @@ object Routes:
     operatorHolding(slug, AccessKeysRole, "platform_admin")(authenticate)
 
   /**
-   * Another service of this project, by its identity and with no token. For a route a brand grants
-   * a shared service (FR-016), that service too, named. ankka 040's `Callers.granted` will replace
-   * the named list; until then the list is the grants contract itself (Layout.BrandGrantsMade).
+   * Any service of this project, by its identity and with no token. Spec 034 FR-011: a route names
+   * its callers instead ([[serviceOf]], [[granted]], [[serviceNamed]]); this goes once no service uses it.
    */
+  @deprecated("spec 034 FR-011: name the callers (serviceOf, granted, serviceNamed with names)", "0.2.0")
   def service(grantedRoute: Option[GrantTarget.Route] = None): Acl =
-    val granted = grantedRoute.toVector.flatMap { route =>
-      Layout.BrandGrantsMade.collect {
-        case Layout.Grant(principal, `route`) => Layout.grantedCaller(principal)
-      }.flatten
-    }
-    val matchers: Vector[CallerMatcher] = Callers.anyInProject +: granted.map((project, name) => Callers.service(project, name))
+    val matchers: Vector[CallerMatcher] = Callers.anyInProject +: granteesOf(grantedRoute.toVector).map((project, name) => Callers.service(project, name))
     Acl.allowCallers(matchers.head, matchers.tail*)
+
+  /** The callers a brand's grants name on these routes (Layout.BrandGrantsMade, or the grants given). */
+  private def granteesOf(routes: Vector[GrantTarget.Route], grants: Vector[Layout.Grant] = Layout.BrandGrantsMade): Vector[(String, String)] =
+    routes.flatMap(route => grants.collect { case Layout.Grant(principal, `route`) => Layout.grantedCaller(principal) }.flatten)
 
   /**
    * Named services of this project, by their identity and with no token: a service route served to
-   * its callers and no other (spec 008, contracts/routes.md's service endpoint).
+   * its callers and no other (spec 008, contracts/routes.md's service endpoint). Each name must be a
+   * service of a module (spec 034 FR-011), so a misspelt or retired name fails the service's start.
    */
   def serviceOf(name: String, more: String*): Acl =
+    (name +: more).foreach(requireService)
     Acl.allowCallers(Callers.service(name), more.map(Callers.service)*)
+
+  private def requireService(name: String): Unit =
+    require(Layout.Services.contains(name), s"$name is no service of a module (modules/*/module.json): a route names only services that exist")
+
+  /**
+   * A route a brand grants (spec 001 FR-016): exactly the route's grantees from the grants contract,
+   * and any services of this project named beside them (spec 034 FR-011). ankka 040's
+   * `Callers.granted` will replace the named list.
+   */
+  def granted(route: GrantTarget.Route, inProject: String*): Acl =
+    inProject.foreach(requireService)
+    val matchers: Vector[CallerMatcher] =
+      inProject.toVector.map(Callers.service) ++ granteesOf(Vector(route)).map((project, name) => Callers.service(project, name))
+    if matchers.isEmpty then Acl.DenyAll else Acl.allowCallers(matchers.head, matchers.tail*)
 
   /**
    * `players` of this brand project: the erasure and export routes every brand service serves it
@@ -343,17 +359,31 @@ object Routes:
    * cluster every caller is local and admitted as `local`, as `Acl.allowCallers` admits it. The
    * project is named because an authenticating ACL is not told the service's own.
    */
-  def serviceNamed(project: String, grantedRoute: Option[GrantTarget.Route] = None): Acl =
-    serviceNamed(project, grantedRoute, Layout.BrandGrantsMade)
+  /**
+   * The named services of `project` and a granted route's grantees, as an authenticating ACL whose
+   * principal is `service:<project>/<name>` (spec 034 FR-011). `names` may be empty only for a
+   * granted route. Outside a cluster every caller is local and admitted as `local`.
+   */
+  def serviceNamed(project: String, names: Set[String]): Acl =
+    serviceNamed(project, names, None, Layout.BrandGrantsMade)
+
+  def serviceNamed(project: String, names: Set[String], grantedRoute: Option[GrantTarget.Route]): Acl =
+    serviceNamed(project, names, grantedRoute, Layout.BrandGrantsMade)
 
   /** As above, with the grants given: the modules' grants in a service, any list in a test. */
-  def serviceNamed(project: String, grantedRoute: Option[GrantTarget.Route], grants: Vector[Layout.Grant]): Acl =
-    val grantees: Set[(String, String)] = grantedRoute.toSet.flatMap { route =>
-      grants.collect { case Layout.Grant(principal, `route`) => Layout.grantedCaller(principal) }.flatten
-    }
+  def serviceNamed(project: String, names: Set[String], grantedRoute: Option[GrantTarget.Route], grants: Vector[Layout.Grant]): Acl =
+    require(names.nonEmpty || grantedRoute.nonEmpty, "a route admitting services by identity names them, or is granted")
+    byIdentity(project, names, grantedRoute, grants)
+
+  /**
+   * The services of `project` that `names` holds, and the route's grantees. Names are not checked against the modules here: the house provider's
+   * games are named by its installation, not by a module.
+   */
+  private def byIdentity(project: String, names: Set[String], grantedRoute: Option[GrantTarget.Route], grants: Vector[Layout.Grant]): Acl =
+    val grantees: Set[(String, String)] = granteesOf(grantedRoute.toVector, grants).toSet
     Acl.Authenticate { (context: RequestContext) =>
       context.caller match
-        case Caller.Service(`project`, name)                 => AuthDecision.Allow(Principal(s"service:$project/$name"))
+        case Caller.Service(`project`, name) if names(name) => AuthDecision.Allow(Principal(s"service:$project/$name"))
         case Caller.Service(p, name) if grantees((p, name)) => AuthDecision.Allow(Principal(s"service:$p/$name"))
         case Caller.Local                                   => AuthDecision.Allow(Principal("local"))
         case _                                              => AuthDecision.Forbidden("not permitted by this endpoint's acl")
@@ -362,7 +392,7 @@ object Routes:
   /** The routes a brand grants, each with the ACL that admits exactly its grantees. */
   def granted(service: String): Vector[(GrantTarget.Route, Acl)] =
     Layout.BrandGrantsMade.collect { case Layout.Grant(_, r @ GrantTarget.Route(`service`, _, _)) => r }.distinct
-      .map(r => r -> Routes.service(Some(r)))
+      .map(r => r -> Routes.granted(r))
 
   /**
    * A machine registered on an organization (ankka 040) that a grant names on this route: the
