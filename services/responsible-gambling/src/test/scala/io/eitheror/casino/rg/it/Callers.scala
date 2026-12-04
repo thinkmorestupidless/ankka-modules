@@ -18,6 +18,8 @@ import scala.util.Try
 object Callers:
   enum Read:
     case Allowed
+    /** Over a limit, on a brand that credits a deposit captured over one (034 FR-004): credited, and a case asked for. */
+    case CreditedOverLimit
     case Refused(decision: String)
     case Unavailable(why: String)
 
@@ -33,8 +35,20 @@ object Callers:
       b.flatMap(_.text("decision")) match
         case Some("allowed")                                => Allowed
         case Some(d @ ("locked" | "excluded" | "cooling_off")) => Refused(d)
-        case Some("over_limit") if Seq("limit", "used", "remaining").forall(f => b.exists(_.long(f).isDefined)) => Refused("over_limit")
+        case Some("over_limit") if Seq("limit", "used", "remaining").forall(f => b.exists(_.long(f).isDefined)) =>
+          if b.flatMap(_.text("captured")).contains("refuse") then Refused("over_limit") else CreditedOverLimit
         case other                                          => Unavailable(s"decision $other")
+
+  /**
+   * The case the wallet's deposit flow asks for after a captured deposit's outcome (034 FR-004, FR-017;
+   * `DepositWorkflow`'s `breach`): the reason and whether it was credited, or none.
+   */
+  def walletCase(read: Read): Option[(String, Boolean)] = read match
+    case CreditedOverLimit         => Some(("over_limit", true))
+    case Refused("over_limit")     => Some(("over_limit", false))
+    case Refused("cooling_off")    => Some(("cooling_off", false))
+    case Refused("excluded")       => Some(("excluded", false))
+    case _                         => None
 
   def gameProviderBet(answer: Option[Reply]): Read = answer match
     case Some(r) if r.status / 100 == 2 =>

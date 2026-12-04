@@ -50,9 +50,10 @@ object Facts:
   /** A change to the brand's settings (FR-028, FR-029): the brand is its subject, each changed field its before and after. */
   def settingsAudit(brand: String, sequence: Long, event: SettingsChanged): Published[f.AuditRecord] =
     val id = eventId("audit/settings", brand, sequence)
-    val changes = Vector(
+    val changes = Vector[(String, Any, Any)](
       ("minSessionMinutes", event.before.minSessionMinutes, event.after.minSessionMinutes),
-      ("maxBreakDays", event.before.maxBreakDays, event.after.maxBreakDays)
+      ("maxBreakDays", event.before.maxBreakDays, event.after.maxBreakDays),
+      ("capturedOverLimit", event.before.capturedOverLimit, event.after.capturedOverLimit)
     ).collect { case (field, b, a) if b != a => change(field, Some(b.toString), Some(a.toString)) }
     Published(f.AuditRecord(recordId = id, brand = brand, service = "responsible-gambling", action = "settings-change", actorKind = "operator",
       actorId = event.operatorId, approverId = None, subjectKind = "brand", subjectId = brand, outcome = "accepted", reasonCode = None,

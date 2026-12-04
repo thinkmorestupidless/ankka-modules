@@ -88,6 +88,7 @@ class BetWorkflowItSuite extends Harness:
     val counting = new io.eitheror.casino.wallet.api.ResponsibleGambling:
       def mayBet(p: String, c: String, a: Long) = { asked.incrementAndGet(); RgAnswer.Allowed }
       def mayDeposit(p: String, c: String, a: Long, s: DepositSums) = RgAnswer.Allowed
+      def openDepositCase(r: io.eitheror.casino.wallet.api.DepositCaseRequest) = true
     BetWorkflow.rg.set(counting)
     try
       val pairs = (1 to 50).flatMap(i => Seq(s"dup-$i", s"dup-$i"))

@@ -2,11 +2,11 @@ package io.eitheror.casino.wallet.it
 
 import com.thinkmorestupidless.ankka.core.ComponentDescriptor
 import com.thinkmorestupidless.ankka.http.{Caller, HttpServer}
-import com.thinkmorestupidless.ankka.runtime.{InMemoryPublisher, ProjectionRuntime}
+import com.thinkmorestupidless.ankka.runtime.{InMemoryPublisher, ProjectionRuntime, TimerRuntime}
 import com.thinkmorestupidless.ankka.testkit.{AnkkaTestKit, LogCapturing}
 import io.eitheror.casino.contract.port.HeldToPlayerRoutes
 import io.eitheror.casino.wallet.WalletService
-import io.eitheror.casino.wallet.api.{RgAnswer, ResponsibleGambling}
+import io.eitheror.casino.wallet.api.{DepositCaseRequest, RgAnswer, ResponsibleGambling}
 import io.eitheror.casino.wallet.entity.DepositSums
 
 import java.net.URI
@@ -37,6 +37,13 @@ final class FakeResponsibleGambling extends ResponsibleGambling:
   def mayDeposit(playerId: String, currency: String, amount: Long, sums: DepositSums): RgAnswer =
     askedSums.updateAndGet(_ :+ sums): Unit
     depositAnswer.get
+
+  private val cases = AtomicReference[Vector[DepositCaseRequest]](Vector.empty)
+  /** The deposit cases asked for (034 FR-004), each answered as opened. */
+  def casesAsked: Vector[DepositCaseRequest] = cases.get
+  def openDepositCase(request: DepositCaseRequest): Boolean =
+    cases.updateAndGet(_ :+ request): Unit
+    true
 
 /** The whole wallet against a throwaway Postgres, its routes on a free port, its facts captured in memory. */
 trait Harness extends munit.FunSuite with LogCapturing:
@@ -71,7 +78,8 @@ trait Harness extends munit.FunSuite with LogCapturing:
   override def beforeAll(): Unit =
     server = held.hold(HttpServer.at("127.0.0.1", 0)(WalletService.endpoints(brand, () => TestTokens.authenticate, project = Harness.Project,
       bags = Some(_ => roles))*))
-    kit = AnkkaTestKit.start(components, Seq(ProjectionRuntime.withPublisher(publisher), server), localServices = localServices)
+    // Timers for the workflows' pauses: the deposit flow's `open-case` waits with backoff (034 FR-004).
+    kit = AnkkaTestKit.start(components, Seq(ProjectionRuntime.withPublisher(publisher), TimerRuntime(200.millis), server), localServices = localServices)
 
   override def afterAll(): Unit = if kit != null then kit.stop()
 

@@ -21,13 +21,18 @@ final case class CaseRow(
     openedAt: Long,
     closesAt: Option[Long] = None,
     closedAt: Option[Long] = None,
-    closeReason: Option[String] = None
+    closeReason: Option[String] = None,
+    /** A deposit's case (spec 034): the payment, its amount and currency, whether it was credited. */
+    paymentId: Option[String] = None,
+    amount: Option[Long] = None,
+    currency: Option[String] = None,
+    credited: Option[Boolean] = None
 )
 
 object CaseRow:
   def of(playerId: String, c: RgCase): CaseRow =
     CaseRow(c.caseId, playerId, c.caseType, c.trigger, c.status, c.openedAt.toEpochMilli, c.closesAt.map(_.toEpochMilli),
-      c.closedAt.map(_.toEpochMilli), c.closeReason)
+      c.closedAt.map(_.toEpochMilli), c.closeReason, c.paymentId, c.amount, c.currency, c.credited)
 
 /**
  * The brand's cases, a row per case under its id, from the profiles' events: a case is opened, its end moved

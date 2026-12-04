@@ -35,10 +35,26 @@ class ResponsibleGamblingItSuite extends Harness:
   override def beforeEach(context: BeforeEach): Unit =
     scripted.clear()
     scripted.delay(Duration.Zero)
+    casesFailing.set(0)
     answer("""{"decision":"allowed"}""")
 
-  private def answer(json: String): Unit =
-    scripted.answer(_ => ServiceResponse(200, "application/json", json.getBytes(UTF_8), Vector.empty))
+  private val casesPath = s"/v1/casino/brands/$brand/rg/deposit-cases"
+
+  /** What `may-deposit` answers; `deposit-cases` answers its case, or 503 while `casesFailing` is above zero. */
+  @volatile private var mayDepositAnswer = """{"decision":"allowed"}"""
+  private val casesFailing = java.util.concurrent.atomic.AtomicInteger(0)
+
+  private def answer(json: String): Unit = mayDepositAnswer = json
+
+  scripted.answer { r =>
+    if r.path == casesPath then
+      if casesFailing.getAndUpdate(n => math.max(0, n - 1)) > 0 then ServiceResponse(503, "application/json", "{}".getBytes(UTF_8), Vector.empty)
+      else ServiceResponse(200, "application/json", """{"caseId":"c-1","type":"deposit_limit","status":"open"}""".getBytes(UTF_8), Vector.empty)
+    else ServiceResponse(200, "application/json", mayDepositAnswer.getBytes(UTF_8), Vector.empty)
+  }
+
+  private def casesAsked(player: String): Vector[ScriptedService.Request] =
+    scripted.requests.filter(r => r.path == casesPath && r.text.contains(s""""playerId":"$player""""))
 
   private def deposit(player: String, paymentId: String, amount: Long): (Int, String) =
     send("POST", s"${wallet(player)}/deposits",
@@ -86,10 +102,75 @@ class ResponsibleGamblingItSuite extends Harness:
   }
 
   test("a refusal that is an answer is final: the same deposit sent again is refused the same way and asks nothing") {
-    answer("""{"decision":"over_limit","period":"daily","limit":10000,"used":8000,"remaining":2000}""")
+    answer("""{"decision":"over_limit","period":"daily","limit":10000,"used":8000,"remaining":2000,"captured":"refuse"}""")
     val first = deposit("http4", "pay-4", 5000)
     assertEquals((first._1, field(first._2, "error")), (409, Some("OVER_LIMIT")))
     answer("""{"decision":"allowed"}""")
     assertEquals(deposit("http4", "pay-4", 5000), first)
     assertEquals((balance("http4"), asked("http4").size), (Some("0"), 1))
   }
+
+  // ── a deposit captured that should not be credited (034 FR-004, FR-017) ─────────────────────────
+
+  private val overLimit = """"decision":"over_limit","period":"daily","limit":10000,"used":8000,"remaining":2000"""
+
+  /** The cases asked for the player, once the flow's `open-case` step has run (it follows the outcome). */
+  private def awaitCases(player: String, n: Int): Vector[ScriptedService.Request] = eventually(casesAsked(player), 20.seconds)(_.size >= n)
+
+  test("over a limit on a brand that credits: credited, counted toward the limit, and one deposit_limit case asked for, naming the payment"):
+    answer(s"{$overLimit,\"captured\":\"credit\"}")
+    val (status, body) = deposit("cap1", "pay-c1", 3000)
+    assertEquals((status, field(body, "realBalance")), (200, Some("3000")), body)
+    val cases = awaitCases("cap1", 1)
+    assertEquals(cases.size, 1)
+    val c = cases.head.text
+    Seq(""""paymentId":"pay-c1"""", """"amount":3000""", """"currency":"EUR"""", """"reason":"over_limit"""", """"credited":true""",
+      """"period":"daily"""", """"limit":10000""", """"used":8000""").foreach(f => assert(c.contains(f), s"$f not in $c"))
+    answer("""{"decision":"allowed"}""")
+    deposit("cap1", "pay-c1b", 100): Unit
+    assert(asked("cap1").last.text.contains("\"last24h\":3000"), asked("cap1").last.text)
+    Thread.sleep(1500)
+    assertEquals(casesAsked("cap1").size, 1, "an allowed deposit asked for a case")
+
+  test("over a limit with no choice in the answer reads as credit"):
+    answer(s"{$overLimit}")
+    assertEquals(field(deposit("cap2", "pay-c2", 3000)._2, "realBalance"), Some("3000"))
+    assert(awaitCases("cap2", 1).head.text.contains("\"credited\":true"))
+
+  test("over a limit on a brand that refuses: OVER_LIMIT, no balance change, and one case asked for, not credited"):
+    answer(s"{$overLimit,\"captured\":\"refuse\"}")
+    val (status, body) = deposit("cap3", "pay-c3", 3000)
+    assertEquals((status, field(body, "error")), (409, Some("OVER_LIMIT")), body)
+    assertEquals(balance("cap3"), Some("0"))
+    val c = awaitCases("cap3", 1).head.text
+    assert(c.contains("\"reason\":\"over_limit\"") && c.contains("\"credited\":false"), c)
+
+  test("a player on a break or excluded is refused whatever the brand chose, and a case is asked for"):
+    Seq(("cap4", """{"decision":"cooling_off","endsAt":"2030-01-01T00:00:00Z"}""", "COOLING_OFF", "cooling_off"),
+        ("cap5", """{"decision":"excluded"}""", "EXCLUDED", "excluded")).foreach { (player, json, code, reason) =>
+      answer(json)
+      val (status, body) = deposit(player, s"pay-$player", 3000)
+      assertEquals((status, field(body, "error")), (403, Some(code)), body)
+      assertEquals(balance(player), Some("0"))
+      val c = awaitCases(player, 1).head.text
+      assert(c.contains(s""""reason":"$reason"""") && c.contains("\"credited\":false") && c.contains(s""""paymentId":"pay-$player""""), c)
+    }
+
+  test("the case call failing is retried, and the deposit's outcome is answered meanwhile"):
+    casesFailing.set(2)
+    answer(s"{$overLimit,\"captured\":\"credit\"}")
+    val started = System.nanoTime()
+    val (status, body) = deposit("cap6", "pay-c6", 3000)
+    assertEquals((status, field(body, "realBalance")), (200, Some("3000")), body)
+    assert((System.nanoTime() - started).nanos < 2.seconds, "the outcome waited for the case")
+    assertEquals(awaitCases("cap6", 3).size, 3)
+    Thread.sleep(1500)
+    assertEquals(casesAsked("cap6").size, 3, "asked again after the case was opened")
+
+  test("a redelivered capture credits nothing more and asks for no second case"):
+    answer(s"{$overLimit,\"captured\":\"credit\"}")
+    val first = deposit("cap7", "pay-c7", 3000)
+    awaitCases("cap7", 1): Unit
+    assertEquals(deposit("cap7", "pay-c7", 3000), first)
+    Thread.sleep(1500)
+    assertEquals((balance("cap7"), casesAsked("cap7").size, asked("cap7").size), (Some("3000"), 1, 1))

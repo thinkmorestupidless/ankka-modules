@@ -54,6 +54,7 @@ object Answers:
     "invalid_interval"              -> (400, "The interval must be 15, 30, 45 or 60 minutes"),
     "session_not_found"             -> (404, "No such session of the player"),
     "invalid_case_type"             -> (400, "Unknown case type"),
+    "invalid_reason"                -> (400, "The reason is over_limit, cooling_off or excluded"),
     "case_not_found"                -> (404, "No such case"),
     "case_closed"                   -> (409, "The case is already closed")
   )
@@ -137,6 +138,8 @@ object Render:
     Json.obj("caseId" -> c.caseId, "caseType" -> c.caseType, "trigger" -> c.trigger, "status" -> c.status,
       "openedAt" -> c.openedAt.toString, "closesAt" -> c.closesAt.map(_.toString), "closedAt" -> c.closedAt.map(_.toString),
       "closeReason" -> c.closeReason, "closeNote" -> c.closeNote.map(_.reveal).filter(_.nonEmpty), "permanent" -> c.permanent,
+      "limitValue" -> c.limitValue, "period" -> c.period,
+      "paymentId" -> c.paymentId, "amount" -> c.amount, "currency" -> c.currency, "credited" -> c.credited,
       "notes" -> Json.arr(c.notes.map(n => Json.obj("at" -> n.at.toString, "operatorId" -> n.operatorId, "text" -> n.text.reveal))*))
 
   /** The operator's read (FR-025): the status, the exclusion, the return, the cases and the history. */

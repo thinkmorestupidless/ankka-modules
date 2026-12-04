@@ -54,8 +54,8 @@ class WalletItSuite extends Harness:
       "the wallet saw a deposit responsible-gambling refused")
   }
 
-  test("an over-limit deposit credits nothing, names the limit, and is refused the same way when sent again (FR-022)") {
-    rg.answerDeposits(RgAnswer.OverLimit("daily", 10000, 8000, 2000))
+  test("an over-limit deposit on a brand that refuses it credits nothing, names the limit, and is refused the same way when sent again (FR-022; 034 FR-004)") {
+    rg.answerDeposits(RgAnswer.OverLimit("daily", 10000, 8000, 2000, RgAnswer.Refuse))
     val (status, body) = deposit("rg2", "pay-7", 5000)
     assertEquals((status, field(body, "error")), (409, Some("OVER_LIMIT")))
     assert(body.contains("\"limit\":\"10000\"") && body.contains("\"remaining\":\"2000\""), body)
