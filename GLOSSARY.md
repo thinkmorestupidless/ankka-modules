@@ -28,6 +28,7 @@ attempt, attempts, instance, instances, abandons, deregisters, deregister, ackno
 descending, null, parameter, temporarily
 appearance, choice, chooses, choosing, component, driven, due, effect, interface, interrupted, mobile, pick, province
 administrator, behind, catching, incident, picked, provisional, settings, simulating, tenth, tried, unsettled, withdraws
+finished, saw, wrote, forged, chosen, unsigned
 
 ## Terms
 
@@ -1563,3 +1564,16 @@ One payment a payments operator makes with a sub-brand's credential in the payme
 
 Avoid: test deposit, test charge
 
+### caller's address
+*Proposed.* The network address the platform's edge saw a request arrive from. Never an address the request itself claims: a forwarded address the caller wrote, or a test address outside an installation marked for tests.
+
+### source addresses
+*Proposed.* The network addresses a payment provider that signs nothing sends its webhooks from, configured per payment provider. A webhook from any other address is refused.
+
+### deposit captured over a limit
+*Proposed.* A deposit a payment provider has already captured whose amount exceeds what remains of the player's deposit limit when it reaches the wallet. The brand chooses whether it is credited or refused; either way a case is opened.
+
+### kind of game
+*Proposed.* What a brand sets a contribution rate for: slots, table, live dealer, poker, sports or bingo. The game provider's category for a game maps to one kind or to none.
+
+Avoid: game type

@@ -7,7 +7,7 @@ Feature: Free rounds are created at the game provider on behalf of the brand's r
     Given a player known to the game provider
     When the brand's rewards ask for free rounds of "10" rounds on two games
     Then the free rounds are created at the game provider under the reward's id
-    And their status is reported back as active, processing, rejected, failed, cancelled or not configured
+    And their status is reported back as active, processing, finished, rejected, failed, cancelled or not configured
 
   Scenario: free rounds asked for a player who never launched make the player known to the game provider first
     Given a player who has never launched a game
@@ -29,3 +29,8 @@ Feature: Free rounds are created at the game provider on behalf of the brand's r
     When the brand's rewards ask their spin values
     Then the game provider's spin values are answered
     And they are cached for the day
+
+  Scenario: free rounds the game provider reports finished are read as finished
+    Given free rounds the game provider reports finished
+    When the brand's rewards read their status
+    Then they are answered finished

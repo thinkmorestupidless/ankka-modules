@@ -44,3 +44,8 @@ Feature: A brand's withdrawal is paid out through a payment provider and its out
     When the payment provider refuses it
     Then the refusal is reported as a credential failure
     And never as the provider having no record of it
+
+  Scenario: a webhook naming a withdrawal payment's reference as transaction tells the brand its outcome once
+    Given a withdrawal payment of payment provider "gigadat" awaiting its outcome
+    When its webhook names the reference as "transaction"
+    Then the brand is told the withdrawal's outcome once

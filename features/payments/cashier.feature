@@ -165,3 +165,8 @@ Feature: A sub-brand opens a cashier session under its key, submits it and reads
     Given a sub-brand whose rate limit an operator raised to "6000"
     When it sends "700" creates in a minute
     Then all "700" are served
+
+  Scenario: a deposit's customer address is the address the platform's edge saw, whatever the request claims
+    Given a create forwarded with a first address the caller wrote
+    When the cashier session is created
+    Then the customer address sent to the payment provider is the one the platform's edge saw

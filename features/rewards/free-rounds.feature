@@ -109,3 +109,30 @@ Feature: Free rounds are created at the game provider and settled from play
     Given live free rounds of the player on a game
     When the game provider asks which free rounds the player may play on that game
     Then it is answered the oldest live free rounds for that game
+
+  Scenario: free rounds partly played that the game provider has reported finished for five minutes are paid in full and completed before their expiry
+    Given live free rounds partly played, with something won, that the game provider has reported finished for five minutes
+    When the reward's clock runs
+    Then whatever accumulated is awarded or credited in full
+    And the reward is completed
+
+  Scenario: free rounds the game provider reported finished less than five minutes ago stay live
+    Given live free rounds partly played that the game provider reported finished a minute ago
+    When the reward's clock runs
+    Then the reward stays live
+
+  Scenario: a batch of free rounds the game provider reports as one round is paid in full once the game provider reports it finished
+    Given live free rounds of "10" rounds that the game provider played as one round
+    When the game provider has reported them finished for five minutes
+    Then whatever accumulated is awarded or credited in full
+    And the reward is completed
+
+  Scenario: free rounds completed at their expiry whose payment did not start are paid once when their clock next runs
+    Given free rounds completed at their expiry with something won, whose payment did not start
+    When the reward's clock next runs
+    Then whatever accumulated is awarded or credited in full, once
+
+  Scenario: free rounds already paid are paid nothing more when their clock runs again
+    Given free rounds completed and paid
+    When the reward's clock runs again
+    Then nothing more is paid

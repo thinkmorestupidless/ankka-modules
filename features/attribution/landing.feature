@@ -51,3 +51,8 @@ Feature: A visitor arrives on an affiliate's link and registers
     When they register
     Then the player is organic
     And the attribution record says the link was revoked
+
+  Scenario: a click's address is the one the platform's edge saw, whatever the request claims
+    Given a click forwarded with a first address the visitor wrote
+    When the click is tracked
+    Then its address is the one the platform's edge saw

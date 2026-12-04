@@ -51,11 +51,34 @@ Feature: A captured deposit reaches the brand's wallet once, and a failed, expir
     And the cashier waits again
     And the payment's status says why
 
-  Scenario: a player abandoning the session with its cashier ticket fails the payment as abandoned and reaches the brand
+  Scenario: a player abandoning the session with its cashier ticket leaves the payment open with the time it was abandoned
     Given a payment awaiting redirect
     When the player's frontend abandons the session with its cashier ticket
-    Then the payment is failed with code "player_abandoned" and reason "Payment not completed"
-    And a "payment.abandoned" outcome reaches the brand
+    Then the payment stays open and records the time it was abandoned
+    And no "payment.failed" outcome reaches the brand
+
+  Scenario: a capture for an abandoned payment captures it and confirms the deposit to the wallet once
+    Given a payment the player abandoned
+    When the gateway reports the payment provider's capture
+    Then the payment is captured
+    And the brand's wallet is asked to confirm the deposit once, keyed by the payment id
+
+  Scenario Outline: a capture for a failed or expired payment captures it, confirms the deposit once and keeps the outcome it superseded
+    Given a payment that is <ended>
+    When the gateway reports the payment provider's capture
+    Then the payment is captured
+    And the brand's wallet is asked to confirm the deposit once, keyed by the payment id
+    And the payment reads with the status, code and reason the capture superseded
+
+    Examples:
+      | ended   |
+      | failed  |
+      | expired |
+
+  Scenario: an abandoned payment whose payment provider never answers expires at its deadline
+    Given a payment the player abandoned whose deadline has passed and whose provider session the gateway reports as resolved or unknown
+    When the deadline fires
+    Then the payment is expired with the reason "Payment not completed"
 
   Scenario Outline: a failure, an expiry or an abandon arriving for a captured payment changes nothing and is acknowledged
     Given a captured payment

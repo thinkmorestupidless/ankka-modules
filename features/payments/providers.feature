@@ -87,3 +87,35 @@ Feature: The gateway sends a player to a payment provider and the deposit comes 
     When a player's browser returns from the payment provider naming reference "unknown-ref"
     Then the player is shown that the payment is being processed
     And nothing else happens
+
+  Scenario Outline: a webhook naming its reference under either name the payment provider uses finds its provider session
+    Given a provider session of payment provider "gigadat" awaiting its outcome
+    When its webhook names the reference as "<name>"
+    Then the provider session is found and its outcome applied
+
+    Examples:
+      | name          |
+      | transaction   |
+      | transactionId |
+
+  Scenario: a webhook from outside a payment provider's configured source addresses is refused so that it is sent again, and moves nothing
+    Given source addresses configured for payment provider "gigadat"
+    When a webhook of that payment provider arrives from an address outside them
+    Then it is refused as "forbidden"
+    And no provider session changes
+
+  Scenario: a webhook from inside a payment provider's configured source addresses is applied
+    Given source addresses configured for payment provider "gigadat"
+    When a webhook of that payment provider arrives from an address inside them
+    Then its outcome is applied
+
+  Scenario: a webhook of a payment provider with no source addresses configured is admitted from any address
+    Given no source addresses configured for payment provider "gigadat"
+    When a webhook of that payment provider arrives
+    Then its outcome is applied
+
+  Scenario: an installation taking real money with an unsigned payment provider enabled and no source addresses may not take real money
+    Given an installation that takes real money
+    And payment provider "gigadat" enabled with no source addresses configured
+    When the installation is asked whether a brand may take real money
+    Then it may not, naming the payment provider's source addresses

@@ -209,7 +209,7 @@ callback, the deadline, and the player's abandon, and read the payment and the b
 - added `features/payments/deposits.feature`: a failure reported by the gateway fails the payment with the provider's code and reason and reaches the brand
 - added `features/payments/deposits.feature`: a payment past its deadline whose provider session is resolved or unknown expires with its reason and reaches the brand
 - added `features/payments/deposits.feature`: a payment past its deadline whose outcome the gateway still holds undelivered is not expired and waits again
-- added `features/payments/deposits.feature`: a player abandoning the session with its cashier ticket fails the payment as abandoned and reaches the brand
+- added `features/payments/deposits.feature`: a player abandoning the session with its cashier ticket leaves the payment open with the time it was abandoned
 - added `features/payments/deposits.feature`: a failure, an expiry or an abandon arriving for a captured payment changes nothing and is acknowledged
 - added `features/payments/deposits.feature`: a payment past its deadline that nothing has yet touched reads as expired with its reason
 - added `features/payments/cashier.feature`: submitting a session already submitted returns the first submit's answer and makes no second payment

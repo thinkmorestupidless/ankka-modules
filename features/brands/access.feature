@@ -62,3 +62,34 @@ Feature: The right person reaches the right brand
     Given brand "goldvibe"
     When it is asked about brand "spinvibe"
     Then it refuses, naming "goldvibe" as the brand it serves
+
+  Scenario: one part of a brand is refused by a part that does not name it
+    Given brand "goldvibe"
+    When a part of it calls a service route of another part that does not name it
+    Then it is refused
+
+  Scenario Outline: a part of a brand that faces the internet is refused the wallet's service routes with no sign-in
+    Given brand "goldvibe"
+    When its <part> calls a service route of its wallet with no sign-in
+    Then it is refused
+
+    Examples:
+      | part        |
+      | player site |
+      | backoffice  |
+
+  Scenario: no service route admits a caller for being part of the brand alone
+    Given the routes every part of a brand declares
+    When they are checked
+    Then every service route names the parts it admits
+
+  Scenario: an operators' realm refuses further sign-ins after repeated failures and keeps its record of sign-ins for ninety days
+    Given the operators' realm of a new installation
+    When one operator's sign-in fails five times in a row
+    Then further sign-ins for that operator are refused for a time
+    And the realm's record of sign-ins is kept for ninety days
+
+  Scenario: a brand's player realm keeps its record of sign-ins for ninety days
+    Given the player realm of a new brand
+    When its settings are read
+    Then its record of sign-ins is kept for ninety days

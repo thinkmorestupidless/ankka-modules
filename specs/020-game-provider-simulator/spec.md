@@ -173,7 +173,7 @@ player on one game, spend it, and read the brand's answers.
 - added `features/simulator/catalogue-and-free-rounds.feature`: the simulator's list of games is answered in the provider's shape with the three games the original's stub advertises
 - added `features/simulator/catalogue-and-free-rounds.feature`: free rounds provisioned on a game the simulator has are stored as one instance per player and answered ok with the instances
 - added `features/simulator/catalogue-and-free-rounds.feature`: free rounds provisioned on a game the simulator does not have are answered error with unknown game
-- added `features/simulator/catalogue-and-free-rounds.feature`: a free round spent by a player with an active instance sends a free debit of zero and then a credit of the win, and decrements the instance
+- added `features/simulator/catalogue-and-free-rounds.feature`: a free round spent by a player with an active instance sends a free debit of zero, a free credit of the win and a trailing free credit of zero, and decrements the instance
 - added `features/simulator/catalogue-and-free-rounds.feature`: a free round spent by a player with no active instance is refused and nothing is sent
 - added `features/simulator/catalogue-and-free-rounds.feature`: an operator cancelling one player's free rounds instance marks it canceled and later spends are refused
 

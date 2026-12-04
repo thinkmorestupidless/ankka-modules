@@ -1,0 +1,41 @@
+a56d78629	PORT	game-provider	S	#672 the player catalogue hides a game until ST8's release_date arrives; MODULES browse gates on deprecation only (CatalogueReads.browse)
+26d63182c	PRESENT	game-provider	-	#674 a round's win is the running total of its credits, so ST8's trailing zero credit does not erase a free-spin win (Round.scala fold `win = r.win + tx.amount`; rewards counts a round once); closing zero-win grants is rewards'
+d5f6e07fe	UI	backoffice	S	#679 free spins shown as free spins with stake/win in backoffice and in player history; backoffice players/rounds.tsx and rewards.tsx already read them from the round and reward, player SDK history is wallet transactions only (no free-spin rounds)
+3d635ad8c	PRESENT	wallet,game-provider	-	#683 (250) bet/win replies carry the real-money share and the round carries real stake/win (RoundModel.realStakeAndWin, RoundFacts realStakeCents/realWinCents)
+6e88ed8d4	PORT	wallet	L	#684 (251) bonus cap drawn at payout not request: plan recorded at hold, applied at confirm, cancel/reject/fail return the full requested amount, reverse gives draws back, cap closes at zero real balance; MODULES draws and voids at hold (Resolver.withdraw)
+47fe8c06b	PRESENT	wallet	-	#691 (253) real balance split into deposit and converted pools, parts on bets and wins (spec 025; funding/Pools.scala, Wire.scala:107-110)
+5e08e38e3	NA	-	-	#692 pools backfill tool: unreconcilable wallets stamped all converted (spec 025 Changes: backfill not ported; migration opens all converted)
+a8e9e1b72	NA	-	-	#693 pools backfill tool stamps empty wallets (not ported, spec 025 Changes)
+30cb554ae	NA	-	-	#695 one-off tool stamping pre-251 withdrawal request twins
+9f6c90ed6	PORT	game-provider	S	#697 (adapter part) a non-zero credit with no debit in a session launched with a free-rounds grant is routed to the grant, not paid as real money; MODULES pays it as a provider credit (Settlement.credit, MoneyMoves.credit). Revoke/backoffice parts are rewards' and UI
+01371a548	NA	game-provider	-	#702 popular games ranked over the 5,000 most recent sessions; MODULES ranks by rounds (spec 003 Changes)
+5d677c703	NA	-	-	#703 bounded per-twin fan-out in the grant and restricted-funds stores (substrate read machinery)
+4fa9db808	NA	-	-	#707 game session's rounds read by filtered twin query (substrate read machinery; MODULES reads rounds from game-provider's view)
+b0146e737	PRESENT	wallet	-	#710 a losing round that exhausts a bonus forfeits its record and reports it so the grant moves to FORFEITED (Resolver.settleLoss forfeited; Facts.scala:99-102 publishes restricted_funds_forfeited cause loss); the backfill is NA
+a1c67e80d	PORT	wallet	M	#698 (254) only the primary bonus is spendable: queued records do not fund, bind max stake or receive wins; restricted balance reported is the primary's; forfeits record the forfeited record's own balance. MODULES funds from every active record (Resolver.fundableRecords); fixtures ignored as Since002.TwoRecords
+6d65c36b3	PORT	wallet	M	#643 deposit turnover as a ledger per deposit record (PENDING, CLEARED, CLOSED; oldest first; rollback reopens); MODULES keeps one pending amount (WalletState.depositTurnoverPending); fixture ignored as Since002.TurnoverLedger. Backoffice lifecycle display is UI
+3a8152752	PRESENT	payouts,wallet	-	#682 withdrawal request detail carries balances at request, forfeit, clawback, who moved each state, and a player's full history (payouts OperatorEndpoint.detail balancesAtRequest/transitions, history; wallet hold reply balanceBefore/After). balance_after_return is not stored on the request
+bbf54e24d	NA	-	-	#758 revoke_offer webhook; only a wallet test helper in this domain (feature is rewards/engagement's)
+28455497f	UI	backoffice	S	#763 game named on bet rows and in activity CSV exports; MODULES backoffice wallet movement rows link to the round (players/wallets.tsx) and name no game; no activity CSV export exists
+536fbdb75	NA	-	-	direct commit of #764, reverted by 73ca1fdfb
+73ca1fdfb	NA	-	-	revert of 536fbdb75
+faa6a4239	UI	backoffice	S	#764 game named on wallet bet/win/rollback/loss activity rows; same counterpart as #763 (players/wallets.tsx; wallet TransactionRow carries roundKey only)
+be6794d7d	PRESENT	wallet	-	#770 max_stake is whole cents, fractions refused (Wire.AwardRequest.maxStake: Option[Long])
+28e31eb54	NA	-	-	#774 the settle capability, not the TL set, closes the Round's free_spins_processed guard (TL reactive machinery; rewards counts a round once by id)
+de67efe22	PORT	game-provider-simulator	S	#776 fake-st8 sends free-round wins as free_credit and closes a winning free round with a trailing free_credit 0.00; the simulator's /free-spin sends one `credit` and no trailing zero (Instructions.scala:85-110)
+4a0883500	PRESENT	wallet	-	#769 the brand's turnover multiplier is applied at deposit and is whole (TurnoverTermsRequest.multiplier: Long; WalletEntity.deposit multiplyExact)
+c7424a6dd	PORT	game-provider	S	#777 the ticket carries the game's contribution category as a rate key (slots/table/live_dealer/poker/sports) mapped from ST8's category; MODULES stamps ST8's raw category (Launch.scala:82), which matches no key of contributionRateByGameType, so every bet counts at 100%
+b8f3bbd06	NA	-	-	#782 docs
+586d00b5d	NA	wallet	-	#783 a round's bet found by indexed query instead of a 2,000-twin history walk; MODULES finds a round by key in the wallet's state (spec 002 Changes)
+b795f2009	PRESENT	game-provider	-	#788 check answers the brand's real lobby and deposit URLs (Callbacks.check reads ProviderConfiguration, both required); the ?deposit=true cashier watcher is the original site's, MODULES player-site has its own Deposit route to configure
+7dd6303f0	PRESENT	wallet	-	#800 a second deposit adds to pending turnover instead of failing or resetting it (WalletEntity fold DepositConfirmed line 50); the TL0490 defect itself is TL machinery
+49ab19026	NA	-	-	#790 dead game-session counter functions removed
+b8b9491b4	PORT	game-provider	S	#810 (provider part) ST8's bonus instance status `finished` is reported, so a partly-counted grant (PG Soft: one round per batch) can be finalised; MODULES maps `finished` to processing (St8Adapter.bonusStatus). The poll and finaliser are rewards'
+1e3726b8f	NA	game-provider-simulator	-	#791 fake-st8 re-registers its key when the adapter (in-memory key) answers auth_failed; MODULES keeps the provider key in the configuration entity
+2de797d91	PRESENT	payouts	-	#798 the withdrawal request snapshots the terminal's name and scheme (payouts request.TerminalRef; WithdrawalQueue.scala:48)
+00b12ae62	PORT	wallet	S	#812 (wallet part, 257 FR-019) when the primary bonus leaves ACTIVE and another is queued, the handover is detected so the queued grant is resumed; needs #698 first. The ladder itself is rewards'
+bed0e048b	PRESENT	wallet	-	#789 a deposit with a blank payment reference is refused (ServiceEndpoint deposits `key(r.paymentId)`, Key.from refuses blank: MISSING_KEY where the original says PAYMENT_REF_REQUIRED)
+fc477e3b2	NA	-	-	#821 Neo4j index on Twin.payment_ref
+5614a3ba4	PRESENT	wallet	-	#854 a player reads only their own wallet (AudienceEndpoints: the player is the token's, never a path segment); GraphQL itself has no counterpart
+2953b9c58	NA	-	-	#916 Go dependency bumps
+3eac7e33a	NA	-	-	#928 substrate NetworkPolicy

@@ -1,0 +1,61 @@
+6a4ebdeaf	PORT	affiliate-programme	S	#860 CPA only on the player's first deposit ever: MODULES has the lifetime guard but still pays CPA on a later qualifying deposit when the first was below the minimum (PlayerAttribution.decide; spec 013 FR-013 says so)
+67250dcba	PORT	affiliate-programme	S	#858 a GGR correction charges a fee only if the round's original fact was charged it: MODULES charges every ggr-adjustment/ggr-round delta at the brand's current fee rates (ToLedger/CommissionAccount.ngr); edge, only across a fee-rate change
+1ed7ab4b9	PRESENT	attribution	-	#856 a round's GGR follows every win credit: MODULES counts each WinCredited leg (attribution money/RealMoney.scala, Tally.scala) and emits deltas; backfill half is NA (one-off tool; excludedGgr not carried, spec 025)
+7a5e46212	PORT	affiliate-programme	S	#850 affiliate and manager password-reset emails carry reset_link (not invitation_link): MODULES sends invitation_link/link (api/Passwords.scala send, api/Managers.scala:95)
+a28d2e6f4	PORT	affiliate-programme	S	#843 forgot-password and password-changed emails go out under a brand the account holds, and a brandless POST /v1/affiliates/forgot-password exists: MODULES sends under whatever {brand} the caller put in the path, skipped when that brand has no sender
+0b96b5cb0	UI	backoffice	-	#845 payments CRM config page lists the affiliate reset triggers: MODULES backoffice sender messages is a free kind=message list (web/areas/affiliates/settings.tsx), nothing to add
+72be8ff33	PRESENT	affiliate-programme	-	#792 pending-approval notification keyed, a redelivery writes nothing: Notification ids derive from the change (comms/Communications.scala:53-59, Notification.write no-op when it exists)
+bdadd725d	PRESENT	affiliate-programme	-	#794 bonus-cost and chargeback facts reach NGR and /deductions: Outcome.Ngr -> CommissionAccount.ngr; api/Reports.scala:31-34
+6d5768b92	PRESENT	affiliate-programme	-	#795 malformed ancestry never a 503, a parent must be an affiliate id: parent must name an account (400 parent_not_found, api/OperatorEndpoint.scala:247) and the walk cannot fail on an id (network/Network.scala)
+b04507328	PORT	affiliate-programme	S	#780 retired links hidden and unattributable, pre-split links listed: the live rule is MODULES' link revocation, but the Spinvibe export (tests/original/programme-export/bundle.go links()) ignores retired=true, so retired slug/'*' links would be imported live
+342e40572	PRESENT	affiliate-programme	-	#767 no revenue to an affiliate id that names no account: Intake refuses not_a_member before the player is touched (intake/Intake.scala:97-101); tags are signed by the programme
+c5d2240b7	PRESENT	attribution	-	#834 (attribution part) an affiliate's bonus code binds a registration with no valid btag, an invalid btag falls through to the code: inputs/Registrar.scala:25-37; residue under 240ed1e15 (click id not carried on a code binding)
+7145db3d8	PRESENT	affiliate-programme	-	#887 public apply refuses a brand it does not serve: 404 brand_unknown before any write (api/OperatorEndpoint.scala:220)
+240ed1e15	PORT	attribution	S	#724 tracker click id through to postbacks, percent-encoded: carried and encoded already (spec 012 FR-010, postbacks/Macros.scala); residue: click id not validated against ^[A-Za-z0-9_.:~-]{1,256}$ at the click route or registration (used as an entity id), and dropped on a bonus-code binding (Registrar.byCode)
+a503da91b	PRESENT	affiliate-programme	-	#727 hybrid breakdown (portal UI) and bonus-code list/revoke shape: predates the programme pin 7630feb0, reflected in its recordings; portal UI has no MODULES counterpart
+3d635ad8c	PRESENT	attribution	-	PRE-PIN spec 250 RevShare GGR from real money only: superseded by 253; attribution counts deposit parts only (money/RealMoney.scala)
+80bdef7d0	NA	affiliate-programme	-	PRE-PIN spec 252 commission repair driver: one-off repair of the original's facts; its correction facts arrive through the import as recorded
+0033779a1	NA	affiliate-programme	-	PRE-PIN spec 252 repair driver port-forward race: tool only
+47fe8c06b	PRESENT	attribution	-	PRE-PIN spec 253 only deposit-origin money counts towards commission: MODULES spec 025 wallet pools + RealMoney.counted (depositPartCents); excluded-GGR display not carried (spec 025)
+5e08e38e3	NA	wallet	-	PRE-PIN spec 253 pools backfill stamps unreconcilable wallets: the original's backfill; spec 025/019 handle unstamped wallets at migration
+a8e9e1b72	NA	wallet	-	PRE-PIN spec 253 pools backfill stamps empty wallets: the original's backfill
+5614a3ba4	PRESENT	players,wallet,rewards	-	#854 GraphQL player/wallet/bonusWallet scoped to the caller: no GraphQL; every Routes.player route takes the player from the token or checks the path id against it (wallet AudienceEndpoints.scala:336-340, players SessionRoutes.scala:31-39, kyc/payouts/rg/rewards mine(), exchange me)
+c1124f8c0	PRESENT	players	-	#709 GraphQL playerSessions scoped to the caller (rest is substrate query bounds, NA): players GameSessionRoutes.scala:124-141
+79d08a29f	PORT	players	S	X-Test-IP (#787): players Geo.callerAddress is the original's pre-fix resolveClientIp verbatim: X-Test-IP from any client, then the first X-Forwarded-For entry (clients/Geo.scala:27-31); used for registration country, sign-in geo check and session address
+3dcf42677	PORT	players	S	#926 act-today findings: the five holes are closed by construction in MODULES (see .md); residue is the retired spec-120 email-change routes, deleted in the original, still served by players (Endpoints.scala:56,130)
+3eac7e33a	PORT	contract (all services)	M	#928 A3 named callers only: MODULES authenticates callers by certificate, but Routes.service() admits any service of the brand project (17 sites, wallet's money routes among them), including the internet-facing web-hosted backoffice and player-site processes
+704448ca2	PRESENT	backoffice	-	#867 KYC viewer fetches only from the document store: backoffice asks kyc by ids only, no address is ever fetched (src/server/composite/document.ts)
+e733bff55	PORT	brands/_realm	S	#890 lockout recorded for every realm, login events kept 90 days: MODULES casino-template.json lacks eventsExpiration (copy again) and eitheror-operators.json has no brute-force or event settings at all
+77fc4724d	NA	-	-	#891 realm-sync step sets event retention only: the original's realm-sync job
+408680bff	NA	-	-	#893 claude-operator-mcp client scope: a client MODULES' realm does not define
+ecc3411ab	NA	-	-	#927 backoffice-bff accepts the browser-facing issuer: the original's BFF; MODULES backoffice holds a session server-side
+d6d97ec28	NA	-	-	#892 Next.js bump, image optimiser limited to our hosts: MODULES player-site is a static Vite site with no optimiser or server fetch
+ada82792c	NA	-	-	#888 Strapi CVE: no CMS in MODULES
+37df77806	NA	-	-	#897 player-frontend patched postcss/nanoid: the original's front end dependencies
+e501f6215	NA	-	-	deps bump (bundle)
+f6f8717c7	NA	-	-	deps bump (bundle)
+4b41b6bb9	NA	-	-	CMS dependency pins
+2953b9c58	NA	-	-	Go modules and Go 1.26 across the original's Go code
+879264e0f	NA	-	-	deps bump (tests)
+bb4fcbafa	NA	-	-	deps bump (casino front end)
+b6ec9231f	NA	-	-	deps bump (tools)
+659c7e6d8	NA	-	-	deps bump (npm workspace, incl. affiliate-portal)
+83c5d7525	NA	-	-	deps bump (npm workspace)
+b707d0883	NA	-	-	deps bump (tools)
+86142aecd	NA	-	-	deps bump (tools)
+3e2e894eb	NA	-	-	Dependabot grouping config
+a58b741e7	NA	-	-	one-off script: forfeit expired bonuses the daily expiry skipped (data repair; the expiry rule itself is rewards' area)
+9bfdcd3f6	NA	-	-	test isolation in casino-service specs
+1d9600925	NA	-	-	test: GameCatalogCacheSpec log match
+7e9759600	NA	-	-	test: stub substrate concurrent writes
+fd47cf4b5	NA	-	-	front-end test mock
+442e179b3	NA	-	-	front-end test mock
+49ab19026	NA	-	-	removes never-called game-session counter TL functions
+b8f3bbd06	NA	-	-	docs/comments: substrate stores any JSON value
+de67efe22	UNSURE	game-provider-simulator	S	test(fake-st8): winning free spins end with ST8's trailing free_credit 0.00, plus an all-spins-lose run: MODULES simulator (spec 020) ships no free-spins play scenario; the game-provider area should say whether one is needed
+2cf019b00	NA	-	-	CI installs TinyGo
+42cfdf46f	NA	-	-	bundle: Postgres base backup daily
+6437ea828	NA	-	-	bundle: pin stateful pods
+107962403	NA	public-api	-	docs: partner API contract descriptions rewritten for partners; wording only, but the public-api area should check whether it copied the contract text before or after
+4c06b303c	NA	-	-	incident write-up
+185118e05	NA	-	-	incident write-up

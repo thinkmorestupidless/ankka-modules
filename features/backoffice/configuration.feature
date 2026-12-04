@@ -18,3 +18,9 @@ Feature: Configuring a brand, its payments and its team
     When the operator starts an invitation
     Then the "resource_admin" role is not offered, and the page says it is not below the operator's own
     And an invitation with the "resource_admin" role asked for directly, not through the page, is refused because the role is above the operator's own
+
+  Scenario: an operator chooses whether the brand credits or refuses a deposit captured over a limit, and the choice is audited
+    Given an operator holding the brand's configuration permission
+    When they choose that the brand refuses a deposit captured over a limit
+    Then the brand refuses the next one and opens its case
+    And the choice is an audit record naming the operator

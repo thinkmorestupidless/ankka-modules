@@ -1,0 +1,78 @@
+f0c6229d8	PRESENT	engagement	-	#753 bonus and withdrawal CRM event amounts go to Customer.io in major units; MODULES already converts (events/Events.scala:74-83,135; events/Amounts.scala)
+bbf54e24d	PORT	engagement (+rewards)	M	#758 Customer.io webhook gains action revoke_offer (by role or reward_id; 200 {revoked:n}, 422 player_not_found/role_not_found/revoke_failed); target_offer answers reward_id; bonus_cancelled carries reason (revoked_by_crm), reward_id, role. MODULES webhook knows grant_bonus/send_message/target_offer only (api/WebhookEndpoint.scala:30). UI: "CANCELLED (CRM)" badge on a player's bonus history, absent in backoffice players/rewards.tsx
+dc7e4d410	PORT	engagement (+rewards)	M	#802 grant_bonus takes amount, delivery_id, campaign_id, and role in place of offer_id, for offers with amount_source=webhook (422 delivery_id_required/invalid_amount/amount_above_max/currency_mismatch; replay by delivery_id); bonus_granted/bonus_cancelled carry role and payload_type. MODULES relays player, offer, role, currency only and requires offer_id (WebhookEndpoint.scala:62-65; clients/Rewards.scala). UI: offer form amount source (offer or Customer.io) and CIO badge, absent in rewards/offers.tsx
+0c138cddf	PORT	engagement (+payouts)	S	#799 saving a payout destination tracks bank_account_added (account_name, masked_iban) and requires currentPassword. MODULES has the trigger and seed (config/Seed.scala:49,140) but no fact and no track; the password check and the fact are payouts'
+0f6771cc4	PORT	engagement (+kyc, players)	S	#762 CRM side: kyc_awaiting_deposit tracked when a payment-method document is uploaded before a first deposit. MODULES seeds the trigger (Seed.scala:27) and tracks nothing. Rest is kyc/players (address change, awaiting_deposit status, move-to-review). UI: backoffice identity panel has no awaiting_deposit status, move-to-review button or address-changed badge; player-site account pages not carried (027)
+00b12ae62	PORT	engagement (+rewards)	M	#812 CRM side of bonus claim sequencing: new events bonus_claimed, bonus_activated, bonus_unclaimed, bonus_paused (replaced_by_*), bonus_resumed (previous_*); every bonus event gains role, offer_name, payload_type, expires_at; bonus_cancelled gains mapped reason and fires for expired grants; dedup per reward event; five new CrmEvent triggers with seed data (37 triggers, MODULES has 32). UI: offer form prerequisite role and claim cutoff, brand timezone, claimability labels, absent in backoffice
+42053c9d3	NA	-	-	#814 kafka_publish capability tolerates null/empty amount_cents: a TL param-unmarshal bug; MODULES publishes typed facts, no capability. The bonus_claimed/bonus_unclaimed events themselves are #812
+2d6f69ef9	NA	-	-	#797 TL runner counts capability failures and pages on money ones: TL runtime and alerts
+a55cb9428	PORT	engagement (+players)	S	#841 the email-verification send carries the player's language as Customer.io's top-level language field (and players derives language from site locale, browser, country). MODULES sends no language on identify or sends (clients/Crm.scala:109-114; spec 014 FR-013 declares it "no fact carries one", but player_registered now carries language). Player-site part present: sdk/player/src/language.ts chooses from the browser
+22ecdd01f	PORT	engagement (+kyc, player-site)	S	#871 a new verification publishes push signal kind kyc.verified to the player's stream; POST kyc/celebration-seen stamps it; site plays a celebration once. MODULES sends only inbox.changed (channel/Frames.scala:36-37); KYC pages are not carried on the player site (027)
+306a9dc3b	PORT	backoffice + backoffice-state	M	#857 PUT/DELETE/GET backoffice/{brand}/viewing: heartbeat registry of which agents have a player account open; eye per colleague on the players list, band on the account; a second document decision names who decided first; reviewer recorded on the document. MODULES has no viewing registry or screen element (only after-the-fact "who acted", features/backoffice/worklist.feature)
+18857365d	PRESENT	reporting	-	#773 bonus report and dashboard bonus events read real grants; MODULES reads grant facts (api/Reports.scala:241-256, reads/Grants.scala; api/Dashboard.scala:214-220). Also inside the reporting pin
+28455497f	PORT	players	S	#763 activity exports gain a game column and bet rows a Game line. MODULES activity rows and CSV carry no game (players reads/ActivityView.scala:63-72; api/ProfileRoutes.scala:385-389). Inside the reporting pin but the capability is players'
+536fbdb75	NA	-	-	first landing of #764, reverted by 73ca1fdfb
+73ca1fdfb	NA	-	-	revert of 536fbdb75
+faa6a4239	PORT	players	S	#764 wallet bet/win/rollback/loss activity rows name the game (list and both exports). MODULES "Bet"/"Win" rows have no game though BetPlaced carries gameId (ActivityView.scala:63-68)
+527372c4f	UI	backoffice (+players P9)	S	#819 top 3 real-money wins per game on the player games panel. MODULES has the panel (backoffice players/games.tsx) without top wins; players GET games answers none
+b0d293f51	UI	backoffice (+players P9)	M	#757 player game preferences panel: top games by stake over 30 days with name, thumbnail, sessions, share, and a five-group game-type split. MODULES panel shows rounds/staked/won/net/last played per game and currency (games.tsx); no type split, share, sessions or names. public-api change is a dev dependency only
+bd231fd71	UNSURE	-	L	#761 operator investigation MCP server (spec 258 phase 1): brand-scoped read-only MCP with 23 tools for operators, audited. No MODULES counterpart; spec 030 puts only phase 2 (assistant in the backoffice) out of scope and offers the investigation view instead. Needs a decision
+ea7a2c2d0	NA	-	-	#883 operator-mcp money_units note per source: fix inside the MCP server MODULES does not have (follows #761's decision)
+408680bff	NA	-	-	#893 Keycloak realm import of claude-operator-mcp client scope: infra
+def7522cd	UI	backoffice	-	#754 manager tags on the player header. PRESENT: backoffice players/tier.tsx (players P7 tags GET/PUT)
+d5d73c268	UI	backoffice (+kyc)	S	#752 reject reason no_deposit_made for payment documents. Backoffice reason picker lists kyc's five codes (identity/kyc.ts:79); needs the code once kyc takes it
+7c250575e	UI	backoffice (+kyc, players)	S	#861 KYC lists default to active non-test accounts; rows are links opening the KYC tab with a per-player tab title; "Other" needs a back-office-only note. Backoffice queue rows link to the identity tab (identity/queue.tsx); no note on Other, no test-account default
+cbcd96768	UI	backoffice (+kyc)	S	#862 KYC team's 22 reject reasons with player texts (two internal-only reach the player as other). Backoffice offers five (identity/kyc.ts:79)
+f7f756ab9	UI	backoffice (+kyc)	S	#868 agents can approve a rejected document and reject an approved one. Backoffice offers approve/reject on pending only (web/actions/index.ts:156-157)
+86e3be528	UI	backoffice (+kyc)	L	#869 KYC review queue screen: one player at a time, oldest first, claim so two agents never get the same player, documents beside profile and checks, approve locked until the file loads, skip, idle release. MODULES has a queue list and the per-player identity tab only (identity/queue.tsx, players/identity.tsx)
+574d71b0b	UI	backoffice	-	#870 a document rejected with Other reads "Other: <note>". Follows #861/#862; no note exists in MODULES yet
+6ae99030d	UI	backoffice (+kyc)	-	#876 a reset proof of address shows as pending and can be approved again. Backoffice shows the status kyc serves; the rule is kyc's
+d69284165	UI	backoffice (+kyc)	S	#875 rejecting an "other" document asks whether a replacement is needed; the page re-reads until the status follows. Backoffice reject takes a reason code only
+740ca9443	UI	backoffice (+payouts)	S	#878 rejecting a document warns of a pending withdrawal; the withdrawal shows "Account no longer verified". Absent in backoffice players/identity.tsx and withdrawals
+f71b73e58	UI	backoffice	-	#853 Banking-eligible badge follows required documents only. No such badge on the MODULES identity tab; player-site Banking tab not carried (027)
+b361b1e4d	UI	backoffice	-	#809 Banking tab once identity and address are approved; badge on the operator page. No counterpart badge; player-site Banking tab not carried (027)
+a8b87010e	UI	backoffice (+payouts)	S	#855 per-scheme withdrawal minimums table in withdrawal settings; currency label on the player withdrawal form. Backoffice withdrawal settings hold turnover and weekly/monthly limits only (configuration/brand.tsx:163-213); player withdrawals not carried (027)
+e1ace1578	UI	backoffice + sdk/player	S	#838 operator-set deposit preset amounts per currency, served to the cashier. No backoffice field; the SDK's presets are the site's own configuration by design (027 FR-013; sdk/player/src/site.ts:23, core/deposit.ts:55). Needs a decision before work
+3ac774055	UI	backoffice	-	#815 deposit minimum and maximum per currency. PRESENT in another shape: payments/deposit-bounds.tsx per method and currency (parity: deposit bounds, built); SDK trims presets by the site's bounds and the brand refuses the amount
+4a0883500	UI	backoffice	-	#769 turnover multiplier accepts whole numbers only. PRESENT: configuration/brand.tsx:164 (kind whole)
+46c9a876a	UI	-	-	#808 bonus offer modal widened: cosmetic, no counterpart
+6393149d4	UI	backoffice (+rewards)	S	#804 free-spins winnings in the Bonuses wagering column, search by free-spins grant id, polled lists keep their rows. Partly present: a player's rewards show winnings (players/rewards.tsx:36-38); the brand-wide list shows worth and used only (rewards/list.tsx:46-50). Inside the reporting pin
+5d4997606	UI	-	-	#837 promotion images per language in the CMS editor: content editing is out of scope of 030
+fd47cf4b5	NA	-	-	#824 frontend test only
+442e179b3	NA	-	-	#805 frontend test only
+6014bf712	UI	backoffice (+merchant)	M	#813 overpayment: original amount shown; held surplus with a "To refund" filter and a record-refund action. Backoffice deposit detail shows originalAmountCents and variance (payments/deposits.tsx:73-98); no held surplus or refund
+557c9674d	UI	backoffice	-	#851 BounceMoney SEPA/PayPal/Interac/PayID in the PSP registry and scheme labels. Backoffice terminals read merchant's gateway catalogue (payments/terminals.tsx:36-42), so it follows merchant; SDK holds no scheme labels
+bd76fbeb4	UI	sdk/player	S	#849 BLIK needs the wallet identity fields in the cashier. sdk/player/src/core/schemes.ts:164 identitySchemes lacks BLIK
+746285885	UI	backoffice	S	#844 Method column (scheme label) and brand-stripped, copyable Customer in the Transactions table. Backoffice deposits list has no method column (payments/deposits.tsx:223-231); the detail shows scheme
+aeae4e4ee	UI	-	-	#842 routing-tree palette grouped by gateway, filter, direction badges, all validation errors on deploy. MODULES routing editor is a different, form-based one (payments/tree.tsx, routing.tsx); no palette to change
+0b96b5cb0	UI	-	-	#845 affiliate password-reset triggers on the brand CRM config page. MODULES CRM page lists whatever engagement serves (configuration/crm.tsx:48); affiliate emails are the programme's (013), another area
+7a2150d19	UI	backoffice (+merchant)	S	#832 a rejected initiate is a FAILED payment with the PSP's detail on an operator-only route. Backoffice deposit detail shows failureCode/failureReason, no PSP error detail (payments/deposits.tsx:73-76)
+f60c8fac8	UI	sdk/player	-	#831 PayID scheme. PRESENT: PAY_ID in contactSchemes (sdk/player/src/core/schemes.ts:162); before the player-site pin
+3dcf42677	UI	backoffice	-	#926 backoffice KYC document and CMS proxies require an operator; tokens hashed; psp-gateway service auth. Backoffice part PRESENT: documents only through the server as the signed-in operator (server/composite/document.ts, FR-031). Token hashing and psp-gateway are players' and payments'
+704448ca2	PRESENT	backoffice	-	#867 /kyc-doc-view fetches only from the KYC document store. MODULES passes kyc's bytes through and follows no address (030 FR-031, kyc K5; server/composite/document.ts)
+ecc3411ab	NA	-	-	#927 backoffice-bff accepts the browser-facing Keycloak issuer: the original's BFF; MODULES signs in server-side through ankka OIDC
+bb4fcbafa	NA	-	-	#905 backoffice-bff dependency bumps
+659c7e6d8	NA	-	-	#903 frontend dependency bumps
+83c5d7525	NA	-	-	#900 frontend dependency bumps
+37df77806	NA	-	-	#897 player-frontend dependency patches
+d6d97ec28	NA	-	-	#892 Next.js and sharp bumps, image optimiser hosts: the original's Next.js site
+e46485d75	UI	-	-	#882 Portuguese KYC wording. KYC documents not carried on the player site (027)
+de5cdd84d	UI	-	-	#881 KYC progress bar follows an upload without reload. Not carried (027)
+6da20fef0	UI	-	-	#880 requested "other" document is a progress step, "Step X of Y". Not carried (027); KycJourney is kyc's
+ad7702001	UI	-	-	#879 verified player no longer sees the documents link. Not carried (027)
+472eedf36	UI	-	-	#877 French KYC wording. Not carried (027)
+220f552db	UI	-	-	#859 Onramp prefix on scheme labels. SDK holds no strings; labels are the site's
+c4e2ac0c7	UI	-	-	#872 KYC progress bar in My Account. Not carried (027); journey is kyc's
+09384cb92	UI	-	-	#865 My Account shows the served verification stage; Banking tab from identity approval. Not carried (027)
+d31dcc46d	UI	sdk/player	-	#852 profile read includes mobile and province for the Interac prefill. PRESENT: SDK reads them from the profile (core/schemes.ts:211-226)
+969ec6ffc	UI	-	-	#839 localised links across content pages; CMS blank rows. Content pages not carried (027)
+a77f156c4	UI	sdk/player	-	#829 phone validated at every entry point. Deposit part PRESENT (core/schemes.ts:76-82,263-265); registration and account phone not carried; before the player-site pin
+a1c06c4a8	UI	-	-	#818 CMS-managed footer badge row. Content not carried (027)
+c5d2240b7	UI	-	-	#834 registration bonus code through the enter-code path. Rewards and bonus codes not carried (027)
+afbe9fe30	UI	sdk/player	-	#822 state/province required in the deposit form, Canadians pick a province. PRESENT: core/schemes.ts:117-160,218-221
+3d4a99af3	UI	-	-	#806 password confirmation and masked IBAN on the bank account form. Destinations not carried (027)
+0bdc98040	UI	-	-	#803 language switch crash from the consent provider. Analytics/consent not carried (027)
+b795f2009	UI	player-site	S	#788 ST8's in-game deposit button lands on the cashier (deposit query parameter opens it). No URL opener found in services/player-site/src/router.tsx; before the player-site pin, so possibly left out on purpose
+79d08a29f	UI	sdk/player	-	#787 client X-Test-IP never honoured; trusted end of the forwarded chain. PRESENT: sdk/player/src/server/context.ts:21-29
+a34df54c3	UI	-	-	#781 <html lang> rendered server-side. Reference site is a client-rendered page; no counterpart
+2e47376c2	UI	-	-	#765 player-site part: RG limit API call shape. Limits as the player sets them not carried (027); the rule is responsible-gambling's and merchant's
