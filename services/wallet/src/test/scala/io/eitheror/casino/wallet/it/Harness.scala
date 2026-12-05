@@ -6,7 +6,7 @@ import com.thinkmorestupidless.ankka.runtime.{InMemoryPublisher, ProjectionRunti
 import com.thinkmorestupidless.ankka.testkit.{AnkkaTestKit, LogCapturing}
 import io.eitheror.casino.contract.port.HeldToPlayerRoutes
 import io.eitheror.casino.wallet.WalletService
-import io.eitheror.casino.wallet.api.{DepositCaseRequest, RgAnswer, ResponsibleGambling}
+import io.eitheror.casino.wallet.api.{CaseAnswer, DepositCaseRequest, RgAnswer, ResponsibleGambling}
 import io.eitheror.casino.wallet.entity.DepositSums
 
 import java.net.URI
@@ -41,9 +41,9 @@ final class FakeResponsibleGambling extends ResponsibleGambling:
   private val cases = AtomicReference[Vector[DepositCaseRequest]](Vector.empty)
   /** The deposit cases asked for (034 FR-004), each answered as opened. */
   def casesAsked: Vector[DepositCaseRequest] = cases.get
-  def openDepositCase(request: DepositCaseRequest): Boolean =
+  def openDepositCase(request: DepositCaseRequest): CaseAnswer =
     cases.updateAndGet(_ :+ request): Unit
-    true
+    CaseAnswer.Opened
 
 /** The whole wallet against a throwaway Postgres, its routes on a free port, its facts captured in memory. */
 trait Harness extends munit.FunSuite with LogCapturing:

@@ -5,7 +5,8 @@ import com.thinkmorestupidless.ankka.http.Caller
 import com.thinkmorestupidless.ankka.sdk.ServiceResponse
 import com.thinkmorestupidless.ankka.testkit.ScriptedService
 import io.eitheror.casino.wallet.WalletService
-import io.eitheror.casino.wallet.api.ResponsibleGambling
+import io.eitheror.casino.wallet.api.{DepositCaseRequest, ResponsibleGambling}
+import io.eitheror.casino.wallet.deposits.DepositWorkflow
 import io.eitheror.casino.wallet.entity.WalletEntity
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -23,19 +24,36 @@ class ResponsibleGamblingItSuite extends Harness:
   private val scripted = ScriptedService.start()
   private val merchant = Caller.Service("payments", "merchant")
 
+  /** While above zero, the case call throws inside the step instead of answering (review: a fault must not fail the flow). */
+  private val casesThrowing = java.util.concurrent.atomic.AtomicInteger(0)
+
   override def components: Seq[ComponentDescriptor] =
-    WalletService.components(services => ResponsibleGambling.http(services, brand))
+    WalletService.components { services =>
+      val real = ResponsibleGambling.http(services, brand)
+      new ResponsibleGambling:
+        def mayBet(playerId: String, currency: String, amount: Long) = real.mayBet(playerId, currency, amount)
+        def mayDeposit(playerId: String, currency: String, amount: Long, sums: io.eitheror.casino.wallet.entity.DepositSums) =
+          real.mayDeposit(playerId, currency, amount, sums)
+        def openDepositCase(request: DepositCaseRequest) =
+          if casesThrowing.getAndUpdate(n => math.max(0, n - 1)) > 0 then throw IllegalStateException("a fault inside open-case")
+          real.openDepositCase(request)
+    }
 
   override def localServices: Map[String, String] = Map(ResponsibleGambling.ServiceName -> scripted.address)
 
   override def afterAll(): Unit =
     try super.afterAll()
-    finally scripted.stop()
+    finally
+      walletLogger.detachAppender(logged): Unit
+      scripted.stop()
 
   override def beforeEach(context: BeforeEach): Unit =
     scripted.clear()
     scripted.delay(Duration.Zero)
     casesFailing.set(0)
+    casesFailWith = 503
+    casesThrowing.set(0)
+    logged.list.clear()
     answer("""{"decision":"allowed"}""")
 
   private val casesPath = s"/v1/casino/brands/$brand/rg/deposit-cases"
@@ -43,12 +61,25 @@ class ResponsibleGamblingItSuite extends Harness:
   /** What `may-deposit` answers; `deposit-cases` answers its case, or 503 while `casesFailing` is above zero. */
   @volatile private var mayDepositAnswer = """{"decision":"allowed"}"""
   private val casesFailing = java.util.concurrent.atomic.AtomicInteger(0)
+  @volatile private var casesFailWith = 503
+
+  /** What the wallet logged, from the suite's start. */
+  private def walletLogger = org.slf4j.LoggerFactory.getLogger("io.eitheror.casino.wallet").asInstanceOf[ch.qos.logback.classic.Logger]
+  private lazy val logged =
+    val a = ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]()
+    a.setContext(org.slf4j.LoggerFactory.getILoggerFactory.asInstanceOf[ch.qos.logback.classic.LoggerContext])
+    a.start()
+    walletLogger.addAppender(a)
+    a
+  private def warnings: Vector[String] =
+    import scala.jdk.CollectionConverters.*
+    logged.list.asScala.toVector.filter(_.getLevel == ch.qos.logback.classic.Level.WARN).map(_.getFormattedMessage)
 
   private def answer(json: String): Unit = mayDepositAnswer = json
 
   scripted.answer { r =>
     if r.path == casesPath then
-      if casesFailing.getAndUpdate(n => math.max(0, n - 1)) > 0 then ServiceResponse(503, "application/json", "{}".getBytes(UTF_8), Vector.empty)
+      if casesFailing.getAndUpdate(n => math.max(0, n - 1)) > 0 then ServiceResponse(casesFailWith, "application/json", "{}".getBytes(UTF_8), Vector.empty)
       else ServiceResponse(200, "application/json", """{"caseId":"c-1","type":"deposit_limit","status":"open"}""".getBytes(UTF_8), Vector.empty)
     else ServiceResponse(200, "application/json", mayDepositAnswer.getBytes(UTF_8), Vector.empty)
   }
@@ -174,3 +205,28 @@ class ResponsibleGamblingItSuite extends Harness:
     assertEquals(deposit("cap7", "pay-c7", 3000), first)
     Thread.sleep(1500)
     assertEquals((balance("cap7"), casesAsked("cap7").size, asked("cap7").size), (Some("3000"), 1, 1))
+
+  /** The deposit flow's state, as the wallet keeps it. */
+  private def flow(player: String, paymentId: String) =
+    testKit.componentClient.forWorkflow(DepositWorkflow.id(player, "EUR", paymentId))
+
+  test("review: a case refused with 404 or 403 is logged as a warning naming the payment, the attempt and the status, and asked again until opened"):
+    Seq(("cap8", 404), ("cap9", 403)).foreach { (player, status) =>
+      casesFailWith = status
+      casesFailing.set(1)
+      answer(s"{$overLimit,\"captured\":\"credit\"}")
+      assertEquals(field(deposit(player, s"pay-$player", 3000)._2, "realBalance"), Some("3000"))
+      awaitCases(player, 2): Unit
+      val w = warnings.filter(_.contains(s"pay-$player"))
+      assert(w.exists(m => m.contains("attempt 1") && m.contains(status.toString)), s"no warning naming the payment, attempt 1 and $status: $w")
+      eventually(flow(player, s"pay-$player").call(DepositWorkflow.status).invoke(), 20.seconds)(_.caseOpened): Unit
+      assertEquals(flow(player, s"pay-$player").lifecycle(DepositWorkflow).invoke().status.toString, "Completed")
+    }
+
+  test("review: a throw inside open-case does not fail the flow; the case is asked for once it stops"):
+    casesThrowing.set(4)
+    answer(s"{$overLimit,\"captured\":\"credit\"}")
+    assertEquals(field(deposit("cap10", "pay-c10", 3000)._2, "realBalance"), Some("3000"))
+    awaitCases("cap10", 1): Unit
+    eventually(flow("cap10", "pay-c10").call(DepositWorkflow.status).invoke(), 20.seconds)(_.caseOpened): Unit
+    assertEquals(flow("cap10", "pay-c10").lifecycle(DepositWorkflow).invoke().status.toString, "Completed")
