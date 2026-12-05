@@ -63,6 +63,20 @@ class SmokeSuite extends munit.FunSuite with LogCapturing with io.eitheror.casin
     assertEquals(kit.eventually("the launched game recently played")(RecentlyPlayedView.ofPlayer(kit.views, id, 10).headOption).gameId, "g-34")
   }
 
+  test("spec 034 FR-011: the roles, config, modules and status reads name their callers") {
+    def get(path: String, headers: Seq[(String, String)]) = kit.request("GET", kit.servicePath(path), None, headers).status
+    val readers = Seq("wallet", "game-provider", "rewards", "kyc", "responsible-gambling", "payouts", "engagement",
+      "support-agent", "public-api", "reporting", "attribution", "backoffice")
+    for name <- readers do assertEquals(get("/roles", kit.asService(name)), 200, s"$name reads the roles")
+    for name <- Seq("player-site", "exchange", "ingest") do assertEquals(get("/roles", kit.asService(name)), 403, s"$name is not named")
+    for name <- Seq("rewards", "backoffice") do assertNotEquals(get("/config/brand", kit.asService(name)), 403, s"$name reads the config")
+    for name <- Seq("player-site", "wallet") do assertEquals(get("/config/brand", kit.asService(name)), 403, s"$name is not named")
+    assertEquals(get("/modules", kit.asService("backoffice")), 200)
+    assertEquals(get("/modules", kit.asService("player-site")), 403)
+    assertEquals(get("/status", kit.asOperator()), 200)
+    for name <- Seq("backoffice", "player-site") do assertEquals(get("/status", kit.asService(name)), 401, s"$name is asked for an operator's sign-in")
+  }
+
   test("a player token of another brand's realm is refused on the player routes") {
     val other = FakeRealm.jwt(io.eitheror.casino.players.Json.obj("iss" -> "https://auth.example/realms/casino-other",
       "eitheror_twin_id" -> "p-1", "session_state" -> "s"))

@@ -243,7 +243,7 @@ class OperatorSuite extends munit.FunSuite with LogCapturing with io.eitheror.ca
   test("the configurations: set and read by an operator and by a service; an invalid field 400 invalid_config naming it") {
     val b = op("PUT", "/brand-config", "reportingZone" -> "Europe/London")
     assertEquals((b.status, b.str("reportingZone")), (200, "Europe/London"))
-    assertEquals(kit.request("GET", kit.servicePath("/config/brand-config"), None, kit.asService("reporting")).str("reportingZone"), "Europe/London")
+    assertEquals(kit.request("GET", kit.servicePath("/config/brand-config"), None, kit.asService("rewards")).str("reportingZone"), "Europe/London")
     val bad = op("PUT", "/brand-config", "reportingZone" -> "Mars/Olympus")
     assertEquals((bad.status, bad.str("error"), bad.str("field")), (400, "invalid_config", "reportingZone"))
     assertEquals(op("PUT", "/currency-config", "offered" -> Json.arr("EUR", "GBP"), "defaultCurrency" -> "EUR").status, 200)
@@ -251,7 +251,7 @@ class OperatorSuite extends munit.FunSuite with LogCapturing with io.eitheror.ca
     assertEquals(op("GET", "/currency-config").json.get("offered").size, 2)
     assertEquals(op("PUT", "/allow-list", "countries" -> Json.arr("GB", "MT")).status, 200)
     assertEquals(op("PUT", "/allow-list", "countries" -> Json.arr("ZZ")).str("field"), "countries")
-    assertEquals(kit.request("GET", kit.servicePath("/config/allow-list"), None, kit.asService("kyc")).json.get("countries").size, 2)
+    assertEquals(kit.request("GET", kit.servicePath("/config/allow-list"), None, kit.asService("backoffice")).json.get("countries").size, 2)
     op("PUT", "/allow-list", "countries" -> Json.arr()): Unit
     op("PUT", "/brand-config", "reportingZone" -> "UTC"): Unit
     op("PUT", "/currency-config", "offered" -> Json.arr()): Unit
@@ -278,7 +278,7 @@ class OperatorSuite extends munit.FunSuite with LogCapturing with io.eitheror.ca
     assert(Set(401, 403)(kit.request("GET", path, None, kit.asOperator()).status))
   }
 
-  test("status (P2, F): each list's view with when it last applied a change, for player.read and the project's services") {
+  test("status (P2, F): each list's view with when it last applied a change, for player.read alone (spec 034 D7)") {
     val path = kit.servicePath("/status")
     val (_, id) = kit.activePlayer()
     val players = kit.eventually("the players view marked")(
@@ -288,11 +288,12 @@ class OperatorSuite extends munit.FunSuite with LogCapturing with io.eitheror.ca
       })
     java.time.Instant.parse(players.get("asOf").asText): Unit // an ISO instant; the shared kit moves its clock and a mark never moves back, so no bound on it
     assertEquals(players.get("rebuilding").asBoolean, false)
-    val names = kit.request("GET", path, None, kit.asService("backoffice")).json.get("views")
+    val names = kit.request("GET", path, None, kit.asOperator()).json.get("views")
     assertEquals((0 until names.size).map(names.get(_).get("name").asText).toVector,
       Vector("players", "sessions", "activity", "notes", "messages", "fraud-cases", "roles", "rounds"))
     assertEquals(kit.request("GET", path, None, kit.asOperator(roles = "brand_other")).status, 403)
     assertEquals(kit.request("GET", path, None, kit.asPlayer(id)).status, 403)
+    assertEquals(kit.request("GET", path, None, kit.asService("backoffice")).status, 401, "the backoffice sends the operator's token")
   }
 
   test("the reads: the list finds the player, wallet, activity, bets with 400 invalid_date_range, sessions") {

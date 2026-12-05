@@ -381,9 +381,9 @@ final class ModulesEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/$
     postBody("/requests") { (text: String) => OperatorStatusRoutes(ctx).moduleRequest(principal, text) }
   }
 
-/** `/v1/casino/brands/<slug>/players`: the project's services, by certificate. */
+/** `/v1/casino/brands/<slug>/players`: the brand's services, each route naming its callers (spec 034 FR-011). */
 final class ServiceEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/${ctx.slug}/players"):
-  val acl: Acl = Routes.service()
+  val acl: Acl = Acl.DenyAll
 
   private val games = GameSessionRoutes(ctx)
 
@@ -413,14 +413,21 @@ final class ServiceEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/$
   withAcl(Routes.serviceOf("engagement")) {
     postBody("/{playerId}/messages") { (id: String, text: String) => OperatorProfileRoutes(ctx).crmMessage(id, text) }
   }
-  get("/config/{name}") { (name: String) => OperatorStatusRoutes(ctx).config(name) }
-  // spec 030: every service of the brand reads the brand's roles here, every 10 seconds (contract.access.RoleBags)
-  get("/roles") { () => RolesRoutes(ctx).list }
+  withAcl(Routes.serviceOf("rewards", "backoffice")) {
+    get("/config/{name}") { (name: String) => OperatorStatusRoutes(ctx).config(name) }
+  }
+  // spec 030: every service of the brand that checks an operator's permissions reads the brand's roles here,
+  // every 10 seconds (contract.access.RoleBags), and the backoffice for its frame
+  withAcl(Routes.serviceOf(ServiceEndpoint.RoleReaders.head, ServiceEndpoint.RoleReaders.tail*)) {
+    get("/roles") { () => RolesRoutes(ctx).list }
+  }
   // spec 030 P14: the brand's enabled modules, for the backoffice's frame whatever the operator's roles
-  get("/modules") { () => OperatorStatusRoutes(ctx).modules }
+  withAcl(Routes.serviceOf("backoffice")) {
+    get("/modules") { () => OperatorStatusRoutes(ctx).modules }
+  }
   // spec 030 P2 (F): the freshness of the views behind the operator lists, for an operator who may read the
-  // players, or for the project's services (the backoffice's server)
-  withAcl(Acl.anyOf(Routes.operatorMay(ctx.slug, "player.read", PlayersRuntime.bags, ctx.authenticate()), Routes.service())) {
+  // players; the backoffice sends the operator's token (spec 034 D7)
+  withAcl(Routes.operatorMay(ctx.slug, "player.read", PlayersRuntime.bags, ctx.authenticate())) {
     get("/status") { () => io.eitheror.casino.players.freshness.Freshness.answer(
       io.eitheror.casino.players.freshness.Freshness.of(ctx.clients.componentClient)) }
   }
@@ -428,6 +435,11 @@ final class ServiceEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/$
     post("/erasure/players/{playerId}") { (id: String) => ErasureRoutes(ctx).eraseOwn(id) }
     get("/exports/players/{playerId}") { (id: String) => ErasureRoutes(ctx).ownPart(id) }
   }
+
+object ServiceEndpoint:
+  /** The services that read the brand's roles (each one's `api/BrandRoles.scala`) and the backoffice. */
+  val RoleReaders: Seq[String] = Seq("wallet", "game-provider", "rewards", "kyc", "responsible-gambling", "payouts",
+    "engagement", "support-agent", "public-api", "reporting", "attribution", "backoffice")
 
 /** `/internal/realm/<slug>`: the realm's listener and authenticators, each route checking its secret header. */
 final class RealmEndpoint(ctx: Ctx) extends HttpEndpoint(s"/internal/realm/${ctx.slug}"):
