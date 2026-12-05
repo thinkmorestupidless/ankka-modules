@@ -174,6 +174,8 @@ player on one game, spend it, and read the brand's answers.
 - added `features/simulator/catalogue-and-free-rounds.feature`: free rounds provisioned on a game the simulator has are stored as one instance per player and answered ok with the instances
 - added `features/simulator/catalogue-and-free-rounds.feature`: free rounds provisioned on a game the simulator does not have are answered error with unknown game
 - added `features/simulator/catalogue-and-free-rounds.feature`: a free round spent by a player with an active instance sends a free debit of zero, a free credit of the win and a trailing free credit of zero, and decrements the instance
+- added `features/simulator/catalogue-and-free-rounds.feature`: a batch of free rounds spent as one round sends one round for the whole instance and marks it finished
+- added `features/simulator/catalogue-and-free-rounds.feature`: a free round's win sent with no debit sends a credit alone on a new round
 - added `features/simulator/catalogue-and-free-rounds.feature`: a free round spent by a player with no active instance is refused and nothing is sent
 - added `features/simulator/catalogue-and-free-rounds.feature`: an operator cancelling one player's free rounds instance marks it canceled and later spends are refused
 
@@ -266,7 +268,9 @@ local brand and read the report.
 - **FR-007**: The ST8 adapter MUST answer the provider's operator API as `fake-st8` does: launch
   (store the session, return a game page address carrying the launch ticket), games (the catalogue in
   the provider's games, developers and categories shape), and free-round provisioning (create, get,
-  cancel) answering HTTP 200 with a status word, "unknown_game" for a game the catalogue lacks.
+  cancel) answering HTTP 200 with a status word, "unknown_game" for a game the catalogue lacks; each
+  instance is `{player, status}` with no remaining count, and a spent instance is `finished`
+  (amended by spec 034, 2026-12-05).
 - **FR-008**: The ST8 adapter MUST serve the game page, which performs `check` with the launch ticket
   and, on "ok", keeps the session ticket; on any other answer it serves the session-expired page.
 - **FR-009**: The ST8 adapter MUST send the callbacks `check`, `balance`, `player_profile`, `debit`,
@@ -289,10 +293,14 @@ local brand and read the report.
   "auth_failed" (the words spec 003 answers), with `balance`
   and `currency` where the status carries them; HTTP 400 as a malformed body.
 - **FR-013**: A loss MUST be sent as a `credit` of "0.00" on the round, as `fake-st8` sends it; a
-  free round MUST be a `debit` of "0.00" with `provider_kind` "free_debit" followed by a `credit`.
+  free round MUST be a `debit` of "0.00" with `provider_kind` "free_debit", a `credit` of the win with
+  `provider_kind` "free_credit" and, after a non-zero win, a trailing `credit` of "0.00" with
+  `provider_kind` "free_credit", all on one round (amended by spec 034, 2026-12-05; its FR-009).
 - **FR-014**: The ST8 adapter MUST expose the instruction routes `fake-st8` exposes for a session
   (bet, win, lose, cancel, free-spin, and the session's state), with the same request bodies, so the
-  original's tests drive the simulator unchanged.
+  original's tests drive the simulator unchanged. `free-spin` also takes the optional booleans
+  `trailingZeroCredit` (default true), `batch` and `noDebit` (default false), and its answer carries
+  `trailingCredit` (amended by spec 034, 2026-12-05).
 
 **A second adapter**
 
@@ -397,6 +405,11 @@ local brand and read the report.
   a free spin draws from, are in a fixed order (by id) where the stand-in's is Go map order; each
   is one of the orders the stand-in produces. The key is pushed to a test control route only for the
   original's own adapter (FR-026, `registerKeyAt`), never to a rebuilt brand.
+- Added (spec 034): the free-spin instruction's `batch` (the whole instance as one round: free
+  debit, free credit of the win, trailing zero) and `noDebit` (a `free_credit` alone on a new round).
+  Neither is in `fake-st8`. The shapes are inferred from the original's adapter specs
+  (`St8FreeSpinsRoundCreditSpec`, `FreeSpinsProviderReconcilerSpec`), not from ST8's recorded
+  callbacks.
 - Unchanged: the operator API, the game page and `check`, the instruction routes and their bodies,
   the three games, the free-round provisioning, the signing scheme.
 

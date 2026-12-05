@@ -128,6 +128,7 @@ modules tool as every shared service's is.
 | `PROVIDER_RETENTION_DAYS` | days | no | `90` | how long an ended session and its callbacks are kept |
 | `PROVIDER_RETRY_SCHEDULE` | JSON | no | `{"intervals":[{"every":"30s","for":"10m"},{"every":"10m"}],"cap":"8h"}` | when an unanswered callback is sent again; the scenario schema's `schedule` without `wait` |
 | `PROVIDER_LOCAL_CA` | PEM | yes, `games-provider/LOCAL_CA` | none | a local installation's CA, named by a brand entry's `caPem: env:PROVIDER_LOCAL_CA` |
+| `PROVIDER_GAMES` | comma list of service names | no | empty | the game services of project `games` that `/v1/games` admits; empty admits none (spec 034 D5) |
 
 ## Not yet built
 
