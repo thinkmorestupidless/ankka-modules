@@ -41,10 +41,10 @@ activeRestrictions: ["COOLING_OFF"|"SELF_EXCLUDED"], realityCheckIntervalMinutes
 | `POST /{player}/cooling-off/lift` | `reason` | 200 the status | 400 `reason_required`; 404 `no_break` |
 | `POST /{player}/self-exclude` | `period` (`permanent`, `P183D`, `183d`) | 200 `{"status": "self_excluded"}` | 400 `invalid_period`, `period_too_short` (`minimumDays: 183`, `providedDays`); 409 `already_excluded` |
 | `POST /{player}/return` | — | 202 `{"reinstatesAt"}` (the request recorded for the player) | as the player's |
-| `POST /{player}/cases` | `caseType`, `note` | 201 the case | 400 `invalid_case_type` |
+| `POST /{player}/cases` | `caseType`, `note` | 201 the case | 400 `invalid_case_type` (also for `deposit_refused`, which only the system opens; amended by spec 034, 2026-12-05) |
 | `POST /{player}/cases/{caseId}/notes` | `note` | 200 the case | 404 `case_not_found` |
 | `POST /{player}/cases/{caseId}/close` | `reason` | 200 the case | 404 `case_not_found`; 409 `case_closed` |
-| `GET /settings`, `PUT /settings` | `minSessionMinutes?`, `maxBreakDays?` | 200 the settings | 400 `invalid_setting` |
+| `GET /settings`, `PUT /settings` | `minSessionMinutes?`, `maxBreakDays?`, `capturedOverLimit?` (`credit` \| `refuse`; spec 034 FR-004) | 200 the settings | 400 `invalid_setting` |
 
 `/settings` and `/{player}` share no prefix beyond the endpoint's (0.13 forbids two endpoints sharing a
 prefix, not two routes under one).
@@ -71,7 +71,8 @@ answer is 200 with a decision; a 5xx or no answer is the caller's refusal.
 
 | Route | Admitted | Body | Answer |
 |---|---|---|---|
-| `POST /may-deposit` | `wallet`, `players` | `playerId, currency, amount, last24h, last7d, last30d` | `{decision: allowed}` \| `{decision: excluded}` \| `{decision: cooling_off, endsAt}` \| `{decision: over_limit, period, limit, used, remaining}` |
+| `POST /may-deposit` | `wallet`, `players` | `playerId, currency, amount, last24h, last7d, last30d` | `{decision: allowed}` \| `{decision: excluded}` \| `{decision: cooling_off, endsAt}` \| `{decision: over_limit, period, limit, used, remaining, captured}` (`captured`: `credit` \| `refuse`, the brand's `capturedOverLimit`; amended by spec 034, 2026-12-05) |
+| `POST /deposit-cases` | `wallet` (spec 034 FR-004) | `playerId, paymentId, currency, amount, reason` (`over_limit` \| `cooling_off` \| `excluded`), `credited, period?, limit?, used?` | 200 `{caseId, type, status}`, one case per payment; 400 `invalid_body`, 400 `invalid_reason` |
 | `POST /may-bet` | `game-provider`, `wallet`, `exchange` (023 FR-002) | `playerId, currency, amount, lossLast24h?, lossLast7d?, lossLast30d?` | `allowed` \| `excluded` \| `cooling_off` (`endsAt`) \| `spending_limit` (`period, limit, remaining`) \| `unavailable` (a loss limit set, no sums; R6) |
 | `GET /{player}/may-play` | `game-provider` | — | 200 `{allowed: true, sessionLimitMinutes?, minutesUsed}` \| 403 `{allowed: false, reason: self_excluded \| cooling_off \| session_limit_reached, coolingOffUntil?, limitMinutes?, usedMinutes?}` |
 | `POST /may-log-in` | `players` | `playerId` | `{decision: allowed}` \| `{decision: excluded}` \| `{decision: cooling_off, endsAt}` |
