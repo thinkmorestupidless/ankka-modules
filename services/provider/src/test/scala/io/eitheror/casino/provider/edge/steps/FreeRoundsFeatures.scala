@@ -74,7 +74,7 @@ class FreeRoundsFeatures extends GherkinSuite(s"${sys.props("casino.root")}/feat
     assertEquals(held.site, "goldvibe") // the test game keeps the brand it was asked for in `site`
   }
 
-  Then("the brand is answered {string}, as ST8 answers, with no count") { (status: String) =>
+  Then("the brand is answered {string} with no count, as the game provider answers") { (status: String) =>
     assertEquals(answer.json.get("status").asText(), "ok", answer.body)
     val i = instance(answer)
     assertEquals((i.get("status").asText(), i.has("remaining")), (status, false))

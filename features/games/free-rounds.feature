@@ -10,7 +10,7 @@ Feature: Free rounds reach a house provider game as they reach any game provider
     Given a request from the brand to create free rounds on "loteca" for a player, count "1"
     When the house provider receives it
     Then the game service holds one free rounds instance for the player with count "1"
-    And the brand is answered "active", as ST8 answers, with no count
+    And the brand is answered "active" with no count, as the game provider answers
 
   Scenario: a bonus for an unknown game is answered unknown game
     Given a request from the brand to create free rounds on "scratch", which no game service registered
