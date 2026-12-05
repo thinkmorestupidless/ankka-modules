@@ -349,14 +349,14 @@ object History:
       case RgCase.SelfExclusion => "self_exclusion_applied"
       case RgCase.CoolOff       => "cooling_off_applied"
       case other                => s"${other}_case_opened"
-    val description = c.caseType match
-      case RgCase.SelfExclusion if c.trigger == Actor.ThirdParty.kind => "Self-exclusion reported by a third party"
-      case RgCase.SelfExclusion => c.closesAt.fold("Permanent self-exclusion applied")(u => s"Self-exclusion applied until $u")
-      case RgCase.CoolOff       => s"Cooling-off period applied${c.closesAt.fold("")(u => s" until $u")}"
-      case RgCase.DepositLimit if c.paymentId.isDefined =>
-        s"Deposit ${c.paymentId.get} captured over the ${c.period.getOrElse("")} deposit limit: ${if c.credited.contains(true) then "credited" else "not credited"}"
-      case RgCase.DepositRefused => s"Deposit ${c.paymentId.getOrElse("")} captured while on a break or excluded: not credited"
-      case other                => s"RG case opened: $other"
+    val description = (c.caseType, c.paymentId) match
+      case (RgCase.SelfExclusion, _) if c.trigger == Actor.ThirdParty.kind => "Self-exclusion reported by a third party"
+      case (RgCase.SelfExclusion, _) => c.closesAt.fold("Permanent self-exclusion applied")(u => s"Self-exclusion applied until $u")
+      case (RgCase.CoolOff, _)       => s"Cooling-off period applied${c.closesAt.fold("")(u => s" until $u")}"
+      case (RgCase.DepositLimit, Some(payment)) =>
+        s"Deposit $payment captured over the ${c.period.getOrElse("")} deposit limit: ${if c.credited.contains(true) then "credited" else "not credited"}"
+      case (RgCase.DepositRefused, payment) => s"Deposit ${payment.getOrElse("")} captured while on a break or excluded: not credited"
+      case (other, _)                => s"RG case opened: $other"
     HistoryEntry(eventType, None, None, c.closesAt.map(_.toString), actor.kind, c.openedAt, description)
 
   def closed(caseType: String, reason: String): String = s"${caseName(caseType).replace('_', ' ').capitalize} case closed: $reason"
