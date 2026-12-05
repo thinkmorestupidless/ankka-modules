@@ -24,7 +24,8 @@ workflow); `changes[]` for status and scope changes. Needs the topic on the shar
 ## The brand's `payments.payments`
 
 Not produced here. The brand's wallet produces `payment.initiated`, `payment.captured`,
-`payment.failed`, `payment.expired`, `payment.abandoned` from the two calls in
+`payment.failed`, `payment.expired`, `payment.abandoned` (only for a pre-034 journal's
+`Failed(player_abandoned)`; amended by spec 034, 2026-12-05) from the two calls in
 [wallet.md](wallet.md) (spec 002 FR-022a; contract `PaymentsPayments`, defined, every family naming
 the provider).
 
