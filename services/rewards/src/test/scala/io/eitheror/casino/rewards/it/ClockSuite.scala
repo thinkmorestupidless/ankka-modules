@@ -263,6 +263,25 @@ class ClockSuite extends munit.FunSuite with io.eitheror.casino.rewards.it.Held:
     io.eitheror.casino.rewards.steps.Wiring.install()
     paidOnce("awards", s"$id/winnings")
 
+  test("a provider's clock left on a reward that ended by another path deletes itself and does not come back"):
+    val (_, player) = fresh()
+    val id = rounds(player, 5, Destination.RealBalance, kit.now())
+    val name = Clock.Provider.name(id)
+    count(id, "rd-1", 300L)
+    kit.eventually("the provider's clock set")(Option.when(kit.timerExists(name))(()))
+    entity(id).call(Reward.forfeit).invoke(Forfeit(ForfeitReason.BonusExhausted, None, kit.now())): Unit
+    kit.eventually("the provider's clock cancelled")(Option.when(!kit.timerExists(name))(()))
+    // A cancel that was lost: the recurring clock set again on the ended reward, due at once.
+    val every = kit.settings.finishedEvery.toMillis.millis
+    val polled = kit.provider.polls(id).size
+    kit.scheduler.createRecurringTimer(name, 0.seconds, every, ClockTimer.fire.deferred(Due(id, Clock.Provider, kit.now())))
+    kit.eventually("the stray provider's clock ran", 30.seconds)(Option.when(!kit.timerExists(name))(()))
+    // The sweeper's advance after the handler is an update of the row it read: two periods on, there is still none.
+    Thread.sleep(every.toMillis * 2)
+    assert(!kit.timerExists(name), s"$name came back after deleting itself")
+    assertEquals(kit.provider.polls(id).size, polled)
+    assertEquals(reward(id).status, RewardStatus.Forfeited)
+
   test("a timer for a deadline the reward no longer holds does nothing"):
     val (id, player) = fresh()
     open(id, player, RewardStatus.Active, kit.now())
