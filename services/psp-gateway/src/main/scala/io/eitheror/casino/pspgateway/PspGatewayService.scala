@@ -1,5 +1,7 @@
 package io.eitheror.casino.pspgateway
 
+import io.eitheror.casino.contract.http.Cidr
+
 import com.thinkmorestupidless.ankka.auth.oidc.Oidc
 import com.thinkmorestupidless.ankka.core.ComponentDescriptor
 import com.thinkmorestupidless.ankka.http.{Acl, EndpointClients, HttpEndpoint, HttpServer}

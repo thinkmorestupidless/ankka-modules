@@ -1,5 +1,7 @@
 package io.eitheror.casino.pspgateway.features
 
+import io.eitheror.casino.contract.http.Cidr
+
 import io.eitheror.casino.pspgateway.Json
 import io.eitheror.casino.pspgateway.it.PspStub
 import io.eitheror.casino.pspgateway.sessions.*
@@ -153,7 +155,7 @@ class ProvidersFeatures extends GatewayFeatures("providers.feature"):
 
   private def sources(name: String, list: String): Unit =
     assertEquals(named(name), Provider.Gigadat, "only Gigadat's webhook is checked by its sender's address")
-    kit.gigadatSources = Some(io.eitheror.casino.pspgateway.Cidr.parseList(list).fold(e => throw AssertionError(e), identity))
+    kit.gigadatSources = Some(Cidr.parseList(list).fold(e => throw AssertionError(e), identity))
     gigadatSession()
 
   Given("a provider session of payment provider {string} awaiting its outcome") { (name: String) =>

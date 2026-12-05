@@ -1,5 +1,7 @@
 package io.eitheror.casino.pspgateway
 
+import io.eitheror.casino.contract.http.Cidr
+
 import io.eitheror.casino.pspgateway.providers.{Catalogue, Credential, Operation}
 import io.eitheror.casino.pspgateway.sessions.Provider
 

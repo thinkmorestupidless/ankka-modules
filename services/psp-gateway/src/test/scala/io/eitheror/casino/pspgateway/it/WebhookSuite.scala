@@ -1,5 +1,7 @@
 package io.eitheror.casino.pspgateway.it
 
+import io.eitheror.casino.contract.http.Cidr
+
 import com.thinkmorestupidless.ankka.testkit.LogCapturing
 import io.eitheror.casino.pspgateway.sessions.*
 
@@ -132,15 +134,21 @@ class WebhookSuite extends munit.FunSuite with LogCapturing:
       kit.asProvider ++ forwarded.map("X-Forwarded-For" -> _))
 
   private def sources(list: String): Unit =
-    kit.gigadatSources = Some(io.eitheror.casino.pspgateway.Cidr.parseList(list).fold(e => fail(e), identity))
+    kit.gigadatSources = Some(Cidr.parseList(list).fold(e => fail(e), identity))
 
   /** What the service logged since the appender was attached. */
   private lazy val logged =
     val a = ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]()
     a.setContext(org.slf4j.LoggerFactory.getILoggerFactory.asInstanceOf[ch.qos.logback.classic.LoggerContext])
     a.start()
-    org.slf4j.LoggerFactory.getLogger("io.eitheror.casino.pspgateway").asInstanceOf[ch.qos.logback.classic.Logger].addAppender(a)
+    gatewayLogger.addAppender(a)
+    attached = true
     a
+  private def gatewayLogger = org.slf4j.LoggerFactory.getLogger("io.eitheror.casino.pspgateway").asInstanceOf[ch.qos.logback.classic.Logger]
+  @volatile private var attached = false
+  override def afterAll(): Unit =
+    if attached then gatewayLogger.detachAppender(logged): Unit
+    super.afterAll()
   private def logs: Vector[String] =
     import scala.jdk.CollectionConverters.*
     logged.list.asScala.toVector.map(_.getFormattedMessage)

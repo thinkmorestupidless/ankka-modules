@@ -1,12 +1,14 @@
 package io.eitheror.casino.pspgateway.it
 
+import io.eitheror.casino.contract.http.Cidr
+
 import com.fasterxml.jackson.databind.JsonNode
 import com.thinkmorestupidless.ankka.core.EntityId
 import com.thinkmorestupidless.ankka.http.{Acl, AuthDecision, Caller, HttpServer, Principal}
 import com.thinkmorestupidless.ankka.runtime.{ProjectionRuntime, TimerRuntime}
 import com.thinkmorestupidless.ankka.testkit.AnkkaTestKit
 import io.eitheror.casino.contract.access.Routes
-import io.eitheror.casino.pspgateway.{Cidr, GatewayRuntime, Json, PspGatewayService, Settings}
+import io.eitheror.casino.pspgateway.{GatewayRuntime, Json, PspGatewayService, Settings}
 import io.eitheror.casino.pspgateway.sessions.*
 
 import java.net.URI

@@ -2,7 +2,6 @@ package io.eitheror.casino.modules
 
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 
-import scala.util.Try
 
 /**
  * Whether an installation may hold a brand that takes real money (spec 001 FR-035 to FR-038, FR-040),
@@ -192,20 +191,6 @@ object Readiness:
    * the first entry that does not parse.
    */
   def sourceAddresses(list: String): Either[String, Int] =
+    // one grammar with the gateway's (spec 034 review): an entry the gateway would refuse at start is refused here
     val entries = list.split(',').toVector.map(_.trim).filter(_.nonEmpty)
-    entries.find(e => !cidr(e)).toLeft(entries.size)
-
-  private val Ipv4 = """(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})""".r
-
-  private def cidr(entry: String): Boolean =
-    val (address, prefix) = entry.split("/", -1) match
-      case Array(a)    => (a, None)
-      case Array(a, p) => (a, Some(p))
-      case _           => ("", None)
-    def bits(max: Int) = prefix.forall(p => p.nonEmpty && p.forall(_.isDigit) && p.length <= 3 && p.toInt <= max)
-    address match
-      case Ipv4(a, b, c, d) => Vector(a, b, c, d).forall(_.toInt <= 255) && bits(32)
-      // a literal with a colon is parsed as IPv6 and never looked up
-      case a if a.contains(':') && a.forall(ch => ch.isDigit || "abcdefABCDEF:.".contains(ch)) =>
-        Try(java.net.InetAddress.getByName(a)).isSuccess && bits(128)
-      case _ => false
+    entries.find(e => io.eitheror.casino.contract.http.Cidr.parse(e).isLeft).toLeft(entries.size)

@@ -85,7 +85,9 @@ class ReadinessSuite extends munit.FunSuite:
   test("the source address grammar is the original's: CIDRs or bare addresses, blanks skipped, any bad entry refused") {
     assertEquals(Readiness.sourceAddresses(" 203.0.113.0/24 , ,198.51.100.7, 2001:db8::/32, ::1"), Right(4))
     assertEquals(Readiness.sourceAddresses(" , "), Right(0))
-    for bad <- Vector("203.0.113.0/33", "2001:db8::/129", "300.1.1.1", "203.0.113", "example.com", "10.0.0.0/x", "1.2.3.4/") do
+    // the gateway's Cidr refuses the last two at start, so the tool does too (spec 034 review)
+    for bad <- Vector("203.0.113.0/33", "2001:db8::/129", "300.1.1.1", "203.0.113", "example.com", "10.0.0.0/x", "1.2.3.4/",
+        "010.0.0.1", "::ffff:203.0.113.0/120") do
       assert(Readiness.sourceAddresses(bad).isLeft, bad)
   }
 

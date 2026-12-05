@@ -1,9 +1,11 @@
 package io.eitheror.casino.pspgateway.api
 
+import io.eitheror.casino.contract.http.Cidr
+
 import com.fasterxml.jackson.databind.JsonNode
 import com.thinkmorestupidless.ankka.core.{CommandError, ErrorCode}
 import com.thinkmorestupidless.ankka.http.{Acl, Bytes, EndpointClients, Respond}
-import io.eitheror.casino.pspgateway.{Cidr, Json, Settings}
+import io.eitheror.casino.pspgateway.{Json, Settings}
 import io.eitheror.casino.pspgateway.providers.Reply
 
 import java.nio.charset.StandardCharsets.UTF_8

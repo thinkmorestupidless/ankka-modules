@@ -1,4 +1,4 @@
-package io.eitheror.casino.pspgateway
+package io.eitheror.casino.contract.http
 
 import com.thinkmorestupidless.ankka.testkit.LogCapturing
 

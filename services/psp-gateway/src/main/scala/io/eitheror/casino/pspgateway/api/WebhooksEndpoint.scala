@@ -1,9 +1,11 @@
 package io.eitheror.casino.pspgateway.api
 
+import io.eitheror.casino.contract.http.Cidr
+
 import com.thinkmorestupidless.ankka.http.*
 import io.eitheror.casino.contract.access.Routes
 import io.eitheror.casino.contract.http.CallerAddress
-import io.eitheror.casino.pspgateway.{Cidr, Settings}
+import io.eitheror.casino.pspgateway.Settings
 import io.eitheror.casino.pspgateway.deposits.Webhooks
 import io.eitheror.casino.pspgateway.http.Raw
 import io.eitheror.casino.pspgateway.merchant.MerchantClient

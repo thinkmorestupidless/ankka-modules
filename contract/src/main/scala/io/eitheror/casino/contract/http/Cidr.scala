@@ -1,11 +1,12 @@
-package io.eitheror.casino.pspgateway
+package io.eitheror.casino.contract.http
 
 import java.net.{Inet6Address, InetAddress}
 import scala.util.Try
 
 /**
  * One range of addresses, IPv4 or IPv6: the network's bytes and the prefix length (spec 034 FR-013,
- * the original's `handler/sourceip.go`). Only literals are read; a name is never looked up.
+ * the original's `handler/sourceip.go`). Only literals are read; a name is never looked up. In the
+ * contract so the gateway and the modules tool read a source list by one grammar.
  */
 final case class Cidr private (network: Vector[Byte], bits: Int):
 
