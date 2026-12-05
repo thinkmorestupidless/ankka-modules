@@ -323,17 +323,12 @@ object Routes:
   val playersOnly: Acl = serviceOf("players")
 
   /**
-   * The service class as an authenticating ACL, for a route whose handler needs the caller's name:
-   * the owner of a non-player account is the service principal that first moved it (spec 022 FR-006).
-   * It admits exactly whom `service` admits — another service of `project`, and for a granted route
-   * that route's grantees — and the principal it yields is `service:<project>/<name>`. Outside a
-   * cluster every caller is local and admitted as `local`, as `Acl.allowCallers` admits it. The
-   * project is named because an authenticating ACL is not told the service's own.
-   */
-  /**
    * The named services of `project` and a granted route's grantees, as an authenticating ACL whose
-   * principal is `service:<project>/<name>` (spec 034 FR-011). `names` may be empty only for a
-   * granted route. Outside a cluster every caller is local and admitted as `local`.
+   * principal is `service:<project>/<name>` (spec 034 FR-011), for a route whose handler needs the
+   * caller's name: the owner of a non-player account is the service principal that first moved it
+   * (spec 022 FR-006). `names` may be empty only for a granted route. The project is named because an
+   * authenticating ACL is not told the service's own. Outside a cluster every caller is local and
+   * admitted as `local`.
    */
   def serviceNamed(project: String, names: Set[String]): Acl =
     serviceNamed(project, names, None, Layout.BrandGrantsMade)

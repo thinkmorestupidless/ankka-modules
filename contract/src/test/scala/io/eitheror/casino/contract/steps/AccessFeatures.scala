@@ -92,6 +92,9 @@ class AccessFeatures extends GherkinSuite("features/brands/access.feature"):
 
   private var uncalled: Acl = Acl.AllowAll
 
+  // The convention this scenario states: a service route nothing calls is `Acl.DenyAll`. The routes that
+  // follow it are held where they are declared (the wallet's RouteFeatures, each service's kit), and the
+  // scan holds that no route admits by project.
   Given("a service route no part of the brand calls") { () => uncalled = Acl.DenyAll }
 
   When("any part of the brand calls it") { () =>
