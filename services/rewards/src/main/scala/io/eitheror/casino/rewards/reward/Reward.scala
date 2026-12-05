@@ -257,6 +257,9 @@ object Reward
     case e: RewardEvent.Revoked       => ended(s, RewardStatus.Revoked, e.mode.wire, e.at).copy(revoke = Some(Revocation(e.by, e.mode)))
     case Switched(step, priority, _)  => s.copy(switches = step, priority = priority.orElse(s.priority))
     case ProviderStatusRecorded(p, at) => onRounds(s)(_.copy(providerStatus = Some(p), providerSince = Some(at)))
-    case RoundCounted(id, win, _, _)  => onRounds(s)(f => f.copy(tally = f.tally.counted(id, win)))
+    // The first counted round forgets when the provider's word was said: a `finished` from before any play (the
+    // grant's poll) starts no grace, which runs from the first sighting while partly played (FR-007).
+    case RoundCounted(id, win, _, _)  =>
+      onRounds(s)(f => f.copy(tally = f.tally.counted(id, win), providerSince = f.providerSince.filter(_ => f.tally.played >= 1)))
     case LatePaid(id, win, _)         => onRounds(s)(f => f.copy(tally = f.tally.late(id), latePaid = f.latePaid + (id -> win)))
     case FreeRoundsFinalised(amount, _) => onRounds(s)(f => f.copy(tally = f.tally.finalise(amount)))

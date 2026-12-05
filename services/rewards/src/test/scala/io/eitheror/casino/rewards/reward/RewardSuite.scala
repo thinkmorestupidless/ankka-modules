@@ -242,6 +242,21 @@ class RewardSuite extends munit.FunSuite with io.eitheror.casino.rewards.it.Held
     val again = kit.call(Reward.providerFinished)(ProviderFinished(due.plusSeconds(120), grace))
     assertEquals((again.events.toVector, again.replyValue.payment), (Vector.empty, Some(Payment(Destination.RealBalance, 90L))))
 
+  test("finished said before any round was counted does not start the grace: it runs from the first sighting while partly played (FR-007)"):
+    val grace  = java.time.Duration.ofMinutes(5)
+    val kit    = active(rounds)
+    kit.call(Reward.providerStatus)(ProviderStatus("finished", at)): Unit
+    val played = at.plusSeconds(3600)
+    kit.call(Reward.roundSettled)(RoundSettled("rd-1", 90L, played)): Unit
+    assertEquals(kit.currentState.freeRounds.flatMap(_.finishedSince), None)
+    val seen = played.plusSeconds(60)
+    val first = kit.call(Reward.providerFinished)(ProviderFinished(seen, grace))
+    assertEquals((first.events.toVector, first.replyValue.payment), (Vector(ProviderStatusRecorded("finished", seen)), None))
+    val waiting = kit.call(Reward.providerFinished)(ProviderFinished(seen.plusSeconds(120), grace))
+    assertEquals(waiting.events.toVector, Vector.empty)
+    assertEquals(kit.call(Reward.providerFinished)(ProviderFinished(seen.plus(grace), grace)).replyValue.payment,
+      Some(Payment(Destination.RealBalance, 90L)))
+
   test("ProviderFinished on rounds nothing was played on writes nothing"):
     val kit = active(rounds)
     val r   = kit.call(Reward.providerFinished)(ProviderFinished(at, java.time.Duration.ofMinutes(5)))

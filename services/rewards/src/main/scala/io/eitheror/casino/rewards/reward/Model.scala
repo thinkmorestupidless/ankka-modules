@@ -102,8 +102,9 @@ object FreeRoundsTerms:
 
 /**
  * A free-rounds reward's play (data-model.md `FreeRoundsState`): the terms, the tally, the provider's last word and
- * when it was first said (`providerSince`, spec 034 FR-007: the word is recorded only when it changes), and each late
- * round's win, so a repeated late round answers the same payment. The expiry is the reward's `expiresAt`.
+ * when it was first said (`providerSince`, spec 034 FR-007: the word is recorded only when it changes; the first counted
+ * round forgets a time said before any play), and each late round's win, so a repeated late round answers the same
+ * payment. The expiry is the reward's `expiresAt`.
  */
 final case class FreeRoundsState(terms: FreeRoundsTerms, tally: Tally, providerStatus: Option[String] = None,
     latePaid: Map[String, Long] = Map.empty, providerSince: Option[Instant] = None):
