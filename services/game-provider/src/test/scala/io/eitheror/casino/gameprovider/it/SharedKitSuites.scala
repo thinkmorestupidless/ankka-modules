@@ -61,6 +61,7 @@ class UnacknowledgedViewSuite extends SharedKitSuite:
     kit.wallet.down = true
     val txs = (1 to 3).map { i =>
       val tx = s"$run-p$i"
+      kit.clock = kit.clock.plusMillis(1) // each its own recordedAt: the kit's clock stands still, and equal instants have no order
       assertEquals(kit.callback("debit", Json.obj("token" -> token, "transaction_id" -> tx, "round" -> s"$run-pr$i", "amount" -> "1.00")).word, "error")
       tx
     }
