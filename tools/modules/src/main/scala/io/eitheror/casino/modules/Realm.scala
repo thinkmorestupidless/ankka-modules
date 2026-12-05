@@ -37,6 +37,12 @@ trait RealmAdmin:
    * (probed on Keycloak 24.0.5, the installation's, 2026-11-17).
    */
   def updateClient(realm: String, clientId: String, patch: String): Unit
+  /**
+   * Changes the realm settings `patch` names and leaves every other as it is: Keycloak's
+   * `PUT /admin/realms/{realm}` keeps a setting the representation omits (probed on Keycloak 26.0.7,
+   * spec 034 T003, 2026-12-04).
+   */
+  def updateRealm(realm: String, patch: String): Unit
   def calls: Vector[String]
 
 object Realm:
@@ -270,7 +276,52 @@ object Realm:
     made.toVector
 
   /**
-   * Creates what is missing; changes nothing that exists. Returns one line per change. The operators' realm is
+   * The realm settings every realm the tool manages is held to (spec 034 FR-014, research R14): the
+   * original's lockout of a guessed password (five failures, a wait growing by a minute to fifteen, never
+   * for ever) and its sign-in events kept ninety days. The ten keys the original's realm-sync sends on
+   * every install and upgrade (#890), as the realm files carry them.
+   */
+  val SignInProtection: Vector[(String, com.fasterxml.jackson.databind.JsonNode)] =
+    val n = jsonMapper.getNodeFactory
+    Vector(
+      "bruteForceProtected"         -> n.booleanNode(true),
+      "permanentLockout"            -> n.booleanNode(false),
+      "failureFactor"               -> n.numberNode(5),
+      "waitIncrementSeconds"        -> n.numberNode(60),
+      "maxFailureWaitSeconds"       -> n.numberNode(900),
+      "maxDeltaTimeSeconds"         -> n.numberNode(43200),
+      "minimumQuickLoginWaitSeconds" -> n.numberNode(60),
+      "quickLoginCheckMilliSeconds" -> n.numberNode(1000),
+      "eventsEnabled"               -> n.booleanNode(true),
+      "eventsExpiration"            -> n.numberNode(7776000)
+    )
+
+  /**
+   * Brings an existing realm to [[SignInProtection]]: reads its settings and, when any key differs, sends
+   * one update naming only those (Keycloak keeps every setting a realm update omits: spec 034 T003). One
+   * line per key set, `realm <name>: <key> set to <value>`; a realm already held to them, or absent, gets
+   * no call beyond the read. An operator's loosening of one of these keys is set back: that is the intent.
+   */
+  def protect(admin: RealmAdmin, realm: String): Vector[String] =
+    admin.realmSettings(realm).flatMap(t => Try(jsonMapper.readTree(t)).toOption) match
+      case None => Vector.empty
+      case Some(current) =>
+        val differ = SignInProtection.filterNot { (key, wanted) =>
+          val now = current.path(key)
+          !now.isMissingNode && !now.isNull && now.asText() == wanted.asText()
+        }
+        if differ.isEmpty then Vector.empty
+        else
+          val patch = jsonMapper.createObjectNode()
+          differ.foreach((key, wanted) => patch.set(key, wanted): Unit)
+          admin.updateRealm(realm, jsonMapper.writeValueAsString(patch))
+          differ.map((key, wanted) => s"realm $realm: $key set to ${wanted.asText()}")
+
+  /**
+   * Creates what is missing, and changes nothing that exists but for one thing: a realm that existed before
+   * this run, `eitheror` or the brand's, is brought to [[SignInProtection]] ([[protect]]), so an installation's
+   * realms follow the files the next time any brand's realm step runs (spec 034 FR-014). A realm created now
+   * is imported from the files, which carry the settings. Returns one line per change. The operators' realm is
    * imported first when the installation lacks it and one is given, so the brand's role has a realm to go in.
    */
   def ensure(admin: RealmAdmin, slug: String, realmJson: => String, operators: Option[String] = None,
@@ -278,14 +329,17 @@ object Realm:
     val realm = s"casino-$slug"
     val role  = s"brand_$slug"
     val made = mutable.ArrayBuffer.empty[String]
+    val operatorsExisted = admin.realmExists(OperatorsRealm)
     operators.foreach { json =>
-      if !admin.realmExists(OperatorsRealm) then
+      if !operatorsExisted then
         admin.importRealm(json)
         made += s"realm $OperatorsRealm created"
     }
+    if operatorsExisted then made ++= protect(admin, OperatorsRealm)
     if !admin.realmExists(realm) then
       admin.importRealm(realmJson)
       made += s"realm $realm created"
+    else made ++= protect(admin, realm)
     if !admin.roleExists(OperatorsRealm, role) then
       admin.createRole(OperatorsRealm, role, s"Operators of brand $slug")
       made += s"role $role added to realm $OperatorsRealm"
@@ -409,6 +463,9 @@ final class KeycloakAdmin(base: String, username: String, password: String, ca: 
       .getOrElse(throw ControlPlaneError(404, s"Keycloak has no client $clientId in realm $realm to update"))
     val status = send("PUT", s"/realms/$realm/clients/${enc(internal)}", Some(patch))
     if status != 204 && status != 200 then throw ControlPlaneError(status, s"Keycloak did not update client $clientId ($status)")
+  def updateRealm(realm: String, patch: String): Unit =
+    val status = send("PUT", s"/realms/${seg(realm)}", Some(patch))
+    if status != 204 && status != 200 then throw ControlPlaneError(status, s"Keycloak did not update realm $realm ($status)")
 
 object KeycloakAdmin:
   /**
@@ -458,7 +515,17 @@ final class InMemoryRealms extends RealmAdmin:
     log += s"DELETE /realms/$realm/users/$userId/role-mappings/realm"
     users.get(realm -> userId).foreach(_ -= role)
   val clients = mutable.Map.empty[(String, String), String]
-  def realmSettings(realm: String) = { log += s"GET /realms/$realm"; realms.get(realm) }
+  /**
+   * As Keycloak's realm GET: the realm as imported, with Keycloak 26's default for each sign-in setting the
+   * import left out (a representation always carries them; `eventsExpiration` has none and is absent).
+   */
+  def realmSettings(realm: String) =
+    log += s"GET /realms/$realm"
+    realms.get(realm).map { json =>
+      val node = mapper.readTree(json).asInstanceOf[ObjectNode]
+      InMemoryRealms.KeycloakDefaults.foreach((k, v) => if !node.has(k) then node.set(k, v): Unit)
+      mapper.writeValueAsString(node)
+    }
   def client(realm: String, clientId: String) = { log += s"GET /realms/$realm/clients?clientId=$clientId"; clients.get(realm -> clientId) }
   def createClient(realm: String, json: String) =
     log += s"POST /realms/$realm/clients"
@@ -474,3 +541,27 @@ final class InMemoryRealms extends RealmAdmin:
         case (key, _, value)                                        => existing.set(key, value): Unit
     }
     clients((realm, clientId)) = mapper.writeValueAsString(existing)
+
+  /** Each realm update as sent: the realm and the patch. */
+  def updates: Vector[(String, String)] = updated.toVector
+  private val updated = mutable.ArrayBuffer.empty[(String, String)]
+
+  /** As Keycloak's realm PUT: the settings `patch` names replace the realm's, every other kept. */
+  def updateRealm(realm: String, patch: String) =
+    log += s"PUT /realms/$realm"
+    updated += realm -> patch
+    val existing = realms.get(realm).map(mapper.readTree).collect { case o: ObjectNode => o }
+      .getOrElse(throw ControlPlaneError(404, s"no realm $realm"))
+    mapper.readTree(patch).properties().asScala.foreach(e => existing.set(e.getKey, e.getValue): Unit)
+    realms(realm) = mapper.writeValueAsString(existing)
+
+object InMemoryRealms:
+  /** Keycloak 26's defaults for the sign-in settings a realm import leaves out. */
+  val KeycloakDefaults: Vector[(String, com.fasterxml.jackson.databind.JsonNode)] =
+    val n = ObjectMapper().getNodeFactory
+    Vector(
+      "bruteForceProtected" -> n.booleanNode(false), "permanentLockout" -> n.booleanNode(false), "failureFactor" -> n.numberNode(30),
+      "waitIncrementSeconds" -> n.numberNode(60), "maxFailureWaitSeconds" -> n.numberNode(900), "maxDeltaTimeSeconds" -> n.numberNode(43200),
+      "minimumQuickLoginWaitSeconds" -> n.numberNode(60), "quickLoginCheckMilliSeconds" -> n.numberNode(1000),
+      "eventsEnabled" -> n.booleanNode(false), "adminEventsEnabled" -> n.booleanNode(false), "revokeRefreshToken" -> n.booleanNode(false)
+    )

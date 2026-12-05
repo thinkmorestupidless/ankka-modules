@@ -1,5 +1,7 @@
 package io.eitheror.casino.pspgateway.it
 
+import io.eitheror.casino.contract.http.Cidr
+
 import com.fasterxml.jackson.databind.JsonNode
 import com.thinkmorestupidless.ankka.core.EntityId
 import com.thinkmorestupidless.ankka.http.{Acl, AuthDecision, Caller, HttpServer, Principal}
@@ -30,13 +32,16 @@ final class Kit(baseUrls: Map[String, String] = Map.empty, val port: Int = Kit.f
   val merchant = FakeMerchant()
   val payouts  = FakePayouts()
   @volatile var clockOffset: JDuration = JDuration.ZERO
+  /** Gigadat's source addresses for the next requests, in place of the settings' (none): spec 034 FR-013. */
+  @volatile var gigadatSources: Option[Vector[Cidr]] = None
   def now(): Instant = Instant.now().plus(clockOffset)
 
   /** The kit's own address is the service's `PUBLIC_URL`, so its port is chosen before the server binds it. */
   val settings: Settings = Settings(s"http://127.0.0.1:$port", baseUrls, redriveInterval = redriveInterval, project = "local")
   GatewayRuntime.wire(settings, () => now())
 
-  private val server = HttpServer.at("127.0.0.1", port)(PspGatewayService.endpoints(settings, () => Kit.authenticate, () => now())*)
+  private val server = HttpServer.at("127.0.0.1", port)(PspGatewayService.endpoints(settings, () => Kit.authenticate, () => now(),
+    Some(() => gigadatSources.getOrElse(settings.gigadatWebhookSources)))*)
   private val timers = TimerRuntime(200.millis)
 
   val testKit: AnkkaTestKit = AnkkaTestKit.start(
@@ -57,7 +62,7 @@ final class Kit(baseUrls: Map[String, String] = Map.empty, val port: Int = Kit.f
     testKit.restartService()
     PspGatewayService.started(timers, settings, testKit.service.viewClient)
 
-  def reset(): Unit = { merchant.reset(); payouts.reset(); stub.foreach(_.reset()); clockOffset = JDuration.ZERO }
+  def reset(): Unit = { merchant.reset(); payouts.reset(); stub.foreach(_.reset()); clockOffset = JDuration.ZERO; gigadatSources = None }
 
   def psp: PspStub = stub.getOrElse(throw AssertionError("this kit runs without psp-stub: use Kit.withStub()"))
 

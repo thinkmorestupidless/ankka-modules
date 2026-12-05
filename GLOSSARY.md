@@ -28,6 +28,7 @@ attempt, attempts, instance, instances, abandons, deregisters, deregister, ackno
 descending, null, parameter, temporarily
 appearance, choice, chooses, choosing, component, driven, due, effect, interface, interrupted, mobile, pick, province
 administrator, behind, catching, incident, picked, provisional, settings, simulating, tenth, tried, unsettled, withdraws
+finished, saw, wrote, forged, chosen, unsigned
 
 ## Terms
 
@@ -1562,4 +1563,21 @@ Avoid: deposit minimum and maximum, method limits
 One payment a payments operator makes with a sub-brand's credential in the payment provider's test mode, to see the provider answer; it credits no wallet and records no deposit.
 
 Avoid: test deposit, test charge
+
+### caller's address
+The network address the platform's edge saw a request arrive from. Never an address the request itself claims: a forwarded address the caller wrote, or a test address outside an installation marked for tests.
+
+### source addresses
+The network addresses a payment provider that signs nothing sends its webhooks from, configured per payment provider. A webhook from any other address is refused.
+
+### deposit captured over a limit
+A deposit a payment provider has already captured whose amount exceeds what remains of the player's deposit limit when it reaches the wallet. The brand chooses whether it is credited or refused; either way a case is opened.
+
+### kind of game
+What a brand sets a contribution rate for: slots, table, live dealer, poker, sports or bingo. The game provider's category for a game maps to one kind or to none.
+
+Avoid: game type
+
+### deposit refused case
+A case responsible gambling opens by itself when a deposit a payment provider has captured is not credited because the player is on a break or self-excluded. It names the payment and the amount, so an operator refunds it at the payment provider. It carries no end and suppresses nothing.
 

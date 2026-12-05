@@ -60,6 +60,7 @@ packs under `tl/`, the Go handlers, and `specs/` (its own spec-kit history, numb
 | 030 | brand (the `backoffice` module) | the backoffice, one per brand: every operator capability of the original, reworked from its use; calls the owning services as the signed-in operator; permissions, and roles as bags of them kept by the brand (amends the constitution) | TypeScript (web), Scala (sign-in, preferences) |
 | 031 | all | every service on ankka 0.18.0; the player routes of nine services described, kept (`openapi.player.json`) and held; the SDK's route tables and shapes generated from them (amends 001, 027) | Scala, TypeScript |
 | 032 | all | per-brand realm roles: a role holds in one brand, named `<role>@<slug>` (`contract.access.BrandRoles`); a brand's giving is recorded by merchant and put in force by its `BrandRolesApplier`; applying a brand carries old roles over (amends 001, 013, 016, 019, 023, 030) | Scala, TypeScript |
+| 034 | all | drift corrections, money and security, from the original at `3eac7e33a`: service routes name their callers, the caller's address from the edge's end of the forwarded chain, Gigadat's source addresses, a capture superseding a failed or abandoned deposit, an over-limit capture credited with a case, the kind of game at launch, free rounds' `finished` and paid winnings, the realm's brute-force and event settings (amends 001 to 005, 008, 010 to 012, 014, 017, 020 to 022, 026, 027, 030) | Scala, TypeScript |
 
 ## Working here
 
@@ -125,6 +126,13 @@ packs under `tl/`, the Go handlers, and `specs/` (its own spec-kit history, numb
   the workspace). A page reaches the brand only through the SDK's behaviours (eslint and
   `tests/imports.test.ts` hold it); `just player-sdk-test`, `player-sdk-features`,
   `player-site-features` (playwright over the built site and the doubles) and `player-site-run`.
+- A service route names its callers (spec 034): `Routes.serviceOf(…)`, `serviceNamed`, `granted`, or an
+  operator ACL, never a whole project; `contract`'s `ServiceRouteScanSuite` fails on any route that admits
+  a caller for being part of the brand alone. The caller's address is `contract.http.CallerAddress`
+  (the last forwarded entry; `X-Real-IP` only from a local caller or the brand's `player-site`;
+  `X-Test-IP` only under `CASINO_TRUST_TEST_IP_HEADER`), never a header read by hand. The modules tool
+  refuses a real-money brand on an installation marked for tests, or with an unsigned provider
+  (Gigadat) configured and no source addresses for it.
 - `tests/original/` records the original (`README.md` there); `tests/port/<service>/` holds the
   recordings a service's parity tests replay.
 - The `ankka@ankka` plugin must be installed (`/plugin install ankka@ankka`) for `ankka-port` and

@@ -155,3 +155,21 @@ class LandingFeatures extends AttributionFeatures("landing.feature"):
   Then("the attribution record says the link was revoked") { () =>
     assertEquals(record.refused.map(_.reason), Some(Reasons.RevokedLink))
   }
+
+  // ── the click's address (spec 034 FR-012) ──────────────────────────────────────────────────────
+
+  private val written = "81.2.69.144"   // what the visitor wrote in front, and in the body
+  private val edge    = "198.51.100.47" // what the platform's edge appended
+
+  Given("a click forwarded with a first address the visitor wrote") { () => mint() }
+  When("the click is tracked") { () =>
+    last = kit.request("POST", "/v1/track/click",
+      Some(Json.render(Json.obj("btag" -> tag, "clickId" -> clickId, "ip" -> written))),
+      kit.fromInternet ++ Seq("X-Forwarded-For" -> s"$written, $edge", "X-Real-IP" -> written))
+    assertEquals(last.status, 200, last.text)
+  }
+  Then("its address is the one the platform's edge saw") { () =>
+    val salt = kit.testKit.secrets.get(io.eitheror.casino.attribution.AttributionService.ClickSalt).get
+    val c    = kit.components.forKeyValueEntity(EntityId(clickId)).call(Click.get).invoke().click.getOrElse(fail("no click"))
+    assertEquals(c.addressDigest, Some(io.eitheror.casino.attribution.api.Clicks.digest(salt, edge)))
+  }

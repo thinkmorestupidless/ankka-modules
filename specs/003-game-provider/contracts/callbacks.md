@@ -64,7 +64,7 @@ Reads `player`.
 | Case | Answer |
 |---|---|
 | `player` empty, or neither known to the provider (KnownPlayer) nor registered at the brand (PlayerStatus, from `casino.players`), or `players` has no such player | `{"status":"player_not_found"}` |
-| ok | `{"status":"ok","id","jurisdiction","default_currency","reg_country","birth_date","reg_date","bet_limits"}` — `jurisdiction` from the provider configuration (a change from the original's constant `CW`); `reg_country` upper-cased; `reg_date` a calendar day; `bet_limits` from the daily deposit limit: ≤ 50 `low`, ≤ 200 `medium`, else `high`, `medium` when none (FR-018) |
+| ok | `{"status":"ok","id","jurisdiction","default_currency","reg_country","birth_date","reg_date","bet_limits"}` — `jurisdiction` from the provider configuration (a change from the original's constant `CW`); `reg_country` upper-cased; `reg_date` a calendar day; `bet_limits` from the profile currency's daily deposit limit in `responsible-gambling`'s `may-play` answer: ≤ 50 `low`, ≤ 200 `medium`, else `high`, `medium` when none or unavailable (FR-018; amended by spec 034, 2026-12-05, its F1) |
 
 The fields come from `players` at the time of the call and are not stored (FR-028).
 
@@ -84,7 +84,7 @@ Reads `token`, `transaction_id`, `round` or `round_id`, `provider_kind` (default
 | `may-bet` gives no answer within 500 ms, a non-2xx or one it cannot read | `{"status":"error"}`; the wallet is not called; the outcome (fails closed; not unacknowledged) |
 | wallet refuses `SCOPE_BLOCKED` or any other responsible-gambling refusal | `{"status":"spending_limit","balance","currency"}` |
 | wallet unreachable, `KEY_REUSED`, 5xx (after the step's retries) | `{"status":"error"}`; recorded unacknowledged; the workflow pauses with no outcome and a retry resumes it |
-| ok | bet placed keyed by `transaction_id` (game, category, provider; allowed below zero only for `correction_debit`); `{"status":"ok","balance","currency"}` |
+| ok | bet placed keyed by `transaction_id` (game, the ticket's kind of game, provider; amended by spec 034, 2026-12-05; allowed below zero only for `correction_debit`); `{"status":"ok","balance","currency"}` |
 
 A debit naming another game than the ticket's is served the same. `eitheror_casino_bets_total`
 counts every ok debit, free ones included.
@@ -99,6 +99,7 @@ Reads `token`, `transaction_id`, `round` or `round_id`, `provider_kind` (default
 | repeat | the stored answer |
 | token missing or not checked | `{"status":"session_expired"}` |
 | round tagged with a free-rounds grant | no wallet call; recorded; `{"status":"ok","balance","currency"}` with the current balance; the win travels on `round_settled` for `rewards` |
+| amount > 0, round has no debit recorded and no open bet, and the ticket carries a free-rounds grant (spec 034 FR-009) | the round is tagged with the grant; no wallet call; recorded; `{"status":"ok","balance","currency"}` with the current balance; the win travels on `round_settled` |
 | round has no open bet, or the wallet answers `ROUND_NOT_FOUND` for it | provider credit keyed by `transaction_id`; `{"status":"ok","balance","currency"}` |
 | `amount` = 0 | every open bet settled as a loss; `{"status":"ok","balance","currency"}` |
 | `amount` > 0 | win on the first open bet, every other open bet settled as a loss (FR-014); `{"status":"ok","balance","currency"}` |

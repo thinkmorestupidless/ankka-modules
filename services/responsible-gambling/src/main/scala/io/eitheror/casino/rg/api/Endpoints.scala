@@ -102,7 +102,7 @@ final class OperatorEndpoint(ctx: Ctx, bags: RoleBags) extends HttpEndpoint(s"/v
   private def body(text: String)(f: JsonNode => Reply): Reply = Json.parseObject(text).fold(badBody)(f)
 
   private def settingsBody(s: io.eitheror.casino.rg.settings.BrandSettings) =
-    Json.obj("minSessionMinutes" -> s.minSessionMinutes, "maxBreakDays" -> s.maxBreakDays)
+    Json.obj("minSessionMinutes" -> s.minSessionMinutes, "maxBreakDays" -> s.maxBreakDays, "capturedOverLimit" -> s.capturedOverLimit)
 
   withAcl(may("protection.read")) {
     get("/settings") { () => ok(settingsBody(ctx.brandSettings)) }
@@ -112,11 +112,16 @@ final class OperatorEndpoint(ctx: Ctx, bags: RoleBags) extends HttpEndpoint(s"/v
       body(text) { b =>
         def int(f: String): Either[String, Option[Int]] =
           if b.text(f).isEmpty then Right(None) else b.long(f).filter(_.isValidInt).map(v => Some(v.toInt)).toRight(f)
-        (for m <- int("minSessionMinutes"); d <- int("maxBreakDays") yield ChangeSettings(m, d, principal.subject, ctx.now())) match
+        // a choice that is not text is refused as a value out of range is, by the entity's own check
+        val captured = Option(b.get("capturedOverLimit")).filterNot(_.isNull).map(n => if n.isTextual then n.asText.trim else n.toString)
+        (for m <- int("minSessionMinutes"); d <- int("maxBreakDays")
+         yield ChangeSettings(m, d, principal.subject, ctx.now(), captured)) match
           case Left(field) => refusal(400, "invalid_setting", s"$field is not a whole number", "field" -> field)
           case Right(c) =>
             val a = ctx.clients.componentClient.forEventSourcedEntity(EntityId(ctx.slug)).call(BrandSettingsEntity.change).invoke(c)
-            a.refusal.fold(ok(settingsBody(a.settings)))(code => refusal(400, code, s"${a.field.getOrElse("")} is out of range", "field" -> a.field))
+            def why(field: String) =
+              if field == "capturedOverLimit" then s"$field is credit or refuse" else s"$field is out of range"
+            a.refusal.fold(ok(settingsBody(a.settings)))(code => refusal(400, code, why(a.field.getOrElse("")), "field" -> a.field))
       }
     }
   }
@@ -205,7 +210,8 @@ object OperatorEndpoint:
         ok(Json.obj("cases" -> Json.arr(p.rows.map { r =>
           Json.obj("caseId" -> r.caseId, "playerId" -> r.playerId, "caseType" -> r.caseType, "trigger" -> r.trigger, "status" -> r.status,
             "openedAt" -> CasesView.instant(r.openedAt), "closesAt" -> r.closesAt.map(CasesView.instant),
-            "closedAt" -> r.closedAt.map(CasesView.instant), "closeReason" -> r.closeReason)
+            "closedAt" -> r.closedAt.map(CasesView.instant), "closeReason" -> r.closeReason,
+            "paymentId" -> r.paymentId, "amount" -> r.amount, "currency" -> r.currency, "credited" -> r.credited)
         }*), "total" -> p.total, "page" -> p.page, "pageSize" -> p.pageSize))
 
 /**
@@ -214,10 +220,11 @@ object OperatorEndpoint:
  * figures, no call out; an unreadable request is `400`, which every caller takes as a refusal.
  */
 final class ServiceEndpoint(ctx: Ctx, bags: RoleBags) extends HttpEndpoint(s"/v1/casino/brands/${ctx.slug}/rg"):
-  val acl: Acl = Routes.service()
+  /** Each route group names its callers (spec 034 FR-011); nothing is admitted by the endpoint alone. */
+  val acl: Acl = Acl.DenyAll
 
-  // spec 030 G4 (F): the views' freshness, for an operator who may read protection, or for the project's services
-  withAcl(Acl.anyOf(Routes.operatorMay(ctx.slug, "protection.read", bags, ctx.authenticate()), Routes.service())) {
+  // spec 030 G4 (F): the views' freshness, for an operator who may read protection; no service reads it (spec 034 D7)
+  withAcl(Routes.operatorMay(ctx.slug, "protection.read", bags, ctx.authenticate())) {
     get("/status") { () =>
       io.eitheror.casino.rg.freshness.Freshness.answer(io.eitheror.casino.rg.freshness.Freshness.of(ctx.clients.componentClient))
     }
@@ -236,8 +243,33 @@ final class ServiceEndpoint(ctx: Ctx, bags: RoleBags) extends HttpEndpoint(s"/v1
     postBody("/may-deposit") { (text: String) =>
       body(text) { b =>
         (b.text("playerId"), b.text("currency"), b.long("amount"), figures(b, ("last24h", "last7d", "last30d"))) match
-          case (Some(p), Some(c), Some(amount), Some(sums)) => check(Checks.mayDeposit(ctx.state(p), ctx.now(), c, amount, sums))
+          case (Some(p), Some(c), Some(amount), Some(sums)) =>
+            val a = Checks.mayDeposit(ctx.state(p), ctx.now(), c, amount, sums)
+            // over a limit, what the brand does with a deposit a provider has already captured (034 FR-004)
+            if a.decision == Checks.OverLimit then
+              val o = Json.obj("decision" -> a.decision, "period" -> a.period, "limit" -> a.limit, "used" -> a.used, "remaining" -> a.remaining,
+                "captured" -> ctx.brandSettings.capturedOverLimit)
+              ok(o)
+            else check(a)
           case _ => refusal(400, "invalid_body", "playerId, currency, amount, last24h, last7d and last30d are required")
+      }
+    }
+  }
+
+  /**
+   * A captured deposit's case (034 FR-004, FR-017; contracts/wire.md), asked by the wallet's deposit flow after the
+   * deposit's outcome: one case per payment, a repeat answered with the first.
+   */
+  withAcl(Routes.serviceOf("wallet")) {
+    postBody("/deposit-cases") { (text: String) =>
+      body(text) { b =>
+        (b.text("playerId"), b.text("paymentId"), b.text("currency"), b.long("amount"), b.text("reason"), b.bool("credited")) match
+          case (Some(p), Some(payment), Some(c), Some(amount), Some(reason), Some(credited)) =>
+            val a = ctx.profile(p).call(ProfileEntity.openDepositCase).invoke(OpenDepositCase(p, payment, c, amount, reason, credited,
+              b.text("period"), b.long("limit"), b.long("used"), ctx.now()))
+            a.refusal.fold(a.caseId.flatMap(a.state.caseOf).fold(refusal(404, "case_not_found", "No such case"))(rc =>
+              ok(Json.obj("caseId" -> rc.caseId, "type" -> rc.caseType, "status" -> rc.status))))(refused)
+          case _ => refusal(400, "invalid_body", "playerId, paymentId, currency, amount, reason and credited are required")
       }
     }
   }
@@ -257,10 +289,16 @@ final class ServiceEndpoint(ctx: Ctx, bags: RoleBags) extends HttpEndpoint(s"/v1
       val now  = ctx.now()
       val used = ctx.clients.componentClient.forKeyValueEntity(EntityId(SessionDayEntity.id(p, now))).call(SessionDayEntity.get)
         .invoke(DayAt(now)).minutesUsed
-      val a = Checks.mayPlay(ctx.state(p), now, used)
+      val state = ctx.state(p)
+      val a     = Checks.mayPlay(state, now, used)
+      // 034 F1: the in-force daily deposit limits, minor units by currency, from which game-provider bands
+      // ST8's bet limits; in both answers, as the band is asked of a refused player too (`player_profile`).
+      val daily = Json.obj()
+      state.limits.values.toVector.filter(_.key.kind == LimitType.DepositDaily).flatMap(l => l.key.currency.map(_ -> l.value))
+        .sortBy(_._1).foreach((c, v) => daily.put(c, v): Unit)
       json(if a.allowed then 200 else 403, Json.obj("allowed" -> a.allowed, "reason" -> a.reason,
         "coolingOffUntil" -> a.coolingOffUntil.map(_.toString), "limitMinutes" -> a.limitMinutes, "usedMinutes" -> a.usedMinutes,
-        "sessionLimitMinutes" -> a.sessionLimitMinutes, "minutesUsed" -> a.minutesUsed))
+        "sessionLimitMinutes" -> a.sessionLimitMinutes, "minutesUsed" -> a.minutesUsed, "dailyDepositLimits" -> daily))
     }
   }
   withAcl(Routes.serviceOf("players")) {

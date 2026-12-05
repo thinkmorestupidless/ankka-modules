@@ -6,12 +6,22 @@ import io.eitheror.casino.rg.RgCodecs
 
 import java.time.Instant
 
-/** The brand's own bounds (R13): the least session limit a player may set (FR-029) and the longest break (FR-014). */
-final case class BrandSettings(minSessionMinutes: Int = 60, maxBreakDays: Int = 42)
+/**
+ * The brand's own bounds (R13): the least session limit a player may set (FR-029) and the longest break (FR-014);
+ * and what the wallet does with a deposit a provider has captured over a limit, `credit` or `refuse` (spec 034
+ * FR-004). A brand that has chosen nothing credits it. Each field has its default, so settings stored before a
+ * field existed read with it.
+ */
+final case class BrandSettings(minSessionMinutes: Int = 60, maxBreakDays: Int = 42, capturedOverLimit: String = BrandSettings.Credit)
 
-/** A change by an operator: each field optional, the other kept. */
+object BrandSettings:
+  val Credit = "credit"
+  val Refuse = "refuse"
+  val CapturedOverLimit: Set[String] = Set(Credit, Refuse)
+
+/** A change by an operator: each field optional, the others kept. */
 final case class ChangeSettings(minSessionMinutes: Option[Int] = None, maxBreakDays: Option[Int] = None,
-    operatorId: String = "", at: Instant = Instant.EPOCH)
+    operatorId: String = "", at: Instant = Instant.EPOCH, capturedOverLimit: Option[String] = None)
 
 /** The settings as they then stand, or `invalid_setting` naming the field. */
 final case class SettingsAnswer(settings: BrandSettings, refusal: Option[String] = None, field: Option[String] = None)
@@ -33,8 +43,10 @@ final class BrandSettingsEntity(@scala.annotation.unused context: EventSourcedEn
     def refuse(field: String) = effects.reply(SettingsAnswer(currentState, Some("invalid_setting"), Some(field)))
     if c.minSessionMinutes.exists(m => m < 1 || m > 1440) then refuse("minSessionMinutes")
     else if c.maxBreakDays.exists(d => d < 1 || d > 366) then refuse("maxBreakDays")
+    else if c.capturedOverLimit.exists(v => !BrandSettings.CapturedOverLimit(v)) then refuse("capturedOverLimit")
     else
-      val next = BrandSettings(c.minSessionMinutes.getOrElse(currentState.minSessionMinutes), c.maxBreakDays.getOrElse(currentState.maxBreakDays))
+      val next = BrandSettings(c.minSessionMinutes.getOrElse(currentState.minSessionMinutes), c.maxBreakDays.getOrElse(currentState.maxBreakDays),
+        c.capturedOverLimit.getOrElse(currentState.capturedOverLimit))
       if next == currentState then effects.reply(SettingsAnswer(currentState))
       else effects.persist(SettingsChanged(currentState, next, c.operatorId, c.at)).thenReply(SettingsAnswer(_))
 

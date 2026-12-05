@@ -1,0 +1,36 @@
+4e27cb141	PORT	psp-gateway	S	Digitarium deposits send customer and billingAddress objects (production G2Pay refuses a DEPOSIT without them); MODULES sends neither
+ee77ef0ac	PORT	psp-gateway	S	Digitarium customer.phone sent as '<country code> <national>' digits, omitted when unparseable; rejectedValue redacted in logs
+a37840ddb	PORT	psp-gateway	S	Unity Finance Apple Pay / Google Pay invoices carry first name, last name and phone; MODULES sends email only (SDK already collects them)
+8cf3c50ea	NA	psp-gateway	-	EuPaymentz initiate diagnostics logging only (non-200 body in the error text, terminal id in the log line)
+f0c6229d8	NA	-	-	CRM event amounts in major units (engagement's area); the psp-gateway part is a gofmt-only reshuffle
+103551873	PORT	psp-gateway	S	EuPaymentz cust_billing_state is an ISO 3166-2 code for CA/US/AU (names mapped), unrecognised value refused as a player_error; MODULES passes the profile's free text
+a77f156c4	PORT	psp-gateway	S	Unity Finance ik_customer_phone sent without the leading '+'; (server-side E.164 normalisation of profile phone is the players area; SDK composePhone present)
+bd76fbeb4	PORT	psp-gateway+merchant	S	BLIK is a Unity Finance deposit method (payway 'blik', payer name sent), listed in the terminal catalogue; absent from both MODULES catalogues and the SDK's name-collecting schemes
+d31dcc46d	PORT	psp-gateway	M	Gigadat webhook names the session by ?transaction= (transactionId fallback) and is refused 403 outside GIGADAT_WEBHOOK_SOURCE_IPS; MODULES reads only ?transactionId= and has no source check (deposits and payouts)
+557c9674d	PORT	psp-gateway+merchant	S	BounceMoney ONRAMP_SEPA/PAYPAL/INTERAC/PAYID schemes pin the hosted page's payment method from the scheme; ONRAMP_VISA takes an optional paymentMethodId terminal property
+2953b9c58	NA	-	-	Go module and toolchain bumps
+3dcf42677	PRESENT	psp-gateway	-	psp-gateway service routes refuse callers that are not merchant/casino; simulator can be switched off (MODULES: identity ACLs, no simulator). Other parts of the commit belong to kyc/players
+512298b85	NA	-	-	Bounded fan-out of substrate twin reads and Keycloak paging (substrate pool machinery)
+2f1379fbd	NA	-	-	Bounded per-merchant key reads against the substrate (machinery MODULES does not have)
+2e47376c2	PRESENT	players	-	RG limits, exclusion and cooling-off checked before the cashier session, failing closed 503
+e62b22c32	PRESENT	merchant+ingest	-	amountCents is whole Long minor units end to end; a fraction or out-of-range value is refused 400 INVALID_AMOUNT; AMOUNT routing compares as Long
+4a0883500	NA	merchant	-	Sub-brand turnover multiplier must be a whole number: merchant refuses the field entirely (turnover is the wallet's, spec 002 FR-004a); the wallet half is the wallet area's
+b795f2009	NA	-	-	ST8 credentials twin addressed by its UUID (twin machinery; game-provider area) and a ?deposit=true landing on the player site (player-site area)
+e192ef5c6	PORT	merchant	M	Abandon no longer fails the payment (stamps abandonedAt only); a capture after failed/expired supersedes it, credits the wallet and keeps the old failure as superseded*
+253b921cb	NA	merchant	-	Routing-tree version history capped at 10 to stay under Artery's frame limit (no Artery; history is an entity's state)
+70746d42e	PRESENT	players+merchant	-	A known player is routed on the registered country; IN conditions compare ignoring case
+6014bf712	PORT	merchant	L	Cozeni overpayment credits the received valuation up to the player's remaining deposit limit; the rest is a held surplus with a pending/refunded queue, list filter and an operator route to record the refund
+f60c8fac8	PORT	merchant	S	EuPaymentz terminal catalogue gains PAY_ID (Bank Transfer) and INTERAC (Debit); MODULES lists VISA and MASTERCARD only (SDK already treats both as contact schemes)
+7a2150d19	PORT	merchant	M	A rejected initiate leaves a FAILED payment (failure_code initiate_rejected) visible to operators, with the PSP's own detail on an operator-only route; MODULES records no payment
+746285885	PORT	merchant	S	Backoffice payments list rows carry scheme (Method column); MODULES list row omits it (detail read has it); UI column also needed in backoffice deposits
+7a5e46212	NA	-	-	Operator/affiliate invite email service logs CIO's error body (logging; affiliate area for the reset_link fix)
+3ac774055	PRESENT	merchant	-	Deposit min/max enforced before the provider is asked (MODULES: per sub-brand, method and currency, spec 030 H3, codes DEPOSIT_BELOW_MINIMUM/ABOVE_MAXIMUM); SDK does not list those codes
+e1ace1578	UNSURE	sdk/player	S	Operator-set per-brand per-currency preset amounts served to the player; MODULES presets are the site's own code (spec 027 FR-013), no operator setting
+afbe9fe30	UI	sdk/player	-	Deposit form requires a state/province, Canadians pick an ISO code; SDK counterpart present (schemes.ts)
+220f552db	UI	sdk/player	-	Onramp prefix on BounceMoney scheme labels; SDK and reference site carry no scheme label table
+fd47cf4b5	NA	-	-	Test-only mock fix
+e70affa66	UI	backoffice	-	Currency column in the transactions table; backoffice deposits list already renders amount with currency
+aeae4e4ee	UI	backoffice	-	Routing-tree editor: terminals grouped by gateway, filter, direction badges, all validation errors shown; backoffice has a routing tree screen (payments/tree.tsx) that would take it
+0b96b5cb0	UI	backoffice	-	Affiliate password-reset triggers on the brand CRM config page (engagement/affiliate area's screen)
+659c7e6d8	NA	-	-	Dependency bumps (front ends)
+83c5d7525	NA	-	-	Dependency bumps (front ends)

@@ -106,7 +106,8 @@ object AuditFacts:
       case PaymentEvent.CreditRetried(by, at)           => Some(Audited("payment credit retried", Actor.operator(by), at, Vector.empty, "accepted", None, brand, "money"))
       case PaymentEvent.Failed(code, _, _, at)          => money("payment failed", at, reason = code)
       case PaymentEvent.Expired(at)                     => money("payment expired", at)
-      case PaymentEvent.Waiting(_, _) | PaymentEvent.CreditAttempted(_, _) => None
+      // An abandon is the player's mark, not an outcome (spec 034 FR-001).
+      case PaymentEvent.Waiting(_, _) | PaymentEvent.CreditAttempted(_, _) | PaymentEvent.Abandoned(_) => None
       // A dispute is the provider's, reported by the gateway (spec 015 R11).
       case PaymentEvent.DisputeOpened(amount, currency, _, at) =>
         Some(Audited("payment dispute opened", Actor.service("psp-gateway"), at, change("amount", amount.toString) ++ change("currency", currency),

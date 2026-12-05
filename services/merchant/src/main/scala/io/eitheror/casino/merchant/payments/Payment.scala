@@ -52,7 +52,10 @@ final case class Opened(
 /**
  * A payment (FR-016), event sourced under its payment id: what the deposit workflow decided, step by
  * step, and nothing personal. Its statuses are exactly the original's; `captured`, `failed` and
- * `expired` are terminal, and a command arriving after one of them records nothing (FR-019).
+ * `expired` are terminal, and a command arriving after one of them records nothing (FR-019), except a
+ * capture for a failed or expired payment, which supersedes the failure: the failure's status, code,
+ * reason and time move to `superseded*` (spec 034 FR-002). An abandon is a mark, `abandonedAt`, not an
+ * outcome: the payment stays open (spec 034 FR-001).
  */
 final case class PaymentState(
     paymentId: String,
@@ -69,10 +72,17 @@ final case class PaymentState(
     received: Option[Received] = None,
     waitingReason: Option[String] = None,
     credit: Option[CreditState] = None,
-    dispute: Option[Dispute] = None
+    dispute: Option[Dispute] = None,
+    abandonedAt: Option[Instant] = None,
+    supersededStatus: Option[String] = None,
+    supersededFailureCode: Option[String] = None,
+    supersededFailureReason: Option[String] = None,
+    supersededAt: Option[Instant] = None
 ):
   def exists: Boolean   = opened.isDefined
   def terminal: Boolean = Status.isTerminal(status)
+  /** A failure or an expiry, which a capture supersedes (spec 034 FR-002). */
+  def supersedable: Boolean = Status.Supersedable(status)
 
   /** The amount as the frontend reads it: an underpayment's credited value, else the invoice (FR-026). */
   def amount: Long = creditedAmount.filter(_ => variance.exists(_.kind == Variance.Underpayment)).orElse(opened.map(_.amount)).getOrElse(0L)
@@ -92,6 +102,7 @@ enum PaymentEvent:
   case Waiting(reason: String, at: Instant)
   case DisputeOpened(amount: Long, currency: String, reason: Option[String], at: Instant)
   case DisputeClosed(outcome: String, amount: Option[Long], currency: Option[String], at: Instant)
+  case Abandoned(at: Instant)
 
 final case class RecordCapture(variance: Option[Variance], creditedAmount: Long, at: Instant)
 final case class RecordAttempt(answer: String, at: Instant)
@@ -136,9 +147,17 @@ final class Payment(context: EventSourcedEntityContext) extends EventSourcedEnti
     if currentState.exists then effects.reply(currentState)
     else effects.persist(PaymentEvent.Initiated(cmd.opened, cmd.status)).thenReplyState
 
-  /** A capture: the first records it and the credited amount; a repeat keeps the invoice on record and records nothing. */
+  /**
+   * A capture: the first records it and the credited amount, superseding a failure or an expiry; a repeat
+   * keeps the invoice on record and records nothing (spec 034 FR-002).
+   */
   def capture(cmd: RecordCapture): Effect[PaymentState] =
-    open(s => if s.terminal then effects.reply(s) else effects.persist(PaymentEvent.Captured(cmd.variance, cmd.creditedAmount, cmd.at)).thenReplyState)
+    open(s => if s.terminal && !s.supersedable then effects.reply(s)
+      else effects.persist(PaymentEvent.Captured(cmd.variance, cmd.creditedAmount, cmd.at)).thenReplyState)
+
+  /** The player abandoned it: marked once while it is open; a repeat or an abandon of an ended payment records nothing (spec 034 FR-001). */
+  def abandon(cmd: At): Effect[PaymentState] =
+    open(s => if s.terminal || s.abandonedAt.isDefined then effects.reply(s) else effects.persist(PaymentEvent.Abandoned(cmd.at)).thenReplyState)
 
   def creditAttempted(cmd: RecordAttempt): Effect[PaymentState] =
     open(s => if s.credit.exists(_.status == CreditState.Credited) then effects.reply(s) else effects.persist(PaymentEvent.CreditAttempted(cmd.answer, cmd.at)).thenReplyState)
@@ -183,6 +202,7 @@ object Payment extends EventSourcedEntity.Companion[Payment, PaymentState, Payme
 
   val initiate        = command("initiate")(_.initiate)
   val capture         = command("capture")(_.capture)
+  val abandon         = command("abandon")(_.abandon)
   val creditAttempted = command("credit-attempted")(_.creditAttempted)
   val credited        = command("credited")(_.credited)
   val creditRefused   = command("credit-refused")(_.creditRefused)
@@ -198,8 +218,12 @@ object Payment extends EventSourcedEntity.Companion[Payment, PaymentState, Payme
     case PaymentEvent.Initiated(o, status) => s.copy(opened = Some(o), status = status)
     case PaymentEvent.Captured(variance, credited, at) =>
       val original = if variance.exists(_.kind == Variance.Underpayment) && s.originalAmount.isEmpty then s.opened.map(_.amount) else s.originalAmount
-      s.copy(status = Status.Captured, capturedAt = Some(at), variance = variance, creditedAmount = Some(credited), originalAmount = original,
+      val captured = s.copy(status = Status.Captured, capturedAt = Some(at), variance = variance, creditedAmount = Some(credited), originalAmount = original,
         waitingReason = None, credit = s.credit.orElse(Some(CreditState(CreditState.Pending, 0, None))))
+      // A capture over a failure or an expiry moves it aside (spec 034 FR-002): the payment no longer reads as failed.
+      if !s.supersedable then captured
+      else captured.copy(supersededStatus = Some(s.status), supersededFailureCode = s.failureCode, supersededFailureReason = s.failureReason,
+        supersededAt = s.failedAt.orElse(s.expiredAt), failureCode = None, failureReason = None, failedAt = None, expiredAt = None)
     case PaymentEvent.CreditAttempted(answer, at) =>
       val c = s.credit.getOrElse(CreditState(CreditState.Pending, 0, None))
       s.copy(credit = Some(c.copy(attempts = c.attempts + 1, lastAnswer = Some(answer), at = Some(at))))
@@ -215,6 +239,7 @@ object Payment extends EventSourcedEntity.Companion[Payment, PaymentState, Payme
       s.copy(status = Status.Failed, failedAt = Some(at), failureCode = code, failureReason = Some(reason), received = received, waitingReason = None)
     case PaymentEvent.Expired(at)        => s.copy(status = Status.Expired, expiredAt = Some(at), failureReason = Some(FailureReason.Abandoned), waitingReason = None)
     case PaymentEvent.Waiting(reason, _) => s.copy(waitingReason = Some(reason))
+    case PaymentEvent.Abandoned(at)      => s.copy(abandonedAt = Some(at))
     case PaymentEvent.DisputeOpened(amount, currency, reason, at) =>
       s.copy(dispute = Some(s.dispute.getOrElse(Dispute()).copy(amount = Some(amount), currency = Some(currency), reason = reason, openedAt = Some(at))))
     case PaymentEvent.DisputeClosed(outcome, amount, currency, at) =>

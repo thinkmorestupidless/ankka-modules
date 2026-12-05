@@ -25,6 +25,24 @@ class LandingSuite extends munit.FunSuite with LogCapturing:
   private def stored(id: String): Option[ClickRecord] =
     kit.components.forKeyValueEntity(EntityId(id)).call(Click.get).invoke().click
 
+  private def digestOf(address: String): String =
+    io.eitheror.casino.attribution.api.Clicks.digest(
+      kit.testKit.secrets.get(io.eitheror.casino.attribution.AttributionService.ClickSalt).get, address)
+
+  test("spec 034 FR-012: the brand's player site's statement of the visitor's address and country is believed; another service's is not") {
+    def from(caller: com.thinkmorestupidless.ankka.http.Caller) =
+      val id = kit.fresh("c")
+      val r  = kit.request("POST", Path, Some(Json.render(Json.obj("btag" -> kit.network.mint("aff-1", kit.fresh("lnk"), None, Vector.empty),
+        "clickId" -> id, "ip" -> "81.2.69.144", "country" -> "GB"))),
+        Seq(com.thinkmorestupidless.ankka.http.LocalCallers.header(caller), "X-Forwarded-For" -> "198.51.100.61"))
+      assertEquals(r.status, 200, r.text)
+      val c = stored(id).getOrElse(fail("no click"))
+      (c.addressDigest, c.country)
+    assertEquals(from(com.thinkmorestupidless.ankka.http.Caller.Service(kit.brand, "player-site")), (Some(digestOf("198.51.100.61")), Some("GB")))
+    assertEquals(from(com.thinkmorestupidless.ankka.http.Caller.Service(kit.brand, "kyc")), (Some(digestOf("198.51.100.61")), None))
+    assertEquals(from(com.thinkmorestupidless.ankka.http.Caller.Local), (Some(digestOf("198.51.100.61")), Some("GB")))
+  }
+
   private def clickFacts(id: String) =
     kit.attributionMessages.filter(_.message.metadata.get("ce-id").contains(s"click/$id"))
 
@@ -32,9 +50,11 @@ class LandingSuite extends munit.FunSuite with LogCapturing:
     val id   = kit.fresh("c")
     val link = kit.fresh("lnk")
     val tag  = kit.network.mint("aff-1", link, Some("autumn"), Vector("s1", "s2"))
-    val r = click("btag" -> tag, "clickId" -> id, "deviceType" -> "mobile", "country" -> "ZA", "utmSource" -> "network",
-      "utmMedium" -> "affiliate", "utmCampaign" -> "autumn", "utmContent" -> "banner-1", "utmTerm" -> "slots")(
-      "X-Forwarded-For" -> "203.0.113.9, 10.0.0.1")
+    // spec 034 FR-012: from the gateway the address is the last forwarded entry, the edge's, and the country the
+    // edge's header; the body's `ip` and `country` are the caller's own statements and not believed
+    val r = click("btag" -> tag, "clickId" -> id, "deviceType" -> "mobile", "country" -> "BR", "ip" -> "81.2.69.144",
+      "utmSource" -> "network", "utmMedium" -> "affiliate", "utmCampaign" -> "autumn", "utmContent" -> "banner-1", "utmTerm" -> "slots")(
+      "X-Forwarded-For" -> "10.0.0.1, 203.0.113.9", "CF-IPCountry" -> "ZA")
     assertEquals(r.status, 200, r.text)
     assertEquals(r.json, Json.parse(s"""{"ok":true,"clickId":"$id"}""").get)
 
@@ -45,6 +65,7 @@ class LandingSuite extends munit.FunSuite with LogCapturing:
     assertEquals(c.utm, Map("utm_source" -> "network", "utm_medium" -> "affiliate", "utm_campaign" -> "autumn",
       "utm_content" -> "banner-1", "utm_term" -> "slots"))
     assert(c.addressDigest.exists(d => d.nonEmpty && !d.contains("203.0.113.9")), c.addressDigest.toString)
+    assertEquals(c.addressDigest, Some(digestOf("203.0.113.9")))
 
     val message = kit.eventually("the click fact")(clickFacts(id).headOption)
     assertEquals(message.message.key, Some(link))

@@ -30,6 +30,7 @@ var NotDriven = map[string]string{
 	"a sub-brand above the rate limit has the excess refused as too many with the time to wait, and the cashier receives only what was served": "the original has no rate limit",
 	"one sub-brand refused as too many leaves another sub-brand served in the same minute":                                                     "the original has no rate limit",
 	"a sub-brand whose rate limit an operator raised is served in full":                                                                        "the original has no rate limit",
+	"a deposit's customer address is the address the platform's edge saw, whatever the request's headers claim":                                "spec 034 R12, the port's correction: the original's cashier reads the first X-Forwarded-For entry, which the caller writes (CashierRoutes.scala:609 at 659c2d6b; #787 left it), so a recording shows the claimed address",
 }
 
 func field(name string, value any) func(t testing.TB, s *Session) {

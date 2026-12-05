@@ -123,7 +123,9 @@ bound), so the types to code against are known.
   `brands/_realm/casino-template.json` (copied from the original's
   `substrate-iam/.../keycloak-realms/casino-template.json`), and the `eitheror` realm gains the role
   `brand_<slug>` on apply. Keycloak admin credentials are an installation secret, never in a
-  manifest.
+  manifest. An existing realm is not otherwise changed, except that each realm step brings `eitheror`
+  and `casino-<slug>` to the ten sign-in settings of `Realm.SignInProtection` (the lockout and the
+  keeping of sign-in events; amended by spec 034, 2026-12-05, its FR-014).
 - Every brand service descriptor carries `ANKKA_AUTH_ISSUERS=player,staff`,
   `ANKKA_AUTH_PLAYER_ISSUER=<keycloak>/realms/casino-<slug>` and
   `ANKKA_AUTH_STAFF_ISSUER=<keycloak>/realms/eitheror` with their JWKS URLs and audiences, rendered

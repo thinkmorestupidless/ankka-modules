@@ -35,6 +35,16 @@ class SettingsSuite extends munit.FunSuite:
     assertEquals(s.staffIssuer.map(_.getPath), Some("/realms/eitheror"))
   }
 
+  test("PROVIDER_GAMES names the game services /v1/games admits: none when empty, as the manifest declares it (spec 034 D5)") {
+    assertEquals(Settings.fromEnvironment(base).map(_.games), Right(Set.empty[String]))
+    val manifest = java.nio.file.Files.readString(java.nio.file.Path.of("../../shared/games/manifest.json"))
+    assert(manifest.contains("\"PROVIDER_GAMES\": \"\""), "the manifest declares PROVIDER_GAMES, empty")
+    assertEquals(Settings.fromEnvironment(base + ("PROVIDER_GAMES" -> "")).map(_.games), Right(Set.empty[String]))
+    assertEquals(Settings.fromEnvironment(base + ("PROVIDER_GAMES" -> " pools, slots-a ,")).map(_.games), Right(Set("pools", "slots-a")))
+    assertEquals(Settings.fromEnvironment(base + ("PROVIDER_GAMES" -> "pools,Not A Name")).map(_.games),
+      Left("PROVIDER_GAMES 'Not A Name' is not a service name"))
+  }
+
   test("the local CA is read as PEM or as base64 of PEM, as a secrets file carries it") {
     val pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
     val encoded = java.util.Base64.getEncoder.encodeToString(pem.getBytes("UTF-8"))

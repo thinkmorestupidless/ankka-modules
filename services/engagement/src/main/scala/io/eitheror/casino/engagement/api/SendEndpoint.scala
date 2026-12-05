@@ -21,9 +21,12 @@ import Answers.*
  * and answers the first outcome. The links are the caller's data: never logged.
  */
 final class SendEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/${ctx.slug}/engagement"):
-  val acl: Acl = Routes.service()
+  /** Each route names its callers (spec 034 FR-011): `/sends` and the erasure are `players`' alone. */
+  val acl: Acl = Acl.DenyAll
 
-  postBody("/sends") { (text: String) => SendRoute.serve(ctx, text) }
+  withAcl(Routes.playersOnly) {
+    postBody("/sends") { (text: String) => SendRoute.serve(ctx, text) }
+  }
 
   withAcl(Routes.playersOnly) {
     post("/erasure/players/{player}") { (player: String) => ok(Erasure.erase(ctx, player)) }

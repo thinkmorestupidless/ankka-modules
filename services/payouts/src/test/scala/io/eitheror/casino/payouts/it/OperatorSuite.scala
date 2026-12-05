@@ -40,7 +40,7 @@ class OperatorSuite extends munit.FunSuite with LogCapturing:
 
   private val brand = s"brand_${kit.slug}"
 
-  test("status (Y5, F): the queue's view with when it last applied a change, for withdrawal.read and the project's services"):
+  test("status (Y5, F): the queue's view with when it last applied a change, for withdrawal.read and no service (spec 034 FR-011, D7)"):
     val status = s"/v1/casino/brands/${kit.slug}/payouts/status"
     pending(): Unit
     val queue = kit.eventually("the queue marked")(
@@ -48,8 +48,7 @@ class OperatorSuite extends munit.FunSuite with LogCapturing:
         .flatMap(_.json.objects("views").find(_.text("name").contains("withdrawal-queue"))).filter(_.text("asOf").nonEmpty))
     java.time.Instant.parse(queue.text("asOf").get): Unit // an ISO instant; the shared kit moves its clock and a mark never moves back, so no bound on it
     assertEquals(queue.get("rebuilding").asBoolean, false)
-    assertEquals(kit.request("GET", status, None, kit.asService("backoffice")).json.objects("views").flatMap(_.text("name")),
-      Vector("withdrawal-queue"))
+    Vector("backoffice", "players").foreach(s => assert(Set(401, 403)(kit.request("GET", status, None, kit.asService(s)).status), s))
     assertEquals(kit.request("GET", status, None, kit.asOperator(roles = s"$brand,resource_finance")).status, 403)
     assertEquals(kit.request("GET", status, None, kit.asPlayer("p-1")).status, 403)
 

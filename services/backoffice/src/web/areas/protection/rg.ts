@@ -30,6 +30,14 @@ export interface Case {
   closeNote: string | null;
   permanent: boolean | null;
   notes: { at: string; operatorId: string; text: string }[];
+  /** A deposit's case (spec 034): the limit it passed, absent for the others. */
+  limitValue?: number | null;
+  period?: string | null;
+  /** A deposit's case (spec 034): the payment, its amount in minor units of `currency`, whether it was credited. */
+  paymentId?: string | null;
+  amount?: number | null;
+  currency?: string | null;
+  credited?: boolean | null;
 }
 
 export interface Protection {
@@ -47,15 +55,24 @@ export interface Protection {
   history: unknown[];
 }
 
+/** What the brand does with a deposit a provider has captured over a limit (spec 034 FR-004). */
+export const CapturedOverLimit = ["credit", "refuse"] as const;
+export type CapturedOverLimitChoice = (typeof CapturedOverLimit)[number];
+
 export interface Settings {
   minSessionMinutes: number;
   maxBreakDays: number;
+  /** Absent from an answer before spec 034, which is `credit`. */
+  capturedOverLimit?: CapturedOverLimitChoice;
 }
 
 /** The seven limit types (Limits.scala), money first. */
 export const LimitTypes = ["DEPOSIT_DAILY", "DEPOSIT_WEEKLY", "DEPOSIT_MONTHLY", "LOSS_DAILY", "LOSS_WEEKLY", "LOSS_MONTHLY", "SESSION_MINUTES"] as const;
 export const isMoney = (limitType: string) => limitType !== "SESSION_MINUTES";
-/** The case types an operator may open (RgCase.Types). */
+/**
+ * The case types an operator may open (RgCase.Types). `deposit_refused` (a captured deposit refused for a break or an
+ * exclusion, spec 034 FR-017) is opened by the system only, so it is not offered.
+ */
 export const CaseTypes = ["self_exclusion", "cool_off", "deposit_limit", "loss_limit", "session_limit", "reality_check", "account_block"] as const;
 /** The shortest self-exclusion with an end (Periods.MinimumDays). */
 export const MinimumExclusionDays = 183;

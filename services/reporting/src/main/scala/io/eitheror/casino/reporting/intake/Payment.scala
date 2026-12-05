@@ -60,6 +60,8 @@ final case class DisputeClosed(factId: String, paymentId: String, player: String
   def chargeback: Boolean = outcome == f.DisputeOutcome.Lost
 
 object Payments:
+  val CapturedOutcome = "captured"
+
   def event(s: PaymentState, factId: String, fact: f.PaymentsPaymentsFact): Option[PaymentEvent] =
     Option.unless(s.seen.contains(factId))(fact match
       case x: f.PaymentInitiated =>
@@ -85,8 +87,11 @@ object Payments:
     e match
       case i: Initiated => s.copy(terminal = i.terminal, amount = i.amount, currency = i.currency, initiatedAt = Some(i.at))
       case c: Captured =>
-        s.copy(outcome = Some("captured"), endedAt = Some(c.at), amount = if s.amount == 0 then c.amount else s.amount,
+        s.copy(outcome = Some(CapturedOutcome), endedAt = Some(c.at), amount = if s.amount == 0 then c.amount else s.amount,
           currency = if s.currency.isEmpty then c.currency else s.currency)
+      // A capture outranks every other end: merchant reports a failure or expiry and the wallet the capture that
+      // supersedes it, from two publishers, so a failure can arrive after the capture (spec 034 review).
+      case _: Ended if s.outcome.contains(CapturedOutcome) => s
       case x: Ended    => s.copy(outcome = Some(x.outcome), endedAt = Some(x.at))
       case r: Refunded => s.copy(refunded = s.refunded + r.amount)
       case o: DisputeOpened =>

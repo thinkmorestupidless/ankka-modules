@@ -57,7 +57,6 @@ class ClientsSuite extends munit.FunSuite:
     assertEquals(w.restrictedFunds("p1", eur), Called.Done(RestrictedFunds(Vector(
       OpenRecord("r-1", "r-1", "offer-1", "active", 3L, 1000L, 30000L, 0L, 5000L),
       OpenRecord("r-2", "r-2", "offer-1", "active", 1L, 1000L, 30000L, 0L, 5000L)), 2000L)))
-    assertEquals(w.balance("p1", eur), Called.Done(WalletBalance(0L, 2000L, Some("r-1"))))
     assertEquals(w.switch("p1", eur, "r-2/switch-1", "r-2"), Called.Done(Switched(Some(4L), alreadyPrimary = false)))
     w.providerCredit("p1", eur, "r-9/credit", 250L, "r-9", "free_rounds", "rewards") match
       case Called.Done(c) => assertEquals((c.landedOn, c.txnId), (Some("r-2"), Some("txn-r-9/credit")))
@@ -91,7 +90,7 @@ class ClientsSuite extends munit.FunSuite:
     wallet.down = Some(Answer(503, """{"error":"unavailable"}"""))
     assert(unanswered(w.award("p1", eur, "r-1", terms)))
     wallet.down = Some(Answer(400, ""))
-    assert(unanswered(w.balance("p1", eur)))
+    assert(unanswered(w.restrictedFunds("p1", eur)))
     assert(unanswered(Wallet.http(nowhere, settings).award("p1", eur, "r-1", terms)))
 
   // ── game-provider ─────────────────────────────────────────────────────────
@@ -112,6 +111,15 @@ class ClientsSuite extends munit.FunSuite:
     assertEquals(provider.cancelCalls("r-7").head.json.get.text("playerId"), Some("p1"))
     provider.createStatus("r-8", "something-new")
     assertEquals(g.create(grant.copy(grantId = "r-8")), Called.Done(BonusStatus.Error))
+
+  test("free rounds the provider reports finished are read as finished, which is playable (FR-006)"):
+    val g = GameProvider.http(services, settings)
+    provider.statusFor("r-9", "finished")
+    g.status("r-9") match
+      case Called.Done(st) => assertEquals(st.wire, "finished")
+      case other           => fail(s"not read: $other")
+    assertEquals(BonusStatus.from("finished").wire, "finished")
+    assert(BonusStatus.from("finished").playable)
 
   test("spin values and a game's bonus types; an unknown game is refused game_not_found"):
     val g = GameProvider.http(services, settings)

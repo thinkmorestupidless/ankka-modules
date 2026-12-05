@@ -83,7 +83,7 @@ class LeakSuite extends munit.FunSuite with LogCapturing with Held:
   test("a create, a submit, a read, a key refusal, a rate refusal and a lost answer leave no customer field, address or key behind") {
     val key = RawKey(rawKey, "k-leak", "sb-leak")
     kit.issue(key)
-    val served = keep(kit.create(Some(key), kit.body(customer*), "X-Forwarded-For" -> s"$address, 10.0.0.1"))
+    val served = keep(kit.create(Some(key), kit.body(customer*), "X-Forwarded-For" -> s"10.0.0.1, $address"))
     assertEquals(served.status, 200, served.text)
     assertEquals(kit.merchant.creates.head.get("customerEmail").asText, "leak-marker@example.com") // forwarded, not kept
     val ticket    = served.str("session_token")

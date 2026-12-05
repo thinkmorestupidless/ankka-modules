@@ -1,7 +1,10 @@
 package io.eitheror.casino.gameprovider.features
 
+import com.thinkmorestupidless.ankka.core.EntityId
 import io.eitheror.casino.contract.facts.PlayerSelfExcluded
+import io.eitheror.casino.gameprovider.Json
 import io.eitheror.casino.gameprovider.Json.*
+import io.eitheror.casino.gameprovider.catalogue.{Catalogue, CatalogueReads, ContributionKind, Game, GameFields, UpsertGame}
 import io.eitheror.casino.gameprovider.players.PlayerStatus
 import io.eitheror.casino.gameprovider.rounds.RoundState
 
@@ -215,3 +218,84 @@ class RoundFeatures extends ProviderFeatures("rounds.feature"):
   Given("the player's wallet refuses a bet for a responsible gambling limit") { () => kit.wallet.refuse(id("t8"), "SCOPE_BLOCKED") }
 
   Then("it is answered {string} with the current balance") { (word: String) => answeredWithBalance(word, render(balance)) }
+
+  // ── a credit with no debit in a free-rounds game session (spec 034 FR-005, research R7) ─────────
+
+  Given("a game session opened with free rounds") { () => token = kit.sessionTicket(player, grant = Some(id("grant"))) }
+
+  When("the game provider credits {string} in round {string} with no debit") { (amount: String, r: String) =>
+    round = r; before = balance; kit.wallet.clearReceived(); credit("lone-credit", amount, Some(r))
+  }
+
+  Then("the win is counted to the free rounds") { () =>
+    answeredWithBalance("ok", render(before))
+    val f = settled(round)
+    assertEquals((f.freeRoundsGrant, f.winCents.value, f.stakeCents.value, f.outcome), (Some(id("grant")), minor("5.00"), 0L, "win"))
+    assertEquals(f.walletTransactionIds, Vector.empty)
+    assertEquals(roundState().freeRoundsGrant, Some(id("grant")))
+  }
+
+  Then("the wallet is not asked for a provider credit") { () =>
+    assertEquals(kit.wallet.calls("provider-credits") ++ kit.wallet.calls("wins"), Vector.empty)
+    assertEquals(balance, before)
+  }
+
+  // ── the kind of game sent with a bet (spec 034 FR-010, research R15) ───────────────────────────
+  // Bound here as the scenarios are rounds.feature's; the launch is what puts the kind on the ticket.
+
+  private var game         = ""
+  private var gameCategory = ""
+  private var categories   = Seq.empty[String]
+  private var mapped       = Seq.empty[(String, Option[String])]
+
+  private def listed(category: String): Unit =
+    game = id("kind-game"); gameCategory = category
+    kit.testKit.componentClient.forKeyValueEntity(EntityId(Game.entityId("st8", game))).call(Game.upsert)
+      .invoke(UpsertGame("st8", game, GameFields(s"Game $prefix", "studio", "Studio", category), kit.clock)): Unit
+    kit.eventually(s"$game in the catalogue view")(kit.testKit.service.viewClient.forView(Catalogue).get(Game.entityId("st8", game)).filter(_.game.exists))
+    CatalogueReads.shared(kit.testKit.service.viewClient, kit.brand, kit.testKit.componentClient).invalidate()
+
+  Given("a game the game provider lists under the category {string}") { (category: String) => listed(category) }
+
+  Given("a game the game provider lists under a category that maps to no kind") { () => listed("Crash Games") }
+
+  When("the game provider debits {string} in a round of that game") { (amount: String) =>
+    val launched = kit.request("POST", s"/v1/casino/sessions/${kit.brand}/launch",
+      Some(Json.render(json("playerId" -> player, "gameId" -> game, "provider" -> "st8"))), kit.asPlayer(player))
+    assertEquals(launched.status, 200, launched.text)
+    token = launched.json.text("launchToken").get
+    assertEquals(kit.callback("check", json("token" -> token, "game_code" -> game)).word, "ok")
+    round = "kind-round"
+    assertEquals(debit("kind-bet", amount, round, game = Some(game)).word, "ok", last.text)
+  }
+
+  /** The bet the wallet received carries the kind as `gameType` and `category`; the game session and the round keep the catalogue's own. */
+  private def sentWith(kind: Option[String]): Unit =
+    val bet = kit.wallet.calls("bets").last.json.get
+    assertEquals((bet.textOr("gameType", ""), bet.textOr("category", "")), (kind.getOrElse(""), kind.getOrElse("")))
+    val opened = kit.neighbours.sessionsOpened.filter(_.path.contains(player)).last
+    assertEquals(opened.json.flatMap(_.text("gameCategory")), Some(gameCategory))
+    assertEquals(roundState().gameType, Some(gameCategory))
+
+  Then("the bet reaches the wallet with the kind {string}") { (kind: String) => sentWith(Some(kind)) }
+
+  Then("the bet reaches the wallet with no kind") { () => sentWith(None) }
+
+  // The wallet counts a bet of no kind at the default rate, 100 (spec 002; services/wallet's restricted-funds suite).
+  Then("it counts in full") { () => assertEquals(kit.wallet.calls("bets").last.json.get.textOr("gameType", ""), "") }
+
+  Given("the categories the game provider lists") { () =>
+    categories = Seq("Video Slots", "Table Games", "Blackjack", "Roulette", "Baccarat", "Dragon Tiger", "Craps", "Top Card", "Live Dealer",
+      "Live Blackjack", "Live Baccarat", "Live Roulette", "Live Poker", "Live Sic Bo", "Live Dragon Tiger", "Live Lottery", "Live Lobby",
+      "Game Show", "Money Wheel", "Poker", "Virtual Sports", "Casual Games", "Crash Games", "Scratch Card", "Lottery", "Fishing Games", "Lobby")
+  }
+
+  When("each is mapped") { () => mapped = categories.map(c => c -> ContributionKind.of(c)) }
+
+  Then("each maps to one of {string}, {string}, {string}, {string}, {string} or {string}, or to none") {
+    (a: String, b: String, c: String, d: String, e: String, f: String) =>
+      val kinds = Set(a, b, c, d, e, f)
+      assertEquals(mapped.size, 27)
+      mapped.foreach((category, kind) => assert(kind.forall(kinds), s"$category maps to $kind"))
+      assertEquals(mapped.count(_._2.isDefined), 21)
+  }

@@ -93,7 +93,7 @@ final class Context(val settings: Settings, val clients: EndpointClients, val ba
   val catalogue: CatalogueReads        = CatalogueReads.shared(views, brand, components)
 
   def callbacks(provider: String): Callbacks =
-    Callbacks(brand, provider, components, views, wallet, players, configs, settings.now)
+    Callbacks(brand, provider, components, views, wallet, players, rg, configs, settings.now)
 
   /** The wallet URL a provider is given: the configured one, else this service's brand-segmented callback prefix. */
   def walletUrl(provider: String): String =

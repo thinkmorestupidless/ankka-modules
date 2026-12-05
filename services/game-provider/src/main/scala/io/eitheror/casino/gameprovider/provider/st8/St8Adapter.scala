@@ -99,6 +99,7 @@ object St8Adapter:
       case Some("active" | "accepted")            => BonusStatus.Active
       case Some("canceled" | "cancelled")         => BonusStatus.Cancelled
       case Some("rejected")                       => BonusStatus.Rejected
+      case Some("finished")                       => BonusStatus.Finished
       case Some("failed" | "error")               => BonusStatus.Failed
       case Some("processing" | "pending") | None  => BonusStatus.Processing
       case Some(_)                                => BonusStatus.Processing

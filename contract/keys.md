@@ -31,6 +31,7 @@ Named by every brand service of every module, so each module's manifest lists th
 | auth-staff-issuer | core | url | no | | `<issuerBase>/realms/eitheror` | `ANKKA_AUTH_STAFF_ISSUER` |
 | auth-staff-jwks-url | core | url | no | | `<jwksBase>/realms/eitheror/protocol/openid-connect/certs` | `ANKKA_AUTH_STAFF_JWKS_URL` |
 | ingest-url | core | url | no | | the overlay's `INGEST_URL`, else empty | `INGEST_URL` |
+| casino-trust-test-address | core | boolean | no | | the overlay's `TRUST_TEST_ADDRESS`, else `false` (spec 034 R12) | `CASINO_TRUST_TEST_IP_HEADER` |
 
 `player-site-base`, `keycloak-issuer-base` and `keycloak-jwks-base` are rendered as
 `PLAYER_SITE_BASE`, `KEYCLOAK_ISSUER_BASE` and `KEYCLOAK_JWKS_BASE` beside the six auth keys
@@ -127,6 +128,7 @@ modules tool as every shared service's is.
 | `PROVIDER_RETENTION_DAYS` | days | no | `90` | how long an ended session and its callbacks are kept |
 | `PROVIDER_RETRY_SCHEDULE` | JSON | no | `{"intervals":[{"every":"30s","for":"10m"},{"every":"10m"}],"cap":"8h"}` | when an unanswered callback is sent again; the scenario schema's `schedule` without `wait` |
 | `PROVIDER_LOCAL_CA` | PEM | yes, `games-provider/LOCAL_CA` | none | a local installation's CA, named by a brand entry's `caPem: env:PROVIDER_LOCAL_CA` |
+| `PROVIDER_GAMES` | comma list of service names | no | empty | the game services of project `games` that `/v1/games` admits; empty admits none (spec 034 D5) |
 
 ## Not yet built
 

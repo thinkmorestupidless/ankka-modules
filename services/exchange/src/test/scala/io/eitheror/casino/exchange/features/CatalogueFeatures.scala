@@ -51,8 +51,12 @@ class CatalogueFeatures extends ExchangeFeatures("catalogue.feature"):
 
   When("{string} reads her orders, positions and trades") { (p: String) =>
     def get(what: String) = ok(kit.request("GET", kit.playerPath(s"/players/$p?read=$what"), headers = kit.asPlayer(p))).json
-    kit.eventually(s"$p's two orders and one trade") {
-      Option.when(mine(get("orders"), "orders").size == 2 && mine(get("trades"), "trades").nonEmpty)(())
+    // positions are a view of their own, so they are waited for too, not read once the trades show
+    kit.eventually(s"$p's two orders, one trade and her position") {
+      Option.when(
+        mine(get("orders"), "orders").size == 2 && mine(get("trades"), "trades").nonEmpty &&
+          mine(get("positions"), "positions").nonEmpty
+      )(())
     }
     Seq("orders", "positions", "trades").foreach(w => read += w -> get(w))
     // Another player's reads are not hers to make.

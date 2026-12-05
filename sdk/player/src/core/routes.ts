@@ -12,7 +12,7 @@ export const routes = [
   { module: "core", id: "signOut", service: "players", method: "POST", path: "/v1/casino/players/{brand}/{player}/logout", audience: "player", serverOnly: true },
   { module: "core", id: "profile", service: "players", method: "GET", path: "/v1/casino/players/{brand}/{player}", audience: "player" },
   { module: "core", id: "changeProfile", service: "players", method: "PATCH", path: "/v1/casino/players/{brand}/{player}", audience: "player" },
-  { module: "core", id: "startDeposit", service: "players", method: "POST", path: "/v1/casino/players/{brand}/{player}/deposits", audience: "player" },
+  { module: "core", id: "startDeposit", service: "players", method: "POST", path: "/v1/casino/players/{brand}/{player}/deposits", audience: "player", visitor: true },
   { module: "core", id: "unread", service: "players", method: "GET", path: "/v1/casino/players/{brand}/{player}/messages?status=unread&page=1&pageSize=1", audience: "player" },
   { module: "core", id: "gameSession", service: "players", method: "GET", path: "/v1/casino/sessions/{brand}/{sessionId}", audience: "player" },
   { module: "core", id: "endGameSession", service: "players", method: "PATCH", path: "/v1/casino/sessions/{brand}/{sessionId}/end", audience: "player" },

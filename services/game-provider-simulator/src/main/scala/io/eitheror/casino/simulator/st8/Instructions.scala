@@ -82,33 +82,44 @@ final class Instructions(sim: Simulator) extends HttpEndpoint("/test"):
     }
   }
 
+  /**
+   * One provisioned free round, played as ST8 plays it (`main.go:361-478`; spec 034 FR-009): a
+   * zero-stake `free_debit`, a `free_credit` of the win and, after a non-zero win, a trailing
+   * `free_credit` of 0.00, all on one round. `trailingZeroCredit` (default true) switches the
+   * trailing credit. New to the simulator, not in `fake-st8`: `batch` spends the whole instance as
+   * that one round, and `noDebit` sends the `free_credit` alone on a new round, with no trailing
+   * credit (shapes inferred from the original's adapter, spec 020 "Changes from the original").
+   */
   postBody("/free-spin") { (text: String) =>
-    Http.read(text, strings = Set("launchToken", "winAmount", "roundId", "transactionId")).fold(Http.badRequest) { body =>
+    Http.read(text, strings = Set("launchToken", "winAmount", "roundId", "transactionId"), booleans = Set("trailingZeroCredit", "batch", "noDebit"))
+      .fold(Http.badRequest) { body =>
       ready(body) { s =>
-        val round = orNew(body.string("roundId"))
+        val round    = orNew(body.string("roundId"))
+        val batch    = flag(body, "batch", default = false)
+        val noDebit  = flag(body, "noDebit", default = false)
+        val trailing = !noDebit && flag(body, "trailingZeroCredit", default = true) && Instructions.nonZero(body.string("winAmount"))
         val spent =
-          try Right(sim.client.forKeyValueEntity(EntityId(BonusBook.Id)).call(BonusBook.spend).invoke(BonusBook.Spend(s.playerId, s.gameCode, s.currency)))
+          try Right(sim.client.forKeyValueEntity(EntityId(BonusBook.Id)).call(BonusBook.spend).invoke(BonusBook.Spend(s.playerId, s.gameCode, s.currency, all = batch)))
           catch case _: CommandError => Left(Http.json(409, GoJson.strings("error" -> "no_free_rounds")))
         spent match
           case Left(refused) => refused
           case Right(free) =>
-            val debit  = Call("debit", s.walletToken, Some(newId()), Some(round), Some(free.currency), Some("0.00"), Some("free_debit"), Some(s.gameCode), None, None, None)
-            val credit = Call("credit", s.walletToken, Some(orNew(body.string("transactionId"))), Some(round), Some(free.currency), Some(body.string("winAmount")), Some("credit"), Some(s.gameCode), None, None, None)
-            val wait   = Wiring.brands.answerWait(s.brand)
-            val d = sim.play.send(s, debit, "stub", "current", wait, None)
-            sim.play.end(d.callbackId, d)
-            d.attempt.httpStatus match
-              case None => Http.error(502, s"adapter free_debit error: ${d.attempt.error.getOrElse("no answer")}")
-              case Some(_) =>
-                val c = sim.play.send(sim.play.session(s.launchToken).getOrElse(s), credit, "stub", "current", wait, None)
-                sim.play.end(c.callbackId, c)
-                c.attempt.httpStatus match
-                  case None => Http.error(502, s"adapter credit error: ${c.attempt.error.getOrElse("no answer")}")
-                  case Some(_) =>
-                    Http.json(200, GoJson.sorted(
-                      "credit" -> Instructions.embedded(c.attempt), "debit" -> Instructions.embedded(d.attempt),
-                      "remaining" -> Num(free.remaining.toString), "roundId" -> Str(round)
-                    ))
+            val wait = Wiring.brands.answerWait(s.brand)
+            def call(kind: String, transactionId: String, amount: String, providerKind: String) =
+              Call(kind, s.walletToken, Some(transactionId), Some(round), Some(free.currency), Some(amount), Some(providerKind), Some(s.gameCode), None, None, None)
+            /** Sends one callback on the session as it now stands; the brand's answer, or the 502 the stand-in answers. */
+            def send(c: Call, what: String): Either[Http.Answer, GoJson.Value] =
+              val sent = sim.play.send(sim.play.session(s.launchToken).getOrElse(s), c, "stub", "current", wait, None)
+              sim.play.end(sent.callbackId, sent)
+              sent.attempt.httpStatus match
+                case None    => Left(Http.error(502, s"adapter $what error: ${sent.attempt.error.getOrElse("no answer")}"))
+                case Some(_) => Right(Instructions.embedded(sent.attempt))
+            val answered = for
+              debit  <- if noDebit then Right(None) else send(call("debit", newId(), "0.00", "free_debit"), "free_debit").map(Some(_))
+              credit <- send(call("credit", orNew(body.string("transactionId")), body.string("winAmount"), "free_credit"), "credit")
+              last   <- if trailing then send(call("credit", newId(), "0.00", "free_credit"), "trailing free_credit").map(Some(_)) else Right(None)
+            yield Instructions.freeSpinAnswer(round, free.remaining, debit, credit, last)
+            answered.merge
       }
     }
   }
@@ -156,9 +167,21 @@ final class Instructions(sim: Simulator) extends HttpEndpoint("/test"):
     found
 
   private def orNew(v: String): String          = if v.isEmpty then newId() else v
+  private def flag(body: Http.Body, field: String, default: Boolean): Boolean =
+    Option(body.raw.get(field)).filter(_.isBoolean).fold(default)(_.asBoolean())
   private def or(v: String, other: String): String = if v.isEmpty then other else v
 
 object Instructions:
+  /** `/test/free-spin`'s answer, keys sorted as `writeJSON` writes a map: a call not sent is `null`. */
+  def freeSpinAnswer(round: String, remaining: Int, debit: Option[GoJson.Value], credit: GoJson.Value, trailingCredit: Option[GoJson.Value]): Http.Answer =
+    Http.json(200, GoJson.sorted(
+      "credit" -> credit, "debit" -> debit.getOrElse(Null), "remaining" -> Num(remaining.toString), "roundId" -> Str(round),
+      "trailingCredit" -> trailingCredit.getOrElse(Null)
+    ))
+
+  /** `wantTrailingZeroCredit`'s test of the win: a number, and not zero. */
+  def nonZero(amount: String): Boolean = scala.util.Try(BigDecimal(amount.trim)).toOption.exists(_ != 0)
+
   /** `proxyAdapterResponse`: the status and body verbatim; `502 adapter error: …` when the brand did not answer. */
   def verbatim(a: Attempt): Http.Answer =
     a.httpStatus match

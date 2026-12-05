@@ -13,7 +13,7 @@ message, details)` with the status `Wire.status` gives: the new codes `RESERVATI
 `ACCOUNT_NOT_FOUND` are 404, `NOT_OWNER` 403, `CREDIT_LINE_BELOW_BALANCE` and `NOT_CLEARING` 400,
 the rest 409 (the default), `OUTCOME_PENDING` 503.
 
-## Service routes (`Routes.service()`: the project's services, no token)
+## Service routes (no token; each route admits the services its Caller column names and no other, spec 034 FR-011)
 
 | Method, path | Caller | Command or flow | Body in | Reply | Refusals |
 |---|---|---|---|---|---|
@@ -23,21 +23,22 @@ the rest 409 (the default), `OUTCOME_PENDING` 503.
 | `POST /accounts/{kind}/{name}/splits` | exchange | `AccountMoveWorkflow` to-account, purpose `split`; with `orderId`, charged from that order's reservation (FR-008a) | `key`, `currency`, `player`, `amount`; optional `orderId`, `unused` (only with `orderId`) | `wallet{realBalance, reserved, available, txnId}`, `account{balance, txnId}` | `INVALID_REQUEST` (kind ≠ pool; `unused` without `orderId`; `amount` + `unused` past a `Long`), `NOT_OWNER`, `WALLET_NOT_FOUND` (without `orderId`; with it, a missing wallet answers `RESERVATION_NOT_FOUND`), `INSUFFICIENT_FUNDS`, `RESERVATION_NOT_FOUND`, `RESERVATION_SHORT`, `KEY_REUSED`, `OUTCOME_PENDING` |
 | `POST /accounts/{kind}/{name}/merges` | exchange | from-account, purpose `merge` | `key`, `currency`, `player`, `amount` | as splits | `INVALID_REQUEST` (also for an `orderId`), `WALLET_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `NOT_OWNER`, `INSUFFICIENT_FUNDS`, `KEY_REUSED`, `OUTCOME_PENDING` |
 | `POST /accounts/{kind}/{name}/payments` | exchange | from-account, purpose `resolution_payment` (key `<name>/<positionId>`) | `positionId`, `currency`, `player`, `amount` | as splits | as merges |
-| `POST /accounts/{kind}/{name}/moves` | the pool's `clearing` (granted); in-project services | to-account (`direction: from-wallet`) or from-account (`to-wallet`), purpose `clearing` | `key`, `currency`, `player`, `amount`, `direction` | as splits | as splits or merges by direction, `INVALID_REQUEST` for an `orderId`; `CREDIT_LINE_REACHED` (details: `amount`, `balance`, `floor`) |
+| `POST /accounts/{kind}/{name}/moves` | the pool's `clearing` (granted); exchange | to-account (`direction: from-wallet`) or from-account (`to-wallet`), purpose `clearing` | `key`, `currency`, `player`, `amount`, `direction` | as splits | as splits or merges by direction, `INVALID_REQUEST` for an `orderId`; `CREDIT_LINE_REACHED` (details: `amount`, `balance`, `floor`) |
 | `PUT /accounts/{kind}/{name}/credit-line` | the pool's `clearing` (granted); the owner | `set-credit-line` (creates the account under the caller when absent) | `currency`, `creditLine` | `balance`, `creditLine`, `floor`, `owner` | `INVALID_REQUEST`, `NOT_OWNER`, `NOT_CLEARING`, `CREDIT_LINE_BELOW_BALANCE` |
-| `GET /accounts/{kind}/{name}/balance?currency=` | any | `balance` | — | `balance`, `creditLine`, `floor`, `owner`, `currency` | `ACCOUNT_NOT_FOUND` |
-| `GET W/balance` | any | `balance` | — | gains `reserved`, `available` | — |
-| `GET W/holds/preview?amount=` | payouts | `preview-hold` | — | gains `available`; the refusal is the hold's against available | — |
-| `GET W/transactions?type=` | any | view | — | `type` accepts the seven new types; rows gain `reference` | — |
+| `GET /accounts/{kind}/{name}/balance?currency=` | exchange | `balance` | — | `balance`, `creditLine`, `floor`, `owner`, `currency` | `ACCOUNT_NOT_FOUND` |
+| `GET W/balance` | game-provider, support-agent | `balance` | — | gains `reserved`, `available` | — |
+| `GET W/holds/preview?amount=` | payouts, support-agent | `preview-hold` | — | gains `available`; the refusal is the hold's against available | — |
+| `GET W/transactions?type=` | support-agent | view | — | `type` accepts the seven new types; rows gain `reference` | — |
 
-The account routes and the two clearing routes use `Routes.serviceNamed(...)`: the same admission as
-`Routes.service`, as an authenticating ACL whose principal is the caller's `service:<project>/<name>`,
-which the flow passes as the account's owner. The clearing routes name their grantee through
-`withAcl(Routes.serviceNamed(Some(GrantTarget.Route("wallet", "POST",
-"/v1/casino/brands/{brand}/accounts/{kind}/{name}/moves"))))` and the same for the credit line; the
+The account routes and the two clearing routes use `Routes.serviceNamed(ownProject, Set("exchange"),
+…)`: `exchange` by name, as an authenticating ACL whose principal is the caller's
+`service:<project>/<name>`, which the flow passes as the account's owner; the clearing routes also
+admit the route's grantee, named through `GrantTarget.Route("wallet", "POST",
+"/v1/casino/brands/{brand}/accounts/{kind}/{name}/moves")` and the same for the credit line. The
 grant is made in the predictions module's manifest (spec 023 FR-009) as `principal:
 service:<pool project>/clearing` once spec 024 names the project, and `Layout.BrandGrantsMade`
-reads it then. Until then the grantee list is empty and the routes admit the project's services.
+reads it then. Until then the grantee list is empty and the routes admit `exchange` alone (amended
+by spec 034, 2026-12-05; its FR-011).
 
 ## Operator routes (`Routes.operator(slug)`: a staff token with the brand's role)
 

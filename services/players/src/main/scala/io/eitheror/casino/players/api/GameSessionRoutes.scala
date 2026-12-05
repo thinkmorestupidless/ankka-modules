@@ -2,7 +2,8 @@ package io.eitheror.casino.players.api
 
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.thinkmorestupidless.ankka.core.EntityId
-import com.thinkmorestupidless.ankka.http.Principal
+import com.thinkmorestupidless.ankka.http.{Principal, Respond}
+import io.eitheror.casino.contract.http.Json as JsonBody
 import io.eitheror.casino.players.{Json, PlayersRuntime}
 import io.eitheror.casino.players.Json.*
 import io.eitheror.casino.players.player.{PlayerEntity, PlayerState, SessionId}
@@ -76,6 +77,29 @@ final class GameSessionRoutes(ctx: Ctx):
     if !p.exists then refusal(404, "player_not_found", "No such player")
     else ok(Json.obj("status" -> p.status, "displayName" -> p.profile.get("displayName").orNull,
       "verification" -> (if p.kycVerified then "verified" else "unverified"), "currency" -> p.currency))
+
+  /**
+   * `GET /{playerId}/game-profile` for `game-provider` (spec 034 FR-018): what a launch, a session check and the
+   * provider's profile read tell the provider. A field with no value is absent.
+   */
+  def gameProfile(playerId: String): Reply =
+    val p = stateOf(playerId)
+    if !p.exists then refusal(404, "player_not_found", "No such player")
+    else ok(Json.obj("defaultCurrency" -> Option(p.currency).filter(_.nonEmpty), "country" -> p.profile.get("country"),
+      "dateOfBirth" -> p.profile.get("dateOfBirth"), "registeredAt" -> p.registeredAt.map(_.toString)))
+
+  /**
+   * `POST /{playerId}/recently-played` for `game-provider` (spec 034 FR-018): a launched game is the player's most
+   * recently played, in the list the player's own read serves. 204 for a player the brand does not hold too, and
+   * nothing kept: the provider's call is best effort and learns nothing from the answer.
+   */
+  def launched(playerId: String, text: String): Reply =
+    Json.parse(text).flatMap(_.text("gameId")) match
+      case None => refusal(400, "missing_fields", "gameId is required", "fields" -> Json.arr("gameId"))
+      case Some(gameId) =>
+        if stateOf(playerId).exists then
+          io.eitheror.casino.players.reads.RecentlyPlayed.touch(components, playerId, gameId, PlayersRuntime.now())
+        Respond(JsonBody(Array.emptyByteArray), 204, Vector.empty)
 
   /**
    * `GET /{playerId}/agent-profile?fields=a,b` for `support-agent` (spec 017 amendment P3, FR-018): only the personal

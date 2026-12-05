@@ -27,12 +27,14 @@ func (d Def) Scenario() string {
 
 // Reasons a feature scenario is not driven here.
 const (
-	suite     = "the original's Go end-to-end suite reaches it: "
-	facts     = "facts are the port's casino.rewards; the original's Kafka and Customer.io fan-outs are dropped (spec, Changes from the original), so FactsSuite holds it"
-	programme = "the programme's code document is new (spec 013 amendment); the original only recorded attribution from a code"
-	stackSt8  = "fake-st8 serves no /api/operator/v1/bonus/offers, so the original on its kind stack cannot list spin values (it answers 502 provider_unavailable and lets every value through)"
-	timers    = "a timer's deadline (days) is not waited by a run; the port's timer suites hold it"
-	unreached = "needs the game provider to hold or fail provisioning, which fake-st8 never does"
+	suite       = "the original's Go end-to-end suite reaches it: "
+	facts       = "facts are the port's casino.rewards; the original's Kafka and Customer.io fan-outs are dropped (spec, Changes from the original), so FactsSuite holds it"
+	programme   = "the programme's code document is new (spec 013 amendment); the original only recorded attribution from a code"
+	stackSt8    = "fake-st8 serves no /api/operator/v1/bonus/offers, so the original on its kind stack cannot list spin values (it answers 502 provider_unavailable and lets every value through)"
+	timers      = "a timer's deadline (days) is not waited by a run; the port's timer suites hold it"
+	unreached   = "needs the game provider to hold or fail provisioning, which fake-st8 never does"
+	after810    = "spec 034: the original reads the game provider's `finished` from #810 (b8b9491b4), after the recorded pin (7630feb0), so this is recorded from the original at 3eac7e33a; the port's free-rounds suites hold it until then"
+	interrupted = "spec 034 R10: needs a payment interrupted between the finalisation and its start, which cannot be caused from outside (the original's resume is #846, bd455ce3a, after the recorded pin); the port's clock suites hold it"
 )
 
 // NotDriven are the feature scenarios this driver does not record, and why: most are recorded from the
@@ -70,23 +72,33 @@ var NotDriven = map[string]string{
 	"an operator's award proceeds past every rule but the duplicate checks and the open reward maximum":                         suite + "TestScenario21_CleanGrantEveryPath (operator grant)",
 	"an offer code verified when the offer was targeted is not demanded again when the deposit confirms":                        suite + "TestScenario16_RewardGrant_TargetSelectActivateForfeit",
 	// free-rounds.feature
-	"free rounds given on an eligible game at an offered spin value are created at the game provider and live with the offer's expiry":    suite + "TestScenarioFreeSpinsPlay_BonusBalanceDestination, _RealBalanceDestination",
-	"a spin value the game provider does not offer is refused naming the values it does":                                                  stackSt8,
-	"free rounds the game provider does not confirm within the time allowed are cancelled and no longer listed to the player":             unreached,
-	"free rounds given while the game provider has not yet confirmed them are answered as processing":                                     unreached,
-	"a round settled with a win uses one round and accumulates the win":                                                                   suite + "TestScenarioFreeSpinsPlay_BonusBalanceDestination",
-	"the same round settling again changes nothing":                                                                                       suite + "TestScenarioFreeSpinsPlay_* (the adapter's round ids); RoundsSuite holds a repeat",
-	"the last round settling under an offer paying to real balance credits the accumulated amount to real balance":                        suite + "TestScenarioFreeSpinsPlay_RealBalanceDestination",
-	"winnings paying to real balance while a reward is active land on the active reward's restricted funds":                               suite + "TestScenarioFreeSpinsPlay_StacksOnActiveBonus",
-	"the last round settling with nothing won pays nothing and completes the reward":                                                      suite + "TestScenarioFreeSpinsPlay_* with wins of 0.00",
-	"the last round settling under an offer paying to restricted funds awards the accumulated amount with the offer's multiplier and cap": suite + "TestScenarioFreeSpinsPlay_BonusBalanceDestination",
-	"winnings awarded as restricted funds while a reward is already active stack beside it":                                               suite + "TestScenarioFreeSpinsPlay_StacksOnActiveBonus",
-	"free rounds past their expiry with something won are paid in full and completed":                                                     timers,
-	"free rounds past their expiry with nothing won are expired":                                                                          timers,
-	"a round taken before expiry that settles late is still honoured":                                                                     timers,
-	"an operator asking a game's spin values in a currency is answered the game provider's values sorted":                                 stackSt8,
-	"an operator asking spin values on a brand with no free rounds set up is answered with none, as not configured":                       "the kind stack sets ST8_API_URL, so the original never answers not_configured there",
-	"a launch naming no free rounds is given the player's oldest free rounds for that game":                                               suite + "TestScenarioFreeSpinsPlay_* (fsLaunchAndBind's freeSpinsGrantRef)",
+	"free rounds given on an eligible game at an offered spin value are created at the game provider and live with the offer's expiry": suite + "TestScenarioFreeSpinsPlay_BonusBalanceDestination, _RealBalanceDestination",
+	"a spin value the game provider does not offer is refused naming the values it does":                                               stackSt8,
+	"free rounds the game provider does not confirm within the time allowed are cancelled and no longer listed to the player":          unreached,
+	"free rounds given while the game provider has not yet confirmed them are answered as processing":                                  unreached,
+	"a round settled with a win uses one round and accumulates the win":                                                                suite + "TestScenarioFreeSpinsPlay_BonusBalanceDestination",
+	"the same round settling again changes nothing":                                                                                    suite + "TestScenarioFreeSpinsPlay_* (the adapter's round ids); RoundsSuite holds a repeat",
+	"the last round settling under an offer paying to real balance credits the accumulated amount to real balance":                     suite + "TestScenarioFreeSpinsPlay_RealBalanceDestination",
+	"winnings paying to real balance while a reward is active land on the active reward's restricted funds":                            suite + "TestScenarioFreeSpinsPlay_StacksOnActiveBonus",
+	// spec 034: the original reads `finished` and finalises partly played free rounds from #810
+	// (b8b9491b4), and resumes an interrupted finalisation from #846 (bd455ce3a), both after the recorded
+	// pin (7630feb0)
+	"free rounds partly played that the game provider has reported finished for five minutes are paid in full and completed before their expiry": after810 + " (R9)",
+	"free rounds the game provider reported finished less than five minutes ago stay live":                                                       after810 + " (R9)",
+	"a batch of free rounds the game provider reports as one round is paid in full once the game provider reports it finished":                   "spec 034 R11: fake-st8 cannot spend an instance as one round (`batch` is new to the simulator), so the original on its kind stack cannot show it; the port's free-rounds suites hold it",
+	"free rounds completed at their expiry whose payment did not start are paid once when their clock next runs":                                 interrupted,
+	"free rounds already paid are paid nothing more when their clock runs again":                                                                 interrupted,
+	"free rounds the game provider reports finished stay live and are not cancelled":                                                             after810 + " (R8)",
+	"free rounds nothing was played on are not asked about at the game provider and expire unused":                                               "spec 034 R9: the original asks only of partly played grants from #810, after the recorded pin; and the expiry is " + timers,
+	"the last round settling with nothing won pays nothing and completes the reward":                                                             suite + "TestScenarioFreeSpinsPlay_* with wins of 0.00",
+	"the last round settling under an offer paying to restricted funds awards the accumulated amount with the offer's multiplier and cap":        suite + "TestScenarioFreeSpinsPlay_BonusBalanceDestination",
+	"winnings awarded as restricted funds while a reward is already active stack beside it":                                                      suite + "TestScenarioFreeSpinsPlay_StacksOnActiveBonus",
+	"free rounds past their expiry with something won are paid in full and completed":                                                            timers,
+	"free rounds past their expiry with nothing won are expired":                                                                                 timers,
+	"a round taken before expiry that settles late is still honoured":                                                                            timers,
+	"an operator asking a game's spin values in a currency is answered the game provider's values sorted":                                        stackSt8,
+	"an operator asking spin values on a brand with no free rounds set up is answered with none, as not configured":                              "the kind stack sets ST8_API_URL, so the original never answers not_configured there",
+	"a launch naming no free rounds is given the player's oldest free rounds for that game":                                                      suite + "TestScenarioFreeSpinsPlay_* (fsLaunchAndBind's freeSpinsGrantRef)",
 	// lifecycle.feature
 	"a conversion with a cap puts the reward in converted pending cap and sets a cap timer for the cap window":                                  suite + "TestScenario19_BonusWageringCompletesToRealMoney",
 	"a conversion with no maximum convertible amount still waits in converted pending cap":                                                      suite + "TestScenario19_BonusWageringCompletesToRealMoney, TestScenario244_ConversionRecordsActivationBaseline",

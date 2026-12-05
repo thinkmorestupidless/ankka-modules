@@ -1,5 +1,6 @@
 // The brand's protection settings (T097): responsible-gambling's minimum session limit a player may set
-// and the longest break, changed together. responsible-gambling holds the ranges and refuses a value
+// and the longest break, changed together; and what the brand does with a deposit a provider has captured
+// over a limit, credit it or refuse it, a case opened either way (spec 034 FR-004). responsible-gambling holds the ranges and refuses a value
 // outside them naming the field; it does not answer its defaults, so the page cannot mark a value that
 // differs from one (FR-034).
 import { useId, useState } from "react";
@@ -10,7 +11,7 @@ import { Actions } from "../../actions/index.ts";
 import { Action, RefusalNotice } from "../../components/action/index.ts";
 import { useOperator, useReadOnlyMode } from "../../frame/context.ts";
 import { useBags } from "../bags.ts";
-import { readSettings, type Settings } from "../protection/rg.ts";
+import { CapturedOverLimit, readSettings, type CapturedOverLimitChoice, type Settings } from "../protection/rg.ts";
 
 const whole = (s: string) => (/^\s*\d+\s*$/.test(s) ? Number(s) : undefined);
 
@@ -23,11 +24,15 @@ function Editor({ settings, done }: { settings: Settings; done(): void }) {
   const maxId = useId();
   const [min, setMin] = useState(String(settings.minSessionMinutes));
   const [max, setMax] = useState(String(settings.maxBreakDays));
+  const savedCaptured: CapturedOverLimitChoice = settings.capturedOverLimit ?? "credit";
+  const [captured, setCaptured] = useState<CapturedOverLimitChoice>(savedCaptured);
+  const capturedId = useId();
   const m = whole(min);
   const d = whole(max);
-  const change: Record<string, number> = {};
+  const change: Record<string, number | string> = {};
   if (m !== undefined && m !== settings.minSessionMinutes) change.minSessionMinutes = m;
   if (d !== undefined && d !== settings.maxBreakDays) change.maxBreakDays = d;
+  if (captured !== savedCaptured) change.capturedOverLimit = captured;
   const fields = Object.keys(change);
   return (
     <div>
@@ -41,6 +46,26 @@ function Editor({ settings, done }: { settings: Settings; done(): void }) {
         <input id={maxId} inputMode="numeric" value={max} disabled={!editable} onChange={(e) => setMax(e.target.value)} />
         {"maxBreakDays" in change ? <span className="bo-status" data-changed>{t("config.unsaved")}</span> : null}
       </div>
+      <fieldset className="bo-field" role="radiogroup" aria-labelledby={capturedId} aria-describedby={`${capturedId}-hint`}>
+        <legend id={capturedId}>{t("config.protection.capturedOverLimit")}</legend>
+        {CapturedOverLimit.map((choice) => (
+          <label key={choice}>
+            <input
+              type="radio"
+              name={capturedId}
+              value={choice}
+              checked={captured === choice}
+              disabled={!editable}
+              onChange={() => setCaptured(choice)}
+            />{" "}
+            {t(`config.protection.capturedOverLimit.${choice}`)}
+          </label>
+        ))}
+        <p id={`${capturedId}-hint`} className="bo-muted">
+          {t("config.protection.capturedOverLimit.hint")}
+        </p>
+        {"capturedOverLimit" in change ? <span className="bo-status" data-changed>{t("config.unsaved")}</span> : null}
+      </fieldset>
       <p className="bo-muted">{t("config.protection.noDefaults")}</p>
       {readOnly ? null : (
         <Action

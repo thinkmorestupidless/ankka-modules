@@ -42,7 +42,7 @@ class KitSuite extends munit.FunSuite with io.eitheror.casino.rewards.it.Held:
 
   test("a fake that is down is not an answer"):
     kit.wallet.down = Some(Answer(503, "{}"))
-    assert(RewardsRuntime.wallet(kit.services).balance("kit-p3", eur) match
+    assert(RewardsRuntime.wallet(kit.services).restrictedFunds("kit-p3", eur) match
       case Called.Unreachable(_) => true
       case _                     => false)
 

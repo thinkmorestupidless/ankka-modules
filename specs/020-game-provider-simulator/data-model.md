@@ -164,10 +164,11 @@ A provisioned bonus (FR-007) holding one instance per player.
 | `count` | int | per player |
 | `value`, `type`, `currency`, `site` | string | stored, not validated |
 | `gameCodes` | string[] | every code must be in the catalogue, else `unknown_game` |
-| `instances` | map player → `{status, remaining}` | status `active` → `used` (at zero) / `canceled` (the original's spelling) |
+| `instances` | map player → `{status, remaining}` | status `active` → `finished` (at zero; `used` before spec 034) / `canceled` (the original's spelling) |
 
 A free spin takes, for the session's player and game, the active instance with `remaining > 0`
-from the bonus with the lowest id (research R7: the original's choice is map-ordered).
+from the bonus with the lowest id (research R7: the original's choice is map-ordered). A batch
+(`Spend.all`) takes the instance to zero in one spend (spec 034).
 
 ## KeyPair and KeyDocument
 

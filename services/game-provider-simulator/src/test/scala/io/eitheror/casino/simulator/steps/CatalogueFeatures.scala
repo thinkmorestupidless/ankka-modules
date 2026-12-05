@@ -69,7 +69,7 @@ class CatalogueFeatures extends GherkinSuite(s"${sys.props("casino.root")}/featu
 
   Then("it answers {string} with the instances") { (word: String) =>
     assertEquals(answer.body,
-      s"""{"bonus":{"bonus_id":"$bonus","instances":[{"player":"p1","remaining":3,"status":"active"},{"player":"p2","remaining":3,"status":"active"}]},"status":"$word"}""" + "\n")
+      s"""{"bonus":{"bonus_id":"$bonus","instances":[{"player":"p1","status":"active"},{"player":"p2","status":"active"}]},"status":"$word"}""" + "\n")
   }
 
   Then("it answers {string} with {string}") { (word: String, error: String) =>
@@ -104,19 +104,69 @@ class CatalogueFeatures extends GherkinSuite(s"${sys.props("casino.root")}/featu
     answer = kit.post("/test/free-spin", s"""{"launchToken":"$ticket","winAmount":"0.50"}""")
   }
 
-  Then("the simulator sends a debit of {string} of kind {string} and then a credit of the win on the same round") { (amount: String, kind: String) =>
+  When("the tester spends a free round that wins") { () =>
+    answer = kit.post("/test/free-spin", s"""{"launchToken":"$ticket","winAmount":"0.50"}""")
+  }
+
+  When("the tester spends the instance as one round") { () =>
+    answer = kit.post("/test/free-spin", s"""{"launchToken":"$ticket","winAmount":"4.20","batch":true}""")
+  }
+
+  When("the tester sends a free round's win with no debit") { () =>
+    answer = kit.post("/test/free-spin", s"""{"launchToken":"$ticket","winAmount":"0.50","noDebit":true}""")
+  }
+
+  Given("a player with an active free rounds instance of {string} rounds on the session's game") { (count: String) =>
+    session()
+    provision(count.toInt)
+    kit.brand.clear()
+  }
+
+  /** What the simulator sent the brand for this scenario's session: the route's last segment and the body. */
+  private def sent() =
+    kit.brand.requests.filter(_.text.contains(s"s-$ticket")).map(r => r.path.split('/').last -> json(r.text))
+
+  private def shape(call: (String, com.fasterxml.jackson.databind.JsonNode)) =
+    (call._1, call._2.get("amount").asText(), call._2.get("provider_kind").asText())
+
+  Then("the simulator sends a debit of {string} of kind {string}, then a credit of the win of kind {string}, then a credit of {string} of kind {string}, on the same round") {
+    (debitAmount: String, debitKind: String, winKind: String, zero: String, zeroKind: String) =>
+      assertEquals(answer.status, 200, answer.body)
+      val calls = sent()
+      assertEquals(calls.map(shape), Vector(("debit", debitAmount, debitKind), ("credit", "0.50", winKind), ("credit", zero, zeroKind)))
+      assertEquals(calls.map(_._2.get("round").asText()).distinct.size, 1)
+      assertEquals(calls.map(_._2.get("transaction_id").asText()).distinct.size, 3)
+      val body = json(answer.body)
+      assertEquals(body.fieldNames().asScala.toVector, Vector("credit", "debit", "remaining", "roundId", "trailingCredit"))
+      assert(!body.get("trailingCredit").isNull, answer.body)
+  }
+
+  Then("the simulator sends one round carrying the batch's win") { () =>
     assertEquals(answer.status, 200, answer.body)
-    val sent = kit.brand.requests.filter(_.text.contains(s"s-$ticket"))
-    assertEquals(sent.map(_.path.split('/').last), Vector("debit", "credit"))
-    val debit  = json(sent(0).text)
-    val credit = json(sent(1).text)
-    assertEquals((debit.get("amount").asText(), debit.get("provider_kind").asText()), (amount, kind))
-    assertEquals((credit.get("amount").asText(), credit.get("provider_kind").asText()), ("0.50", "credit"))
-    assertEquals(credit.get("round").asText(), debit.get("round").asText())
-    assertEquals(json(answer.body).fieldNames().asScala.toVector, Vector("credit", "debit", "remaining", "roundId"))
+    val calls = sent()
+    assertEquals(calls.map(shape), Vector(("debit", "0.00", "free_debit"), ("credit", "4.20", "free_credit"), ("credit", "0.00", "free_credit")))
+    assertEquals(calls.map(_._2.get("round").asText()).distinct, Vector(json(answer.body).get("roundId").asText()))
+    assertEquals(json(answer.body).get("remaining").asInt(), 0)
+  }
+
+  Then("the instance is marked {string}") { (status: String) =>
+    assertEquals(json(kit.get(s"/test/bonus/$bonus").body).get("instances").get(player).get("status").asText(), status)
+    val envelope = json(kit.get(s"/api/operator/v1/bonus/get?bonus_id=$bonus").body)
+    assertEquals(envelope.get("bonus").get("instances").get(0).get("status").asText(), status)
+  }
+
+  Then("the simulator sends a credit of the win on a round with no debit") { () =>
+    assertEquals(answer.status, 200, answer.body)
+    val calls = sent()
+    assertEquals(calls.map(shape), Vector(("credit", "0.50", "free_credit")))
+    val body = json(answer.body)
+    assertEquals(calls.head._2.get("round").asText(), body.get("roundId").asText())
+    assert(body.get("debit").isNull && body.get("trailingCredit").isNull, answer.body)
+    assertEquals(body.get("remaining").asInt(), 0)
   }
 
   Then("the instance is decremented, and marked {string} at zero") { (status: String) =>
+    assertEquals(answer.status, 200, answer.body)
     assertEquals(json(answer.body).get("remaining").asInt(), 0)
     assertEquals(json(kit.get(s"/test/bonus/$bonus").body).get("instances").get(player).get("status").asText(), status)
   }

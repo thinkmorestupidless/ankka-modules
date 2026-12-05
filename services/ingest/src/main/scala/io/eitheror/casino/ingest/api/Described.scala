@@ -59,7 +59,16 @@ private[api] object Described:
       paymentAddress: Option[String],
       cryptoAmount: Option[String],
       cryptoCurrency: Option[String],
-      validUntil: Option[String]
+      validUntil: Option[String],
+      /** When the player abandoned it: a mark, not an outcome (spec 034 FR-001). */
+      abandonedAt: Option[String],
+      /** The failure or expiry a later capture superseded: its stored status (`failed`, `expired`), code and reason (spec 034 FR-002). */
+      supersededStatus: Option[String],
+      supersededFailureCode: Option[String],
+      supersededFailureReason: Option[String],
+      /** `refused` when the brand's wallet refused to credit the captured deposit finally, and the wallet's code (spec 034 FR-004). */
+      credit: Option[String],
+      creditReason: Option[String]
   )
 
   val refusals: Description = Description.none.refusalShape[Refusal]

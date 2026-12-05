@@ -1,5 +1,7 @@
 package io.eitheror.casino.pspgateway.features
 
+import io.eitheror.casino.contract.http.Cidr
+
 import io.eitheror.casino.pspgateway.Json
 import io.eitheror.casino.pspgateway.it.PspStub
 import io.eitheror.casino.pspgateway.sessions.*
@@ -125,6 +127,52 @@ class ProvidersFeatures extends GatewayFeatures("providers.feature"):
     assertEquals(kit.deposit(paymentId).stage, Stage.Initiated)
   }
   Then("the cashier is not told") { () => assert(kit.merchant.deliveredTo(paymentId).isEmpty) }
+
+  // ── Gigadat's webhook as Gigadat sends it, and its source addresses (spec 034 FR-003, FR-013) ─────
+
+  private def named(name: String): Provider =
+    Provider.values.find(_.path == name).getOrElse(throw AssertionError(s"no payment provider $name"))
+
+  /** Gigadat's CPI notice of success for this scenario's 25.00 CAD deposit, through the edge as `forwarded`. */
+  private def gigadat(reference: String = "transaction", forwarded: Option[String] = Some("198.51.100.9")): Unit =
+    val body = """[{"key":"type","value":"CPI"},{"key":"amount","value":"25"},{"key":"rcode","value":"100"},""" +
+      s"""{"key":"cookie","value":"c-1"},{"key":"transactionId","value":"$paymentId"}]"""
+    last = kit.request("POST", s"/v1/webhooks/gigadat?$reference=$paymentId&status=STATUS_SUCCESS", Some(body),
+      kit.asProvider ++ forwarded.map("X-Forwarded-For" -> _))
+
+  private def gigadatSession(): Unit =
+    provider = Provider.Gigadat
+    kit.psp.control(provider, "pending")
+    paymentId = fresh()
+    val r = kit.initiate(paymentId, provider)
+    assertEquals(r.status, 200, r.text)
+
+  private def applied(): Unit =
+    assertEquals(last.status, 200, last.text)
+    kit.eventually(s"$paymentId captured")(kit.deposit(paymentId).outcome.collect { case c: Outcome.Captured => c })
+    kit.eventually("captured at merchant")(Option(kit.merchant.deliveredTo(paymentId)).filter(_.nonEmpty))
+    assertEquals(kit.merchant.deliveredTo(paymentId).map(_.key), Vector(s"$paymentId/capture"))
+
+  private def sources(name: String, list: String): Unit =
+    assertEquals(named(name), Provider.Gigadat, "only Gigadat's webhook is checked by its sender's address")
+    kit.gigadatSources = Some(Cidr.parseList(list).fold(e => throw AssertionError(e), identity))
+    gigadatSession()
+
+  Given("a provider session of payment provider {string} awaiting its outcome") { (name: String) =>
+    assertEquals(named(name), Provider.Gigadat)
+    gigadatSession()
+  }
+  When("its webhook names the reference as {string}") { (reference: String) => gigadat(reference) }
+  Then("the provider session is found and its outcome applied") { () => applied() }
+
+  Given("source addresses configured for payment provider {string}") { (name: String) => sources(name, "203.0.113.0/24, 2001:db8::/32") }
+  Given("no source addresses configured for payment provider {string}") { (name: String) => sources(name, "") }
+  When("a webhook of that payment provider arrives from an address outside them") { () => gigadat(forwarded = Some("203.0.113.5, 198.51.100.9")) }
+  When("a webhook of that payment provider arrives from an address inside them") { () => gigadat(forwarded = Some("198.51.100.9, 203.0.113.5")) }
+  When("a webhook of that payment provider arrives") { () => gigadat(forwarded = Some("198.51.100.9")) }
+  Then("it is refused as {string}") { (answer: String) => assertEquals((last.status, last.text.trim), (403, answer), last.text) }
+  Then("no provider session changes") { () => nothingMoves() }
+  Then("its outcome is applied") { () => applied() }
 
   // ── credentials (US5): read from the secret store on every call; nothing logged ──────────────────
 

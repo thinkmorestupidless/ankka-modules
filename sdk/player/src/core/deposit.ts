@@ -110,6 +110,8 @@ export function depositBehaviour(options: DepositOptions): DepositBehaviour {
   function outcome(paymentId: string, p: Payment): DepositStep | null {
     switch (p.status) {
       case "COMPLETED":
+        // Captured at the provider and refused by the brand's wallet: not credited, and the player is told why (spec 034 FR-004).
+        if (p.credit === "refused") return failed("payment_not_credited", p.creditReason ? { creditReason: p.creditReason } : {});
         return { kind: "succeeded", allowed: ["close"], amount: started!.amount };
       case "FAILED":
         return failed("payment_failed", p.failureCode ? { failureCode: p.failureCode } : {});

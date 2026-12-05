@@ -28,9 +28,11 @@
 | `version`, `ankka`, `services`, `topics`, `grants` | absent | `'<field>' is the module's, not the brand's` |
 
 `casino-brand`, `casino-project`, `casino-real-money`, `auth-realm`, `auth-player-issuer`,
-`auth-player-jwks-url`, `auth-player-audience`, `auth-staff-issuer` and `auth-staff-jwks-url` are
-derived (from `brand.slug`, the tenant project id, `brand.realMoney`, `keycloak.issuerBase` and the
-overlay's `KEYCLOAK_JWKS_BASE`) and refused if written (E1).
+`auth-player-jwks-url`, `auth-player-audience`, `auth-staff-issuer`, `auth-staff-jwks-url`,
+`ingest-url` and `casino-trust-test-address` are derived (from `brand.slug`, the tenant project id,
+`brand.realMoney`, `keycloak.issuerBase`, the overlay's `KEYCLOAK_JWKS_BASE`, the overlay's
+`INGEST_URL`, and the overlay's `TRUST_TEST_ADDRESS`, else `false`) and refused if written (E1; the
+last two amended by spec 034, 2026-12-05).
 
 ## Where the values go
 

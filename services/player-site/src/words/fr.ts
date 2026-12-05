@@ -20,6 +20,7 @@ export const refusals = {
   timed_out: "Le paiement n'a pas abouti à temps. Aucun montant n'a été débité de notre côté.",
   payment_failed: "Le paiement a été refusé.",
   payment_expired: "Le paiement a expiré avant d'être terminé.",
+  payment_not_credited: "Le paiement a abouti mais n'a pas été ajouté à votre solde. Contactez le support.",
   // the platform's
   wrong_brand: "Cette demande est destinée à un autre site.",
   unauthenticated: "Connectez-vous pour continuer.",

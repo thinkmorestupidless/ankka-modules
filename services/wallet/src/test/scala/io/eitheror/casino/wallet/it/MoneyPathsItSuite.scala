@@ -8,6 +8,7 @@ class MoneyPathsItSuite extends Harness:
   private val merchant = Caller.Service("payments", "merchant")
   private val rewards  = Caller.Service("local", "rewards")
   private val payouts  = Caller.Service("local", "payouts")
+  private val supportAgent = Caller.Service("local", "support-agent")
 
   private def deposit(player: String, id: String, amount: Long) =
     send("POST", s"${wallet(player)}/deposits", Some(s"""{"paymentId":"$id","amount":$amount,"paymentProvider":"dreamzpay","terminal":"t1"}"""), as = merchant)
@@ -161,13 +162,18 @@ class MoneyPathsItSuite extends Harness:
     deposit("vw", "pay-1", 3000)
     bet("vw", "b-1", "r1", 1000)
     send("POST", s"${wallet("vw")}/wins", Some("""{"key":"w-1","roundId":"r1","amount":400}"""))
-    val page = eventually(send("GET", s"${wallet("vw")}/transactions")._2)(t => field(t, "total").contains("3"))
+    val page = eventually(send("GET", s"${wallet("vw")}/transactions", as = supportAgent)._2)(t => field(t, "total").contains("3"))
     assert(page.contains("\"type\":\"bet\"") && page.contains("\"status\":\"settled\""), page)
-    assertEquals(field(eventually(send("GET", s"${wallet("vw")}/sums?type=deposit")._2)(field(_, "total").contains("3000")), "count"), Some("1"))
-    val totals = eventually(send("GET", s"${wallet("vw")}/lifetime-totals")._2)(field(_, "won").contains("400"))
-    assertEquals((field(totals, "deposited"), field(totals, "wagered")), (Some("3000"), Some("1000")))
+    // No service calls the sums route (spec 034 D6): the sum the route would answer, from the view.
+    def sums = io.eitheror.casino.wallet.api.ServiceEndpoint.sum(testKit.service.viewClient.forView(io.eitheror.casino.wallet.views.SumsView),
+      "vw", "EUR", "deposit", "0000-01-01", "9999-12-31")
+    assertEquals(eventually(sums)(_.total == 3000L).count, 1L)
+    // The lifetime totals' reader is the operator (spec 034 D6: the service route has no caller).
+    val totals = eventually(sendWithToken("GET", s"/v1/casino/backoffice/$brand/wallets/vw/EUR/lifetime-totals", TestTokens.operator("op-1"))._2)(
+      field(_, "totalWon").contains("4.00"))
+    assertEquals((field(totals, "totalDeposited"), field(totals, "totalWagered")), (Some("30.00"), Some("10.00")))
     testKit.restartService()
-    assertEquals(field(send("GET", s"${wallet("vw")}/transactions?type=deposit")._2, "total"), Some("1"))
+    assertEquals(field(send("GET", s"${wallet("vw")}/transactions?type=deposit", as = supportAgent)._2, "total"), Some("1"))
   }
 
   test("a payment's outcome is recorded once and published as its family, keyed by the payment (FR-022a)") {
@@ -278,7 +284,7 @@ class MoneyPathsItSuite extends Harness:
   test("spec 025 US3: the transactions view's rows carry the parts and the pools, and both audiences read the pools in major units") {
     deposit("pr", "pay-1", 3000)
     bet("pr", "b-1", "r1", 1000)
-    val rows = eventually(send("GET", s"${wallet("pr")}/transactions")._2)(field(_, "total").contains("2"))
+    val rows = eventually(send("GET", s"${wallet("pr")}/transactions", as = supportAgent)._2)(field(_, "total").contains("2"))
     assert(rows.contains("\"depositPart\":1000") && rows.contains("\"depositPoolAfter\":2000"), rows)
     val (_, operator) = sendWithToken("GET", s"/v1/casino/backoffice/$brand/wallets/pr/EUR/balance", TestTokens.operator("op-1"))
     assertEquals((field(operator, "depositPoolBalance"), field(operator, "convertedPoolBalance")), (Some("20.00"), Some("0.00")))

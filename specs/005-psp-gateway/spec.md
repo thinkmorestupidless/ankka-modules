@@ -149,7 +149,9 @@ gateway's pages, refusals and provider answers need, so it is Scala (clarificati
   original's `400` for DreamzPay? → A: a bad request is answered as one: `400` for every provider that
   signs (FR-011). New for Unity Finance, T365, Cozeni and EuPaymentz, which the original answered `200`.
 - Q: Gigadat's unsigned webhook, and Morphosis's authenticated by its token address? → A: enough for
-  now, as built (research R8.4).
+  now, as built (research R8.4). Superseded for Gigadat by spec 034 (FR-003, FR-013): its webhook is
+  admitted by its sender's address, `GIGADAT_WEBHOOK_SOURCE_IPS`; Morphosis's stands (amended by spec
+  034, 2026-12-05).
 - Q: A provider's `401`/`403` to a payout? → A: standardised: `rejected` / `unauthorised` for every
   provider unless the provider specifies otherwise (FR-004). The original did so for Unity Finance only.
 
@@ -396,8 +398,10 @@ drives it.
 - **FR-010**: Each provider's webhook route MUST be open to everyone and MUST verify the message in
   the handler by that provider's scheme before anything else: DreamzPay MD5 checksum; Unity Finance
   SHA-256 over sorted `ik_` values with the sign key; T365 SHA-256; Cozeni SHA-256;
-  EuPaymentz SHA-256; Gigadat none (the original authenticates nothing, its OQ-8: it is admitted on the
-  reference and FR-013's cross-check); BounceMoney HMAC-SHA-256 over a timestamped canonical
+  EuPaymentz SHA-256; Gigadat by its sender's address: the last `X-Forwarded-For` entry must be inside
+  `GIGADAT_WEBHOOK_SOURCE_IPS` when that is set, else `403 forbidden` (spec 034 FR-013); then the
+  reference, `?transaction=` else `?transactionId=`, and FR-013's cross-check; its `cookie` is a
+  tracking parameter, not a token (amended by spec 034, 2026-12-05); BounceMoney HMAC-SHA-256 over a timestamped canonical
   string, with replay protection by timestamp; Digitarium HMAC-SHA-256 of the body under the signing
   key, its digest accepted in any hex or base64 encoding; Morphosis the per-session token in the route. A
   message that does not verify MUST move nothing and MUST be logged with the reason.
@@ -405,8 +409,10 @@ drives it.
   MUST be answered `400`, for every provider that signs. Any other webhook MUST be acknowledged
   whether or not it is known or a repeat, except BounceMoney's and Digitarium's answers, which say
   whether redelivery could help (`400` malformed, `500` no signing secret, `502` a dependency
-  unreadable). Gigadat's webhook is unsigned and Morphosis's is authenticated by its token address;
-  both are acknowledged (Clarifications 2026-10-19).
+  unreadable). Morphosis's webhook is authenticated by its token address and acknowledged
+  (Clarifications 2026-10-19); Gigadat's is acknowledged once admitted by its sender's address, and
+  answered `403 forbidden` from outside its configured source addresses, which Gigadat retries
+  (amended by spec 034, 2026-12-05).
 - **FR-012**: The raw body of a webhook MUST be read before it is parsed, so verification is over
   the bytes the provider signed, and so an empty form is told apart from a body in another content
   type.
@@ -492,7 +498,7 @@ drives it.
 | T365 | redirect | no | `%.2f` string | SHA-256 | provider code → captured/failed | 16 method codes (bank transfer, wallets, QR, virtual account, UPI, FPX, DuitNow, TrueMoney, MomoPay, mobile money, cash, PIX, open banking, BEP20/ERC20/TRC20) |
 | Cozeni | crypto address, amount from provider's exchange rate, deadline | crypto by symbol and address | fiat `float`, coin to 8 places | SHA-256 | `COMPLETED`→captured; `FAILED`/`CANCELLED`→failed; result codes `02` overpayment (captured), `03` underpayment (captured at the received convert amount when there is one, else failed) | credentials `accountId`, `apiKey`, `merchantId` |
 | EuPaymentz | hosted flow via gateway relay | no | two-decimal string | SHA-256 | `00000`→captured; `PEND`→open; anything else→failed | |
-| Gigadat (Interac) | redirect from a token call; CAD only | e-Transfer (email, mobile) or bank account (account, institution, transit) | dollar float | none (OQ-8); the reference and the cross-check | `STATUS_SUCCESS`→captured; `ABORTED1`, `EXPIRED`, `REJECTED`, `REJECTED1`, `FAILED`→failed with reason | credentials `campaignId`, `accessToken`, `securityToken`, `siteUrl`, `environment`; player `userId` stable; mobile digits only; province required; 2FAR not implemented |
+| Gigadat (Interac) | redirect from a token call; CAD only | e-Transfer (email, mobile) or bank account (account, institution, transit) | dollar float | the sender's address against `GIGADAT_WEBHOOK_SOURCE_IPS` (spec 034); the reference and the cross-check | `STATUS_SUCCESS`→captured; `ABORTED1`, `EXPIRED`, `REJECTED`, `REJECTED1`, `FAILED`→failed with reason | credentials `campaignId`, `accessToken`, `securityToken`, `siteUrl`, `environment`; player `userId` stable; mobile digits only; province required; 2FAR not implemented |
 | BounceMoney | hosted page, fiat to crypto, optional pinned method; minimum amount | no | fiat decimal | Ed25519 request signing (key id, timestamp, `v1=` signature over `<ts>.` + body); webhook HMAC-SHA-256 `t=…,v1=…` with replay window | `checkout.session.completed`→captured; `.failed`/`.expired`→failed | `Idempotency-Key` on session creation; provider retries on non-2xx up to 7× over 24h; no sandbox; private key parsed per request |
 | Digitarium (G2Pay) | hosted card checkout (redirect); two-decimal currencies only | no | decimal number (`float`) | HMAC-SHA-256 of the JSON body under `signingKey`; hex or base64 digest, padded or not, compared in constant time | `COMPLETED`→captured; `DECLINED`/`CANCELLED`→failed; `CHECKOUT`, `PENDING`, `AUTHORIZED` open | credentials `apiKey` (Bearer), `signingKey`; our reference sent as `referenceId` and echoed in the webhook; a currency whose minor unit is not 1/100 refused before the call; 401 on a bad key |
 | Morphosis (QVEI WPB) | crypto address, coin amount, deadline | crypto in USD by symbol and address, optional memo/tag | `%.2f` string | none from provider; per-session token in the callback route | `ac`→captured; `de`→failed; `pe`→open; payouts the same codes | short payment refused by exact comparison of coin amounts; method names are QVEI's full names with network suffixes |
@@ -627,9 +633,11 @@ port, so that each has a parity test. ConnecX, which also has none, is dropped r
   confirmation from QVEI's API. **Open product decision (Sheldon):** whether that satisfies the
   regulator for a real-money brand. If it does not, confirming with QVEI before capturing is a declared
   divergence added then.
-- A Gigadat webhook carries no signature either, and the original checks nothing (its OQ-8); it is
-  admitted on the reference in its address and FR-013's cross-check. **Open product decision
-  (Sheldon):** the same question as Morphosis's.
+- A Gigadat webhook carries no signature; the original decided (d31dcc46d) to admit it by its
+  sender's address, and the port does the same (spec 034 FR-013): an empty
+  `GIGADAT_WEBHOOK_SOURCE_IPS` turns the check off, a malformed one stops the gateway, and the modules
+  tool refuses a real-money brand when `GIGADAT_BASE_URL` is set and the list is empty or malformed
+  (amended by spec 034, 2026-12-05: decided, no longer open).
 
 ## Dependencies
 

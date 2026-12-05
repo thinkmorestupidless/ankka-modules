@@ -8,8 +8,9 @@ commands, their fields and their refusals. This file says only what `ingest` doe
 
 Sent with: `subBrandId` (the key's sub-brand, never the body's: FR-003), `transactionId` (given or
 minted), `amount` (the public `amountCents`), `currency`, `country`, `customerId`, `redirectUrl`,
-`clientIp` (the first `X-Forwarded-For` entry, else empty: research R11), and every `customer*` field
-the caller sent, unchanged.
+`clientIp` (the last `X-Forwarded-For` entry, the one the platform's edge appended, else empty: spec
+034 FR-012), `customerIp` when the caller sent it, and every `customer*` field the caller sent,
+unchanged (amended by spec 034, 2026-12-05).
 
 Received `200`: returned to the caller as is, and the `session_token` is written as the ticket's
 ownership. Received `4xx`: returned as is; the request id is left free (R5). Not received within

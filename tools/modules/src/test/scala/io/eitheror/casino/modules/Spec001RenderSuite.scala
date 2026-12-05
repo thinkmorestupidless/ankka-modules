@@ -99,8 +99,10 @@ class Spec001RenderSuite extends munit.FunSuite:
     assert(!bare.values.exists(_.startsWith("setting:")), "no reference reaches a descriptor")
     assert(!env(None).contains("PUBLIC_URL"), "without an installation nothing is resolved")
     val uses = Render.settingUses(shared, Some(Fixtures.devKind))
-    assertEquals(uses.count(_.service == "psp-gateway"), 12)
-    assert(uses.forall(_.value.isDefined), uses.filter(_.value.isEmpty).map(_.setting).mkString(", "))
+    assertEquals(uses.count(_.service == "psp-gateway"), 13)
+    // spec 034 FR-013: Gigadat's source addresses are empty on dev-kind, which turns the check off
+    val set = uses.filterNot(_.setting == "GIGADAT_WEBHOOK_SOURCE_IPS")
+    assert(set.forall(_.value.isDefined), set.filter(_.value.isEmpty).map(_.setting).mkString(", "))
   }
 
   test("ten topic declarations with their partitions; the status is told what ankka 0.11 cannot declare") {

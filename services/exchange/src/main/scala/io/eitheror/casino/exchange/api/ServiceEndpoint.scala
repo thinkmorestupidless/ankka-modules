@@ -26,7 +26,8 @@ import Answers.*
  */
 final class ServiceEndpoint(components: ExchangeComponents, clients: EndpointClients)
     extends HttpEndpoint(s"/v1/casino/brands/${ExchangeRuntime.settings.brand}/exchange"):
-  val acl: Acl = Routes.service()
+  /** Each route group names its callers (spec 034 FR-011); nothing is admitted by the endpoint alone. */
+  val acl: Acl = Acl.DenyAll
 
   private def book(market: String) = clients.componentClient.forEventSourcedEntity(EntityId(market))
 

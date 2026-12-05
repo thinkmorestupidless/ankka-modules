@@ -122,7 +122,27 @@ var NotDriven = map[string]string{
 	"the player list is filtered by the players part, not by the reader [online]":                                                                                      spec030,
 	"the player list is filtered by the players part, not by the reader [potential VIP]":                                                                               spec030,
 	"the player list is paged with its total and every player is reachable":                                                                                            spec030,
+	// spec 034's corrections: the original at the recorded pin (a78decf1) takes x-test-ip from any
+	// caller, then the first X-Forwarded-For entry, then x-real-ip (PlayerRoutes.scala:311-317); #787
+	// (79d08a29f) changed it after the pin, and on ankka the port's rule differs from both (R12)
+	"a test address sent to an installation that takes real money is ignored":                                                         spec034Address,
+	"a test address sent to an installation marked for tests is the caller's address":                                                 "spec 034 R12: the installation's mark is the port's (TRUST_TEST_ADDRESS); the original at a78decf1 takes x-test-ip on every installation, so a recording cannot tell the mark's effect",
+	"a request forwarded through several hops is read at the entry the platform's edge added":                                         spec034Address,
+	"a forged forwarded address does not change the country a player is judged by [register]":                                         spec034Address,
+	"a forged forwarded address does not change the country a player is judged by [sign in]":                                          spec034Address,
+	"a forged forwarded address does not change the country a player is judged by [ask where they are]":                               spec034Address,
+	"an address the player site states is believed, and the same statement from any other caller is not [the brand's player site]":    spec034Callers,
+	"an address the player site states is believed, and the same statement from any other caller is not [a caller outside the brand]": spec034Callers,
+	"an address the player site states is believed, and the same statement from any other caller is not [another part of the brand]":  spec034Callers,
+	"a deposit started from the player site carries the player's own address to the payment provider":                                 "spec 034 R12: the port's players starts the deposit at ingest and adds the player's address as customerIp; the original's cashier reads the first X-Forwarded-For entry the caller writes, and has no such call to record",
+	"a game the game provider reports launched is listed as recently played":                                                          "spec 034 R16: the game provider's report to the player records is a route between two of the port's services; the original appends the game inside its own launch (SessionRoutes.scala:522 at a78decf1), which no recording of a route between services shows",
 }
+
+// spec034Address and spec034Callers are why spec 034's caller-address corrections are not driven.
+const (
+	spec034Address = "spec 034 R12, the port's correction: the original at a78decf1 reads x-test-ip from anyone, then the first X-Forwarded-For entry, which the caller writes, so a recording shows the forged address; players' bound features hold it"
+	spec034Callers = "spec 034 R12: which caller states the address is ankka's (the player site's certificate); the original has one caller, its BFF, and believes the request's headers from any caller, so a recording cannot tell the callers apart"
+)
 
 // spec030 is why spec 030's amendment scenarios are not driven against the original.
 const spec030 = "spec 030 amends the service with it: the original has no such behaviour; the service's bound features hold it"

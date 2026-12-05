@@ -14,6 +14,7 @@ class CashierFeatures extends MerchantFeatures("cashier.feature"):
   import CashierFeatures.Ingest
   override protected def ranElsewhere: Map[String, String] = Vector(
     "a routing refusal is recorded against the sub-brand",
+    "a deposit's customer address is the address the platform's edge saw, whatever the request's headers claim",
     "a request with no cashier key is refused as unauthenticated and no session exists",
     "a request under a key no sub-brand holds active is refused without saying why",
     "a cashier key the sub-brand disabled is refused within a minute",

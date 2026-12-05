@@ -114,11 +114,14 @@ a refused one, `400` only for a missing `btag` as the original. The click id is 
 carries when it is a non-empty string of at most 128 `[A-Za-z0-9_.:-]`, else one the brand mints (a UUID);
 a repeated click id is the same click (the `Click` entity's `record` is a no-op on a repeat), which is
 how "one per browser session" holds with the browser's own rule unchanged. The country is the body's
-`country` when sent, else the header `COUNTRY_HEADER` names (`CF-IPCountry` by default; verify at task
+`country` only from the brand's `player-site` or a local caller (amended by spec 034, 2026-12-05), else
+the header `COUNTRY_HEADER` names (`CF-IPCountry` by default; verify at task
 time what the installation's gateway sets, fallback: none), else absent. The device type is the body's,
 else from the user agent as the original (`mobile` when it names a phone or tablet, `desktop` when it
-names a browser, else `unknown`). The address digest is SHA-256 of the first `X-Forwarded-For` entry
-under a per-brand salt (service secret `click-salt`, made at first start), kept on the click and in no
+names a browser, else `unknown`). The address digest is HMAC-SHA256 of the address
+`contract.http.CallerAddress` resolves (the last `X-Forwarded-For` entry, spec 034 FR-012; the body's
+`ip` only from the brand's `player-site` or a local caller, when no address resolves; amended by spec
+034, 2026-12-05) under a per-brand salt (service secret `click-salt`, made at first start), kept on the click and in no
 fact; without the salt it identifies no one, so it is not `Personal` (finding 1 asks 001 to say so).
 
 **Alternative rejected**: minting a click id always, as the original: that is bug 2's root, since the

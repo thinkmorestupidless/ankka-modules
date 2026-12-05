@@ -92,7 +92,7 @@ by spec 030 (E1); changing the prompt or the fields is whoever's roles carry `co
 
 | Route | ACL | Answer |
 |---|---|---|
-| `GET /health` | `Routes.service()` | 200 `{status: "ok"}` |
+| `GET /health` | `Acl.DenyAll`: no service calls it (amended by spec 034, 2026-12-05; its D6) | 200 `{status: "ok"}` |
 
 The original's `/healthz` and `/mcp/manifest` are not carried over. ankka serves health, and the
 manifest belonged to mimir's hand-off, which is gone (spec, *Changes*).

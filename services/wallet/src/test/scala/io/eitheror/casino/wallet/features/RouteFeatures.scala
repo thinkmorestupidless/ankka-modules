@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 import com.thinkmorestupidless.ankka.http.Caller
 import com.thinkmorestupidless.ankka.testkit.{GherkinSuite, LogCapturing}
 import io.eitheror.casino.wallet.entity.WalletEntity
-import io.eitheror.casino.wallet.it.{Harness, TestTokens}
+import io.eitheror.casino.wallet.it.{Harness, ServiceRoutes, TestTokens}
 
 import scala.jdk.CollectionConverters.*
 
@@ -42,6 +42,53 @@ abstract class RouteFeatures(file: String) extends GherkinSuite(s"../../features
     currency = c
     player = s"p${scenarioId.hashCode.abs}"
     keys = 0
+  }
+
+/**
+ * features/brands/access.feature's outline "a part of a brand that faces the internet is refused the
+ * wallet's service routes with no sign-in" (spec 034 FR-011, FR-016), over the wallet's kit: every
+ * route of `ServiceEndpoint` called as that part of the brand, with no token. The rest of the
+ * feature is the contract's.
+ */
+class ServiceRoutesAccessFeatures extends GherkinSuite("../../features/brands/access.feature") with LogCapturing with Harness:
+
+  private def contract = "the contract's AccessFeatures (contract/src/test/scala/io/eitheror/casino/contract/steps/AccessFeatures.scala), or the suite it names"
+
+  override protected def ranElsewhere: Map[String, String] = Vector(
+    "a player who signed in at their brand is served there and refused at another brand",
+    "an operator is refused at a brand their roles do not name however they signed in",
+    "one part of a brand is admitted to another by its identity with no sign-in",
+    "the shared payments is admitted to the deposit the brand allowed it",
+    "the shared payments is refused anything the brand did not allow it",
+    "a public action is served with no sign-in",
+    "a payment provider's webhook is served only when its signature verifies",
+    "a registration is reported to the brand's player records and to no other part of the brand",
+    "a brand refuses to answer about any brand but its own",
+    "one part of a brand is refused by a part that does not name it",
+    "no service route admits a caller for being part of the brand alone",
+    "an operators' realm refuses further sign-ins after repeated failures and keeps its record of sign-ins for ninety days",
+    "a brand's player realm keeps its record of sign-ins for ninety days",
+    "a service route nothing calls admits no part of the brand",
+    "a realm that already exists is brought to the same settings when its brand is next applied, and a second time changes nothing"
+  ).map(_ -> contract).toMap
+
+  private var answers = Vector.empty[(ServiceRoutes.Route, (Int, String))]
+
+  Given("brand {string}") { (slug: String) => assertEquals(slug, brand) }
+
+  When("its {} calls a service route of its wallet with no sign-in") { (part: String) =>
+    val name = part match
+      case "player site" => "player-site"
+      case "backoffice"  => "backoffice"
+      case other         => fail(s"no part of a brand named '$other'")
+    val as = Caller.Service(Harness.Project, name)
+    answers = ServiceRoutes.of(brand).map(r => r -> send(r.method, r.path, r.body, as = as))
+  }
+
+  /** ankka's refusal: 403 by a caller ACL; 401 on the status route, which is an operator's and asks for a token. */
+  Then("it is refused") { () =>
+    val admitted = answers.filterNot((r, a) => ServiceRoutes.refusedByAcl(a) || (r.group == "status" && a._1 == 401))
+    assert(admitted.isEmpty, admitted.map((r, a) => s"$r answered ${a._1} ${a._2.take(120)}").mkString("admitted:\n", "\n", ""))
   }
 
 /** features/wallet/money.feature: money at the boundary and under its key (User Story 1; spec 001 FR-026, FR-027). */
@@ -208,15 +255,15 @@ class ReadsFeatures extends RouteFeatures("reads.feature"):
     assertEquals(bet("1000", "r1", Some("tx-1"))._1, 200)
     assertEquals(send("POST", s"$path/wins", Some("""{"key":"tx-2","roundId":"r1","amount":2500}"""))._1, 200)
     award("g1", 2000L, 0L, "funds_and_winnings")
-    val (s, b) = send("POST", s"$path/adjustments",
-      Some("""{"key":"adj-1","walletType":"real","amount":500,"reason":"goodwill after an outage","category":"goodwill","actor":"op-7"}"""),
-      as = Caller.Service("local", "support-agent"))
+    // An adjustment is an operator's (the service route has no caller, spec 034 D6).
+    val (s, b) = sendWithToken("POST", s"/v1/casino/backoffice/$brand/wallets/$player/$currency/adjustments", TestTokens.operator("op-7"),
+      Some("""{"key":"adj-1","walletType":"real","amount":"5.00","reason":"goodwill after an outage","category":"goodwill"}"""))
     assertEquals(s, 200, b)
   }
 
   When("they are listed by type, wallet type, date range and page") { () =>
     val q = s"type=bet&walletType=real&from=0&to=${Long.MaxValue / 2}&page=0&pageSize=10"
-    val listed = eventually(send("GET", s"$path/transactions?$q", as = Caller.Service("local", "reporting")))(r =>
+    val listed = eventually(send("GET", s"$path/transactions?$q", as = Caller.Service("local", "support-agent")))(r =>
       r._1 == 200 && Option(node(r._2).get("transactions")).exists(_.size >= 1))
     read = node(listed._2)
   }
@@ -231,8 +278,11 @@ class ReadsFeatures extends RouteFeatures("reads.feature"):
   }
 
   When("a sum by type over a date range is asked") { () =>
-    read = eventually(node(send("GET", s"$path/sums?type=deposit&from=2000-01-01&to=2100-01-01", as = Caller.Service("local", "reporting"))._2))(
-      _.get("count").asLong >= 1)
+    // No service calls the sums route (spec 034 D6): the sum it would answer, from the view.
+    def sum = io.eitheror.casino.wallet.api.ServiceEndpoint.sum(testKit.service.viewClient.forView(io.eitheror.casino.wallet.views.SumsView),
+      player, currency, "deposit", "2000-01-01", "2100-01-01")
+    val found = eventually(sum)(_.count >= 1)
+    read = node(s"""{"total":${found.total},"count":${found.count}}""")
   }
 
   Then("the total and the count are returned") { () =>
@@ -240,6 +290,8 @@ class ReadsFeatures extends RouteFeatures("reads.feature"):
   }
 
   Then("lifetime totals report deposited, wagered and won") { () =>
-    val totals = eventually(node(send("GET", s"$path/lifetime-totals", as = Caller.Service("local", "reporting"))._2))(_.get("won").asLong == 2500L)
-    assertEquals((totals.get("deposited").asLong, totals.get("wagered").asLong, totals.get("won").asLong), (5000L, 1000L, 2500L))
+    // The operator reads lifetime totals (the service route has no caller, spec 034 D6).
+    val totals = eventually(node(sendWithToken("GET", s"/v1/casino/backoffice/$brand/wallets/$player/$currency/lifetime-totals",
+      TestTokens.operator("op-1"))._2))(_.get("totalWon").asText == "25.00")
+    assertEquals((totals.get("totalDeposited").asText, totals.get("totalWagered").asText, totals.get("totalWon").asText), ("50.00", "10.00", "25.00"))
   }

@@ -142,16 +142,16 @@ final class Commands(ctx: Ctx):
           }
           ok(answer)
 
-  // ── abandon (FR-024) and read (FR-017) ───────────────────────────────────────────────────────
+  // ── abandon (FR-024, spec 034 FR-001) and read (FR-017) ──────────────────────────────────────
 
   def abandon(token: String): Respond[Bytes] = guarded {
     val session = components.forKeyValueEntity(EntityId(token)).call(Session.get).invoke()
     session.paymentId.filter(_ => session.exists) match
       case None => refuse(404, if session.exists then "PAYMENT_NOT_FOUND" else "SESSION_NOT_FOUND")
       case Some(paymentId) =>
-        val flow = components.forWorkflow(EntityId(paymentId))
-        val f = flow.call(DepositWorkflow.fail).invoke(FailInput(Some(FailureReason.AbandonedCode), FailureReason.Abandoned, None, now()))
-        if f.status == DepositFlow.Failing then Commands.await(flow.call(DepositWorkflow.status).invoke())(_.status != DepositFlow.Failing): Unit
+        // A mark on the payment, not an outcome: the workflow still awaits the provider, and its deadline expires it (spec 034 FR-001).
+        val p = components.forEventSourcedEntity(EntityId(paymentId))
+        if p.call(Payment.get).invoke().exists then p.call(Payment.abandon).invoke(At(now())): Unit
         read(paymentId)
   }
 

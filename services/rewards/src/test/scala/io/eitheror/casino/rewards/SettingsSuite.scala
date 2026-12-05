@@ -23,3 +23,8 @@ class SettingsSuite extends munit.FunSuite:
     assertEquals((s.pollEvery.toSeconds, s.pollLimit, s.codesEvery.toMinutes, s.codesStaleAfter.toMinutes, s.requestBound.toSeconds),
       (30L, 50, 5L, 15L, 2L))
   }
+
+  test("the provider is asked every two minutes and finished counts after five, the original's (research R9)") {
+    val s = Settings()
+    assertEquals((s.finishedEvery.toMinutes, s.finishedGrace.toMinutes), (2L, 5L))
+  }

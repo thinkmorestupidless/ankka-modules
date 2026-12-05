@@ -111,7 +111,7 @@ class LeakSuite extends munit.FunSuite with LogCapturing:
       kit.eventually(s"${provider.wire} payout settled", 60.seconds)(kit.payout(requestId).outcome)
       keep(kit.withdrawal("goldvibe", requestId)): Unit
     }
-    keep(kit.request("GET", "/status", None, kit.asService("local", "ingest"))): Unit
+    keep(kit.request("GET", "/status", None, kit.asOperator())): Unit
     keep(kit.request("GET", "/v1/psp/outcomes/undelivered", None, kit.asOperator())): Unit
     Thread.sleep(1000) // the views and the deliverers' last log lines
 

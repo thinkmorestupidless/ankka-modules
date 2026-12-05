@@ -33,6 +33,7 @@ Feature: A brand is created from one manifest and runs on its own
       | condition                                     | named                   |
       | that keeps no backup copy outside itself      | the backups             |
       | that keeps its facts in one copy only         | the copies of its facts |
+      | that enables an unsigned payment provider with no source addresses | the payment provider's source addresses |
 
   Scenario: a brand marked for real money is created on an installation meeting every condition
     Given an installation meeting every condition for real money
@@ -43,3 +44,8 @@ Feature: A brand is created from one manifest and runs on its own
     Given a local installation
     When a manifest not marked for real money is applied
     Then the brand is created using only what the local installation has
+
+  Scenario: an installation marked for tests is refused a brand marked for real money
+    Given an installation marked for tests
+    When a manifest marked for real money is applied
+    Then it is refused, naming the test address

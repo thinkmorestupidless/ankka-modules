@@ -18,8 +18,8 @@ import Answers.*
 final class ServiceEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/${ctx.slug}/payouts"):
   val acl: Acl = Routes.serviceOf("players")
 
-  // spec 030 Y5 (F): the views' freshness, for an operator who may read the withdrawals, or for the project's services
-  withAcl(Acl.anyOf(ctx.may("withdrawal.read"), Routes.service())) {
+  // spec 030 Y5 (F): the views' freshness, for an operator who may read the withdrawals; no service reads it (spec 034 D7)
+  withAcl(ctx.may("withdrawal.read")) {
     get("/status") { () =>
       io.eitheror.casino.payouts.freshness.Freshness.answer(io.eitheror.casino.payouts.freshness.Freshness.of(ctx.components))
     }

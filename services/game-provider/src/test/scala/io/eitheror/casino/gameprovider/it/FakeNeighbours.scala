@@ -20,6 +20,8 @@ final class FakeNeighbours(brand: String) extends FakeServer:
   val unknown       = mutable.Set.empty[String]
   val kycBlocked    = mutable.Map.empty[String, String]                  // player -> kyc status
   val rgRefused     = mutable.Map.empty[String, (String, Option[Long], Option[Long])] // reason, limit, used
+  /** The player's in-force daily deposit limits `may-play` answers, minor units by currency (spec 034 F1). */
+  val dailyDepositLimits = mutable.Map.empty[String, Map[String, Long]]
   val grants        = mutable.Map.empty[(String, String), String]        // (player, game) -> grant id
   val down          = mutable.Set.empty[String]                          // "players", "kyc", "responsible-gambling", "rewards"
   val betRefused    = mutable.Map.empty[String, String]                  // player -> may-bet decision: locked, excluded, cooling_off
@@ -28,7 +30,7 @@ final class FakeNeighbours(brand: String) extends FakeServer:
   @volatile var nextSession = 0
 
   def reset(): Unit = synchronized {
-    accountStatus.clear(); profiles.clear(); unknown.clear(); kycBlocked.clear(); rgRefused.clear(); grants.clear(); down.clear()
+    accountStatus.clear(); profiles.clear(); unknown.clear(); kycBlocked.clear(); rgRefused.clear(); dailyDepositLimits.clear(); grants.clear(); down.clear()
     betRefused.clear(); betSilent.clear()
     clearReceived()
   }
@@ -63,12 +65,13 @@ final class FakeNeighbours(brand: String) extends FakeServer:
       case Players(_, _) if down("players") => unavailable
       case Players(player, "status") =>
         Answer.ok(Json.obj("status" -> accountStatus.getOrElse(player, "active")))
-      case Players(player, "profile") =>
+      // spec 034 FR-018: the game provider's own read; the operator's `…/profile` is not served to it
+      case Players(player, "game-profile") =>
         if unknown(player) then Answer(404, """{"error":"PLAYER_NOT_FOUND"}""")
         else
           val p = profiles.getOrElse(player, Profile())
           Answer.ok(Json.obj("defaultCurrency" -> p.defaultCurrency, "country" -> p.country, "dateOfBirth" -> p.dateOfBirth,
-            "registeredAt" -> p.registeredAt, "dailyDepositLimit" -> p.dailyDepositLimit))
+            "registeredAt" -> p.registeredAt))
       case Players(_, "game-sessions") =>
         nextSession += 1
         Answer.ok(Json.obj("sessionId" -> s"gs-$nextSession"))
@@ -80,11 +83,12 @@ final class FakeNeighbours(brand: String) extends FakeServer:
           case Some(status) => Answer.json(403, Json.obj("allowed" -> false, "error" -> "PLAY_BLOCKED_KYC", "kycStatus" -> status, "message" -> "verify first"))
       case Rg(_) if down("responsible-gambling") => unavailable
       case Rg(player) =>
+        val daily = Json.obj(dailyDepositLimits.getOrElse(player, Map.empty).toSeq.sortBy(_._1)*)
         rgRefused.get(player) match
-          case None => Answer.ok(Json.obj("allowed" -> true, "minutesUsed" -> 0L))
+          case None => Answer.ok(Json.obj("allowed" -> true, "minutesUsed" -> 0L, "dailyDepositLimits" -> daily))
           case Some((reason, limit, used)) =>
             Answer.json(403, Json.obj("allowed" -> false, "reason" -> reason, "coolingOffUntil" -> Option.when(reason == "cooling_off")("2026-10-10T10:00:00Z"),
-              "limitMinutes" -> limit, "usedMinutes" -> used))
+              "limitMinutes" -> limit, "usedMinutes" -> used, "dailyDepositLimits" -> daily))
       case Rewards(_) if down("rewards") => unavailable
       case Rewards(player) =>
         grants.get(player -> r.query.getOrElse("gameCode", "")) match
@@ -101,4 +105,4 @@ final class FakeNeighbours(brand: String) extends FakeServer:
 
 object FakeNeighbours:
   final case class Profile(defaultCurrency: String = "EUR", country: String = "mt", dateOfBirth: String = "1990-01-01",
-      registeredAt: String = "2026-01-02T10:00:00Z", dailyDepositLimit: Option[Long] = None)
+      registeredAt: String = "2026-01-02T10:00:00Z")

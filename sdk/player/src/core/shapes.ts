@@ -357,6 +357,12 @@ export const Abandoned = z.looseObject({
   cryptoAmount: z.string().nullable().optional(),
   cryptoCurrency: z.string().nullable().optional(),
   validUntil: z.string().nullable().optional(),
+  abandonedAt: z.string().nullable().optional(),
+  supersededStatus: z.string().nullable().optional(),
+  supersededFailureCode: z.string().nullable().optional(),
+  supersededFailureReason: z.string().nullable().optional(),
+  credit: z.string().nullable().optional(),
+  creditReason: z.string().nullable().optional(),
 });
 export type Abandoned = z.infer<typeof Abandoned>;
 
@@ -391,5 +397,11 @@ export const WirePayment = z.looseObject({
   cryptoAmount: z.string().nullable().optional(),
   cryptoCurrency: z.string().nullable().optional(),
   validUntil: z.string().nullable().optional(),
+  abandonedAt: z.string().nullable().optional(),
+  supersededStatus: z.string().nullable().optional(),
+  supersededFailureCode: z.string().nullable().optional(),
+  supersededFailureReason: z.string().nullable().optional(),
+  credit: z.string().nullable().optional(),
+  creditReason: z.string().nullable().optional(),
 });
 export type WirePayment = z.infer<typeof WirePayment>;

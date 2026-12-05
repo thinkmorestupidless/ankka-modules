@@ -133,3 +133,22 @@ class DepositStartFeatures extends PlayersFeatures("deposit-start.feature"):
     refused(409, "REQUEST_ID_REUSED", "ingest")
     assertEquals((reply.str("requestId"), reply.str("transactionId")), (requestId, requestId))
   }
+
+  // ── the customer's address (spec 034 FR-012) ───────────────────────────────────────────────────
+
+  private val visitor = "198.51.100.88" // the address the platform's edge saw for the player, as the site server relays it
+
+  Given("a player signed in at the player site") { () =>
+    kit.kyc.refusals.remove(playerId)
+    kit.rg.deposit = Json.obj("decision" -> "allowed")
+  }
+  When("they start a deposit") { () =>
+    // the site server's call (the SDK's start-deposit row, `visitor`): the visitor's last forwarded entry as both headers
+    reply = kit.json("POST", kit.playerPath(s"/$playerId/deposits"), Json.obj("amount" -> 5000L, "currency" -> "EUR"),
+      Seq(kit.serviceToken("player-site", project = kit.slug), "Authorization" -> s"Bearer $token",
+        "x-forwarded-for" -> visitor, "x-real-ip" -> visitor))
+    assertEquals(reply.status, 200, reply.text)
+  }
+  Then("the cashier session is created with the address the platform's edge saw for the player as the customer address") { () =>
+    assertEquals(created.map(_.text("customerIp")), Vector(Some(visitor)))
+  }

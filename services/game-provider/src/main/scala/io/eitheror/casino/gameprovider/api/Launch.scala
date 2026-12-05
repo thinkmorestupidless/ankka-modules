@@ -7,6 +7,7 @@ import io.eitheror.casino.gameprovider.Json
 import io.eitheror.casino.gameprovider.Json.*
 import io.eitheror.casino.gameprovider.api.Context.*
 import io.eitheror.casino.gameprovider.api.callbacks.Callbacks
+import io.eitheror.casino.gameprovider.catalogue.ContributionKind
 import io.eitheror.casino.gameprovider.clients.*
 import io.eitheror.casino.gameprovider.players.*
 import io.eitheror.casino.gameprovider.provider.LaunchRequest
@@ -44,13 +45,13 @@ final class Launch(ctx: Context):
       case Left(down)                                => return unavailable(down)
       case Right(PlayCheck.Blocked(status, message)) => return refuse(403, "PLAY_BLOCKED_KYC", "kycStatus" -> status, "message" -> message)
       case Right(PlayCheck.Allowed)                  => ()
-    ctx.rg.mayPlay(playerId) match
+    val dailyDepositLimits = ctx.rg.mayPlay(playerId) match
       case Left(down) => return unavailable(down)
       case Right(MayPlay.Refused("cooling_off", until, _, _)) => return refuse(403, "cooling_off_active", "coolingOffUntil" -> until)
       case Right(MayPlay.Refused("session_limit_reached", _, limit, used)) =>
         return refuse(403, "session_limit_reached", "limitMinutes" -> limit, "usedMinutes" -> used)
       case Right(MayPlay.Refused(reason, _, _, _)) => return refuse(403, "account_restricted", "reason" -> reason)
-      case Right(MayPlay.Allowed(_, _))            => ()
+      case Right(MayPlay.Allowed(_, _, daily))     => daily
 
     // The game by provider and code (FR-008): the provider named, else the catalogue's, else the one configured.
     val named = node.text("provider")
@@ -79,7 +80,9 @@ final class Launch(ctx: Context):
 
     val token  = UUID.randomUUID().toString
     val ticket = ctx.components.forKeyValueEntity(EntityId(token))
-    ticket.call(Ticket.issue).invoke(IssueTicket(provider, playerId, gameId, game.flatMap(_.fields.map(_.category)), "", currency, grant, demo, ctx.now())): Unit
+    // The ticket carries the kind of game a brand sets a contribution rate for, not the provider's category (spec 034 FR-010).
+    val kind = game.flatMap(_.fields).flatMap(f => ContributionKind.of(f.category))
+    ticket.call(Ticket.issue).invoke(IssueTicket(provider, playerId, gameId, kind, "", currency, grant, demo, ctx.now())): Unit
 
     val request = LaunchRequest(
       gameCode = gameId, currency = currency, token = token, playerId = playerId, funMode = demo, siteId = configuration.site,
@@ -87,7 +90,7 @@ final class Launch(ctx: Context):
       defaultCurrency = profile.flatMap(_.defaultCurrency).getOrElse(currency), regCountry = profile.flatMap(_.country).map(_.toUpperCase).getOrElse(""),
       jurisdiction = configuration.jurisdiction, birthDate = profile.flatMap(_.dateOfBirth).getOrElse(""),
       regDate = profile.flatMap(_.registeredAt).map(Callbacks.calendarDay).getOrElse(""),
-      betLimits = BetLimits.band(profile.flatMap(_.dailyDepositLimit), Currency.unsafe(currency))
+      betLimits = BetLimits.band(dailyDepositLimits.get(currency), Currency.unsafe(currency))
     )
     adapter.launch(configuration, request) match
       case Left(error) =>

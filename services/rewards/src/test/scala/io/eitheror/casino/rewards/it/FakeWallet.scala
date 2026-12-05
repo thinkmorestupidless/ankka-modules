@@ -30,7 +30,7 @@ final class FakeWallet(brand: String) extends FakeServer():
   /** The answer for the call keyed `key`, whatever the route. */
   def answerFor(key: String, answer: Answer): Unit = scripted.update(key, answer)
   /** The answer for every call to a route: `awards`, `awards/forfeit`, `awards/cancel`, `awards/close-pending-cap`,
-   * `awards/switch`, `provider-credits`, `restricted-funds`, `balance`. */
+   * `awards/switch`, `provider-credits`, `restricted-funds`. */
   def routeAnswer(route: String, answer: Answer): Unit = byRoute.update(route, answer)
   def clearRoute(route: String): Unit                  = byRoute.remove(route): Unit
   def realFor(player: String, currency: String, amount: Long): Unit = real.update((player, currency), amount)
@@ -74,7 +74,6 @@ final class FakeWallet(brand: String) extends FakeServer():
         byRoute.get(route).getOrElse {
           (r.method, route) match
             case ("GET", "restricted-funds") => Answer.ok(restricted(player, currency))
-            case ("GET", "balance")          => Answer.ok(balance(player, currency))
             case ("POST", _) =>
               val body = r.json.collect { case o: ObjectNode => o }.getOrElse(Json.obj())
               body.text("key") match
@@ -161,11 +160,6 @@ final class FakeWallet(brand: String) extends FakeServer():
         "wageringRequirement" -> r.requirement, "releaseProgress" -> 0L, "maxConvertible" -> r.maxWin.getOrElse(r.amount))
     }
     Json.obj("records" -> Json.arr(rs*), "headline" -> rs.headOption, "restrictedBalance" -> open(player, currency).map(_.amount).sum)
-
-  private def balance(player: String, currency: String): ObjectNode =
-    val primary = open(player, currency).sortBy(-_.priority).headOption
-    Json.obj("realBalance" -> real.getOrElse((player, currency), 0L), "restrictedBalance" -> open(player, currency).map(_.amount).sum,
-      "currency" -> currency, "primary" -> primary.map(p => Json.obj("recordId" -> p.grantRef, "grantRef" -> p.grantRef)))
 
 object FakeWallet:
   /** The keys the wallet remembers (spec Dependencies). */

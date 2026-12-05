@@ -6,7 +6,8 @@ A `{brand}` other than the slug is `404 wrong_brand` (spec 001).
 
 ## `SendEndpoint`: `/v1/casino/brands/<slug>/engagement`
 
-ACL `Routes.service()` (the brand's own services); the erasure route `Routes.playersOnly`.
+ACL `Acl.DenyAll`; `/sends` and the erasure route `Routes.playersOnly` (amended by spec 034, 2026-12-05;
+its FR-011).
 
 | Method and path | Body | Answer | Refusals |
 |---|---|---|---|

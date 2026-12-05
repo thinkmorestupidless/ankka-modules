@@ -51,6 +51,10 @@ export interface Payment {
   readonly cryptoCurrency?: string;
   readonly validUntil?: string;
   readonly failureCode?: string;
+  /** `refused` when the brand's wallet refused to credit the captured deposit finally (spec 034 FR-004). */
+  readonly credit?: string;
+  /** The wallet's code for that refusal. */
+  readonly creditReason?: string;
 }
 
 export interface Balance {
@@ -76,6 +80,8 @@ const payment = (p: shapes.WirePayment): Payment => ({
   ...(typeof p.cryptoCurrency === "string" ? { cryptoCurrency: p.cryptoCurrency } : {}),
   ...(typeof p.validUntil === "string" ? { validUntil: p.validUntil } : {}),
   ...(typeof p.failureCode === "string" ? { failureCode: p.failureCode } : {}),
+  ...(typeof p.credit === "string" ? { credit: p.credit } : {}),
+  ...(typeof p.creditReason === "string" ? { creditReason: p.creditReason } : {}),
 });
 
 const customer: Record<keyof CustomerDetails, string> = {

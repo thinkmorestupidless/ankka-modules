@@ -121,11 +121,15 @@ each with `actor`. Deploy with no draft is `400 NO_DRAFT`; retire with nothing l
 | variance | Option[Variance(kind, receivedCryptoAmount?, receivedConvertAmount?, receivedConvertCurrency?)] | |
 | waitingReason | Option[String] | set when the deadline passed with the outcome undelivered (FR-020) |
 | credit | Option[Credit(status: `credited` \| `refused`, attempts, lastAnswer, remaining?, at)] | FR-021, FR-023 |
+| abandonedAt | Option[Instant] | when the player abandoned, once; the payment stays open (spec 034 FR-001) |
+| supersededStatus, supersededFailureCode, supersededFailureReason, supersededAt | Option | the failure or expiry a later capture superseded (spec 034 FR-002) |
 
 Events: `Initiated`, `Captured(at, variance?, creditedAmount)`, `Credited(txnId, at)`,
 `CreditRefused(code, message, remaining?, at)`, `CreditAttempted(answer)`, `Failed(code, reason,
-crypto received?, at)`, `Expired(at)`, `Waiting(reason, at)`. Terminal: `captured`, `failed`,
-`expired`; a command on a terminal payment records nothing and answers the state (FR-019). The
+crypto received?, at)`, `Expired(at)`, `Waiting(reason, at)`, `Abandoned(at)` (spec 034). Terminal:
+`captured`, `failed`, `expired`; a command on a terminal payment records nothing and answers the
+state (FR-019), except a capture on a failed or expired payment, which supersedes it (amended by spec
+034, 2026-12-05). The
 read (FR-017) answers `COMPLETED` / `FAILED` / `EXPIRED` / the stored status, and a non-terminal
 payment past its deadline as `EXPIRED` with "Payment not completed" before any timer fired.
 
@@ -146,16 +150,17 @@ Option[String]`.
 | `new` | `start(submit)` | `initiate` |
 | `initiate` done | — | `await-outcome`, paused until the deadline |
 | `awaiting` | `capture(c)` | `credit` (or `captured-no-brand`, end, when the sub-brand names no brand) |
-| `awaiting` | `fail(f)` / `abandon` | `failed`, end |
+| `awaiting` | `fail(f)` | `failed`, paused (not end; spec 034) |
 | `awaiting` | the deadline | `expire` |
 | `expire`: session undelivered | — | `waiting`; paused another deadline → `expire` |
-| `expire`: resolved or unknown | — | `expired`, end |
-| `waiting` | `capture` / `fail` / `abandon` | as from `awaiting` |
+| `expire`: resolved or unknown | — | `expired`, paused (spec 034) |
+| `waiting` | `capture` / `fail` | as from `awaiting` |
+| `failed` \| `expired` | `capture` | `record-capture` → `credit` (spec 034 FR-002) |
 | `credit`: wallet answered | — | `credited`, end |
 | `credit`: wallet unreachable, 5xx, `OUTCOME_PENDING` | — | `credit-wait`, paused `min(30 s, 1 s · 2^attempts)` → `credit` |
 | `credit`: a final refusal | — | `credit-refused`, end |
 | `credit-refused` | `retry` (an operator) | `credit` |
-| any terminal | `capture` / `fail` / `abandon` | unchanged; the command answers the state |
+| `captured`, `credit-refused`, `captured-no-brand` | `capture` / `fail` | unchanged; the command answers the state (amended by spec 034, 2026-12-05; an abandon is recorded on the `Payment`, not sent to the workflow) |
 
 `start` on a started workflow is `Conflict`. Every step records its decision on the `Payment`
 before transitioning. `initiate` is idempotent at the gateway by the payment id (005 FR-008).
@@ -187,7 +192,7 @@ before transitioning. `initiate` is idempotent at the gateway by the payment id 
 |---|---|---|
 | `KeyIndexer` | `SubBrand` events | writes `MerchantKeyIndex` for `KeyGenerated`, `KeyDisabled` |
 | `MerchantFacts` | `SubBrand` events | publishes `merchant_key_issued`, `merchant_key_deactivated` on `payments.merchants` |
-| `OutcomeReporter` | `Payment` events | calls the brand wallet's outcome route for `Initiated`, `Failed`, `Expired` and the abandon (a `Failed` with code `player_abandoned` reported as `abandoned`), keyed `<paymentId>/<outcome>`, with the provider; skipped for a payment with no brand (R7) |
+| `OutcomeReporter` | `Payment` events | calls the brand wallet's outcome route for `Initiated`, `Failed`, `Expired` and the abandon (a `Failed` with code `player_abandoned` reported as `abandoned`), keyed `<paymentId>/<outcome>`, with the provider; skipped for a payment with no brand (R7); `Abandoned` reports nothing (spec 034) |
 | `AuditFacts` | the events of `Holding`, `Company`, `SubBrand`, `Terminal`, `RoutingTree`, `Operator`, `Payment` | publishes `audit_record` on `platform.audit` (R13) |
 
 ## Timed actions

@@ -10,7 +10,7 @@ transaction id). These are the additions (FR-011; spec 001 FR-013: additive only
 |---|---|
 | Seven families extending `MoneyTransactionsFact` (below) | `contract.facts.MoneyTransactions`; `families` gains seven `FamilyDef.of` |
 | `sealed trait AccountFact extends Fact` (`accountKind`, `accountName`, `currency`, `transactionId`, `balanceAfter: SignedMinorUnits`, `creditLine: MinorUnits`, `occurredAt`; `key = s"$accountKind/$accountName/${currency.code}"`) with one family, `account_adjusted` | the same file; `families` gains it, so the schema's union holds eight more |
-| `Routes.serviceNamed(grantedRoute: Option[GrantTarget.Route] = None): Acl` | `contract.access.Routes`: `Routes.service`'s admission as `Acl.Authenticate`, principal `service:<project>/<name>` for an in-project caller and the grant's principal for a grantee |
+| `Routes.serviceNamed(project, names, grantedRoute: Option[GrantTarget.Route]): Acl` (amended by spec 034, 2026-12-05) | `contract.access.Routes`: the named services of the project and the route's grantees, as `Acl.Authenticate`, principal `service:<project>/<name>` for an in-project caller and the grant's principal for a grantee |
 | rows in `contract/access/routes.md` | [routes.md](routes.md) |
 
 `just schemas` regenerates `contract/schemas/money.transactions.v1.json`; `SchemaDriftSuite` fails

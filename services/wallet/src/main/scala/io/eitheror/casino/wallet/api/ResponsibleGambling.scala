@@ -21,18 +21,49 @@ enum RgAnswer:
   case Locked(reason: String)
   case Excluded
   case CoolingOff(endsAt: Option[String])
-  case OverLimit(period: String, limit: Long, used: Long, remaining: Long)
+  /** `captured`: what the brand does with a deposit the provider has captured over the limit, `credit` or `refuse` (034 FR-004). */
+  case OverLimit(period: String, limit: Long, used: Long, remaining: Long, captured: String = RgAnswer.Credit)
   case Unavailable(reason: String)
+
+object RgAnswer:
+  val Credit = "credit"
+  val Refuse = "refuse"
 
 /** The wire of the two checks; spec 010 serves them (contracts/routes.md, "Calls the wallet makes"). */
 final case class MayBetRequest(playerId: String, currency: String, amount: Long)
 final case class MayDepositRequest(playerId: String, currency: String, amount: Long, last24h: Long, last7d: Long, last30d: Long)
 final case class RgDecision(decision: String, reason: Option[String] = None, endsAt: Option[String] = None,
-    period: Option[String] = None, limit: Option[Long] = None, used: Option[Long] = None, remaining: Option[Long] = None)
+    period: Option[String] = None, limit: Option[Long] = None, used: Option[Long] = None, remaining: Option[Long] = None,
+    captured: Option[String] = None)
+
+/**
+ * The case the wallet asks for after a captured deposit's outcome (034 FR-004, FR-017; spec 034 contracts/wire.md):
+ * `reason` is `over_limit`, `cooling_off` or `excluded`; a limit's figures with `over_limit`.
+ */
+final case class DepositCaseRequest(playerId: String, paymentId: String, currency: String, amount: Long, reason: String,
+    credited: Boolean, period: Option[String] = None, limit: Option[Long] = None, used: Option[Long] = None)
+
+/**
+ * What came of asking for a deposit's case (034 FR-004): opened (responsible gambling answers the existing
+ * case for a payment it has seen, so a repeat is opened too), refused with a status, or not answered.
+ */
+enum CaseAnswer:
+  case Opened
+  case Refused(status: Int)
+  case Unanswered(reason: String)
+
+  /** For the log: the status, or why there was none. */
+  def describe: String = this match
+    case Opened             => "opened"
+    case Refused(status)    => s"status $status"
+    case Unanswered(reason) => s"unanswered ($reason)"
 
 trait ResponsibleGambling:
   def mayBet(playerId: String, currency: String, amount: Long): RgAnswer
   def mayDeposit(playerId: String, currency: String, amount: Long, sums: DepositSums): RgAnswer
+
+  /** Opens the payment's case, once per payment at responsible gambling; `Opened` only on a 2xx. */
+  def openDepositCase(request: DepositCaseRequest): CaseAnswer
 
 object ResponsibleGambling:
   val ServiceName = "responsible-gambling"
@@ -50,9 +81,11 @@ object ResponsibleGambling:
   given JsonValueCodec[MayBetRequest]     = Codecs.make[MayBetRequest]
   given JsonValueCodec[MayDepositRequest] = Codecs.make[MayDepositRequest]
   given JsonValueCodec[RgDecision]        = Codecs.make[RgDecision]
+  given JsonValueCodec[DepositCaseRequest] = Codecs.make[DepositCaseRequest]
 
   def mayBetPath(brand: String): String     = s"/v1/casino/brands/$brand/rg/may-bet"
   def mayDepositPath(brand: String): String = s"/v1/casino/brands/$brand/rg/may-deposit"
+  def depositCasesPath(brand: String): String = s"/v1/casino/brands/$brand/rg/deposit-cases"
 
   /** An answer as the wallet reads it; anything it cannot read is unavailable. */
   def read(decision: RgDecision): RgAnswer = decision.decision match
@@ -62,7 +95,10 @@ object ResponsibleGambling:
     case "cooling_off" => RgAnswer.CoolingOff(decision.endsAt)
     case "over_limit" =>
       (decision.limit, decision.used, decision.remaining) match
-        case (Some(l), Some(u), Some(r)) => RgAnswer.OverLimit(decision.period.getOrElse(""), l, u, r)
+        case (Some(l), Some(u), Some(r)) =>
+          // Only `refuse` refuses a captured deposit; absent, or a word the wallet does not know, credits (034 FR-004).
+          RgAnswer.OverLimit(decision.period.getOrElse(""), l, u, r,
+            if decision.captured.contains(RgAnswer.Refuse) then RgAnswer.Refuse else RgAnswer.Credit)
         case _                           => RgAnswer.Unavailable("an over-limit answer without its figures")
     case other => RgAnswer.Unavailable(s"an answer the wallet does not know: '$other'")
 
@@ -89,6 +125,16 @@ object ResponsibleGambling:
       def mayDeposit(playerId: String, currency: String, amount: Long, sums: DepositSums): RgAnswer =
         ask(mayDepositPath(brand), writeToArray(MayDepositRequest(playerId, currency, amount, sums.last24h, sums.last7d, sums.last30d)))
 
+      def openDepositCase(request: DepositCaseRequest): CaseAnswer =
+        try
+          val status = services(ServiceName).request("POST", depositCasesPath(brand), Some(writeToArray(request)), Some("application/json")).status
+          if status / 100 == 2 then CaseAnswer.Opened else CaseAnswer.Refused(status)
+        catch
+          case e: ServiceUnanswered       => CaseAnswer.Unanswered(e.reason)
+          case e: ServiceUnresolvable     => CaseAnswer.Unanswered(e.reason)
+          case e: ServiceIdentityMismatch => CaseAnswer.Unanswered(e.detail)
+          case NonFatal(e)                => CaseAnswer.Unanswered(Option(e.getMessage).getOrElse(e.getClass.getSimpleName))
+
   /** The refusal code, message and named figures of a refusing answer (FR-007a, FR-022; contracts/wire.md). */
   def refusal(answer: RgAnswer): Option[(String, String, Map[String, String])] = answer match
     case RgAnswer.Allowed           => None
@@ -96,7 +142,7 @@ object ResponsibleGambling:
     case RgAnswer.Excluded          => Some(("EXCLUDED", "Player is excluded", Map.empty))
     case RgAnswer.CoolingOff(endsAt) =>
       Some(("COOLING_OFF", endsAt.fold("Player is cooling off")(e => s"Player is cooling off until $e"), endsAt.map("endsAt" -> _).toMap))
-    case RgAnswer.OverLimit(period, limit, used, remaining) =>
+    case RgAnswer.OverLimit(period, limit, used, remaining, _) =>
       Some(("OVER_LIMIT", s"Deposit exceeds the $period limit of $limit",
         Map("period" -> period, "limit" -> limit.toString, "used" -> used.toString, "remaining" -> remaining.toString)))
     case RgAnswer.Unavailable(_) => Some(("RG_UNAVAILABLE", "Responsible gambling check unavailable", Map.empty))

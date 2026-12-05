@@ -64,7 +64,8 @@ class ManifestSuite extends munit.FunSuite:
     assertEquals(gateway.env.get("PUBLIC_URL"), Some("setting:PSP_GATEWAY_PUBLIC_URL"))
     assert(gateway.env.contains("PROVIDER_TIMEOUT") && gateway.env.contains("REDRIVE_INTERVAL"))
     // dev-kind names every one at psp-stub; gke names none, so a production installation refuses by name
-    val devKind = Render.settingUses(manifest, Some(Fixtures.devKind)).filter(_.service == "psp-gateway")
+    // spec 034 FR-013: Gigadat's source addresses are empty on dev-kind, which turns the check off
+    val devKind = Render.settingUses(manifest, Some(Fixtures.devKind)).filter(u => u.service == "psp-gateway" && u.setting != "GIGADAT_WEBHOOK_SOURCE_IPS")
     assert(devKind.forall(_.value.isDefined), devKind.filter(_.value.isEmpty).map(_.setting).mkString(", "))
     val gke = Installation.load(Fixtures.root, "gke").fold(e => throw AssertionError(e), identity)
     val onGke = Render.settingUses(manifest, Some(gke)).filter(u => urls.contains(u.setting))

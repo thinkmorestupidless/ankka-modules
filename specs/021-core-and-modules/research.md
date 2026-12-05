@@ -129,6 +129,10 @@ unreported, applies nothing of the core on a real-money brand, which is the safe
 The modules tool stays as strict as the agent (decided 2026-10-22, round 2): ankka 057 (in
 flight) reports `broker` and `retention`; `erasure` stays "not stated" until ankka spec 042, so a
 real-money brand cannot be applied through the vendor until then.
+Beside the core's `requires[]`, the tool evaluates two conditions from the overlay's settings that no
+installation fact reports (spec 034 R4, R12): the payment provider's source addresses and the test
+address. The vendor's agent does not, so a real-money brand is applied with the tool until
+ankka-vendor takes module-declared conditions (amended by spec 034, 2026-12-05).
 
 **Alternatives**: the gate at `values push` (bypassable by a direct values write; a file, not the
 installation); a fitness route in the `tools` project (a service to read a file).

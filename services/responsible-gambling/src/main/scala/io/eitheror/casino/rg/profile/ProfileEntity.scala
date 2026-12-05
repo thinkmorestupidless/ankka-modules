@@ -213,6 +213,23 @@ final class ProfileEntity(@scala.annotation.unused context: EventSourcedEntityCo
         notes = Vector(CaseNote(c.at, c.operatorId, Personal(c.note))).filter(_.text.reveal.trim.nonEmpty))
       effects.persist(CaseOpened(c.playerId, rgCase, actor, c.at)).thenReply(answer(Some(rgCase.caseId)))
 
+  /**
+   * A captured deposit's case, opened by the system (034 FR-004, FR-017): its id is the payment's, derived, so a
+   * second ask for the same payment replies the case it opened and persists nothing. Neither type has an end.
+   */
+  def openDepositCase(c: OpenDepositCase): Effect[ProfileAnswer] =
+    RgCase.DepositReasons.get(c.reason) match
+      case None => refuse("invalid_reason")
+      case Some(caseType) =>
+        val id = depositCaseId(c.paymentId)
+        if currentState.caseOf(id).isDefined then effects.reply(ProfileAnswer(currentState, None, Some(id)))
+        else
+          val overLimit = c.reason == "over_limit"
+          val rgCase = RgCase(id, caseType, Actor.System.kind, RgCase.Open, c.at,
+            limitValue = c.limit.filter(_ => overLimit), period = c.period.filter(_ => overLimit),
+            paymentId = Some(c.paymentId), amount = Some(c.amount), currency = Some(c.currency), credited = Some(c.credited))
+          effects.persist(CaseOpened(c.playerId, rgCase, Actor.System, c.at)).thenReply(answer(Some(id)))
+
   def noteCase(c: NoteCase): Effect[ProfileAnswer] =
     currentState.caseOf(c.caseId) match
       case None => refuse("case_not_found")
@@ -252,6 +269,10 @@ object ProfileEntity
 
   private[profile] def trigger(actor: Actor): String = actor.kind
 
+  /** A deposit's case id, from its payment id; not the payment id itself, as case ids are path segments. */
+  def depositCaseId(paymentId: String): String =
+    UUID.nameUUIDFromBytes(s"deposit-case/$paymentId".getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString
+
   given Serializer[ProfileState]    = RgCodecs.serializer[ProfileState]("profile-reply")
   given Serializer[ProfileAnswer]   = RgCodecs.serializer[ProfileAnswer]("profile-answer")
   given Serializer[SetLimit]        = RgCodecs.serializer[SetLimit]("set-limit")
@@ -267,6 +288,7 @@ object ProfileEntity
   given Serializer[SetRealityCheck] = RgCodecs.serializer[SetRealityCheck]("set-reality-check")
   given Serializer[Acknowledge]     = RgCodecs.serializer[Acknowledge]("acknowledge")
   given Serializer[OpenCase]        = RgCodecs.serializer[OpenCase]("open-case")
+  given Serializer[OpenDepositCase] = RgCodecs.serializer[OpenDepositCase]("open-deposit-case")
   given Serializer[NoteCase]        = RgCodecs.serializer[NoteCase]("note-case")
   given Serializer[CloseCase]       = RgCodecs.serializer[CloseCase]("close-case")
   given Serializer[RecordThirdParty] = RgCodecs.serializer[RecordThirdParty]("record-third-party")
@@ -287,6 +309,7 @@ object ProfileEntity
   val setRealityCheck  = command("set-reality-check")(_.setRealityCheck)
   val acknowledge      = command("acknowledge")(_.acknowledge)
   val openCase         = command("open-case")(_.openCase)
+  val openDepositCase  = command("open-deposit-case")(_.openDepositCase)
   val noteCase         = command("note-case")(_.noteCase)
   val closeCase        = command("close-case")(_.closeCase)
   val recordThirdParty = command("record-third-party")(_.recordThirdParty)
@@ -326,11 +349,14 @@ object History:
       case RgCase.SelfExclusion => "self_exclusion_applied"
       case RgCase.CoolOff       => "cooling_off_applied"
       case other                => s"${other}_case_opened"
-    val description = c.caseType match
-      case RgCase.SelfExclusion if c.trigger == Actor.ThirdParty.kind => "Self-exclusion reported by a third party"
-      case RgCase.SelfExclusion => c.closesAt.fold("Permanent self-exclusion applied")(u => s"Self-exclusion applied until $u")
-      case RgCase.CoolOff       => s"Cooling-off period applied${c.closesAt.fold("")(u => s" until $u")}"
-      case other                => s"RG case opened: $other"
+    val description = (c.caseType, c.paymentId) match
+      case (RgCase.SelfExclusion, _) if c.trigger == Actor.ThirdParty.kind => "Self-exclusion reported by a third party"
+      case (RgCase.SelfExclusion, _) => c.closesAt.fold("Permanent self-exclusion applied")(u => s"Self-exclusion applied until $u")
+      case (RgCase.CoolOff, _)       => s"Cooling-off period applied${c.closesAt.fold("")(u => s" until $u")}"
+      case (RgCase.DepositLimit, Some(payment)) =>
+        s"Deposit $payment captured over the ${c.period.getOrElse("")} deposit limit: ${if c.credited.contains(true) then "credited" else "not credited"}"
+      case (RgCase.DepositRefused, payment) => s"Deposit ${payment.getOrElse("")} captured while on a break or excluded: not credited"
+      case (other, _)                => s"RG case opened: $other"
     HistoryEntry(eventType, None, None, c.closesAt.map(_.toString), actor.kind, c.openedAt, description)
 
   def closed(caseType: String, reason: String): String = s"${caseName(caseType).replace('_', ' ').capitalize} case closed: $reason"

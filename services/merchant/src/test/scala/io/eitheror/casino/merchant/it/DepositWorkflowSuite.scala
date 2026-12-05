@@ -147,15 +147,111 @@ class DepositWorkflowSuite extends SharedKitSuite:
     assertNotEquals(kit.paymentState(id).status, Status.Expired)
   }
 
-  test("a player abandoning with the cashier ticket fails the payment as abandoned") {
-    val r     = kit.subBrand()
-    val s     = kit.session(r)
-    val token = s.str("session_token")
+  private def abandon(token: String): Reply = kit.request("POST", s"/v1/cashier/sessions/$token/abandon", None, kit.asIngest)
+
+  /** A payment the player has abandoned: its session's token and its id. */
+  private def abandoned(r: Ready): (String, String) =
+    val token = kit.session(r).str("session_token")
     val id    = kit.submit(token).str("paymentId")
-    val a     = kit.request("POST", s"/v1/cashier/sessions/$token/abandon", None, kit.asIngest)
+    assertEquals(abandon(token).status, 200)
+    (token, id)
+
+  test("a player abandoning with the cashier ticket leaves the payment open with the time it was abandoned, and reports no outcome (spec 034 FR-001)") {
+    val r     = kit.subBrand()
+    val token = kit.session(r).str("session_token")
+    val id    = kit.submit(token).str("paymentId")
+    val a     = abandon(token)
     assertEquals(a.status, 200, a.text)
-    assertEquals(a.str("status"), "FAILED")
-    assertEquals((kit.paymentState(id).failureCode, kit.paymentState(id).failureReason), (Some("player_abandoned"), Some("Payment not completed")))
+    assertEquals(a.str("status"), Status.AwaitingRedirect, a.text)
+    assert(a.str("abandonedAt").nonEmpty, a.text)
+    val st = kit.paymentState(id)
+    assertEquals((st.status, st.failureCode, st.failureReason), (Status.AwaitingRedirect, None, None))
+    assertEquals(kit.flow(id).status, DepositFlow.Awaiting)
+    val first = kit.read(id).str("abandonedAt")
+    assertEquals(abandon(token).status, 200, "a second abandon is answered")
+    assertEquals(kit.read(id).str("abandonedAt"), first, "and keeps the first time")
+    kit.eventually("initiated reported")(kit.wallet.reported.find(r => r.paymentId == id && r.outcome == "initiated")): Unit
+    Thread.sleep(500)
+    assertEquals(kit.wallet.reported.filter(_.paymentId == id).map(_.outcome), Vector("initiated"), "no outcome reaches the brand")
+  }
+
+  test("a capture for an abandoned payment captures it and credits the wallet once under the payment id (spec 034 FR-002)") {
+    val r       = kit.subBrand()
+    val (_, id) = abandoned(r)
+    val c       = kit.capture(id)
+    assertEquals(c.status, 200, c.text)
+    assertEquals(kit.paymentState(id).status, Status.Captured)
+    assertEquals(kit.wallet.depositsOf(id).size, 1)
+    assertEquals(kit.wallet.depositsOf(id).head.json.get.textOr("paymentId", ""), id)
+  }
+
+  /** A payment ended as `ended` says: failed by the gateway with a code and reason, or expired at its deadline. */
+  private def ended(r: Ready, ended: String): String =
+    if ended == "failed" then
+      val id = kit.payment(r)
+      assertEquals(kit.fail(id, "failureCode" -> "05", "failureReason" -> "Do not honour").status, 200)
+      id
+    else
+      val id = kit.payment(r)
+      kit.gateway.session(id, io.eitheror.casino.merchant.it.FakeGateway.Session.Resolved)
+      kit.eventually(s"$id expired")(Option(kit.paymentState(id)).filter(_.status == Status.Expired)): Unit
+      kit.eventually(s"$id's workflow expired")(Option(kit.flow(id)).filter(_.status == DepositFlow.Expired)): Unit
+      id
+
+  for (status, code, reason) <- Vector(("failed", Some("05"), "Do not honour"), ("expired", None, "Payment not completed")) do
+    test(s"a capture for a $status payment credits once, reads with what it superseded, and a repeat and a later failure change nothing (spec 034 FR-002)") {
+      if status == "expired" then shortDeadline()
+      val r  = kit.subBrand()
+      val id = ended(r, status)
+      val c  = kit.capture(id)
+      assertEquals(c.status, 200, c.text)
+      val st = kit.paymentState(id)
+      assertEquals((st.status, st.failureCode, st.failureReason, st.failedAt, st.expiredAt), (Status.Captured, None, None, None, None))
+      assertEquals(st.credit.map(_.status), Some(CreditState.Credited))
+      assertEquals(kit.wallet.depositsOf(id).size, 1)
+      val read = kit.read(id)
+      assertEquals((read.str("status"), read.str("supersededStatus"), read.str("supersededFailureCode"), read.str("supersededFailureReason"), read.str("failureCode")),
+        ("COMPLETED", status, code.getOrElse(""), reason, ""), read.text)
+      assertEquals(kit.capture(id).status, 200, "the same capture again is a repeat")
+      assertEquals(kit.fail(id, "failureCode" -> "late").status, 200, "a failure after the capture is acknowledged")
+      val after = kit.paymentState(id)
+      assertEquals((after.status, after.failureCode), (Status.Captured, None))
+      assertEquals(kit.wallet.depositsOf(id).size, 1, "the wallet was called once")
+    }
+
+  test("a capture superseding a failure while the wallet is down waits, and credits once when it returns (spec 034 R2)") {
+    val r  = kit.subBrand()
+    val id = ended(r, "failed")
+    kit.wallet.down = true
+    val c = kit.capture(id)
+    assertEquals((c.status, c.str("error")), (503, "OUTCOME_PENDING"))
+    kit.eventually("waiting")(Option(kit.flow(id)).filter(f => f.status == DepositFlow.CreditWaiting && f.attempts >= 2)): Unit
+    kit.wallet.down = false
+    kit.eventually("credited")(Option(kit.flow(id)).filter(_.status == DepositFlow.Credited)): Unit
+    assertEquals(kit.wallet.depositCount("acme", kit.paymentState(id).opened.get.playerId, "EUR"), 1)
+  }
+
+  test("a capture for a charged-back payment supersedes nothing and credits nothing more (spec 034 FR-002)") {
+    val r  = kit.subBrand()
+    val id = kit.payment(r)
+    assertEquals(kit.capture(id).status, 200)
+    assertEquals(kit.dispute(id, "outcome" -> "dispute_opened", "reason" -> "chargeback").status, 200)
+    assertEquals(kit.dispute(id, "outcome" -> "dispute_closed", "disputeOutcome" -> "lost").status, 200)
+    assertEquals(kit.capture(id).status, 200)
+    val st = kit.paymentState(id)
+    assertEquals((st.status, kit.read(id).str("supersededStatus")), (Status.Captured, ""))
+    assertEquals(kit.wallet.depositsOf(id).size, 1)
+  }
+
+  test("an abandoned payment whose provider never answers expires at its deadline (spec 034 FR-001)") {
+    shortDeadline()
+    val r       = kit.subBrand()
+    val (_, id) = abandoned(r)
+    kit.gateway.session(id, io.eitheror.casino.merchant.it.FakeGateway.Session.Resolved)
+    val st = kit.eventually("expired")(Option(kit.paymentState(id)).filter(_.status == Status.Expired))
+    assertEquals(st.failureReason, Some("Payment not completed"))
+    assert(kit.read(id).str("abandonedAt").nonEmpty)
+    kit.eventually("expired reported")(kit.wallet.reported.find(r => r.paymentId == id && r.outcome == "expired")): Unit
   }
 
   for arrival <- Vector("a failure", "an expiry", "an abandon") do
@@ -174,7 +270,7 @@ class DepositWorkflowSuite extends SharedKitSuite:
       assertEquals(kit.paymentState(id).failureCode, None)
     }
 
-  test("a capture and a failure sent together leave exactly one recorded") {
+  test("a capture and a failure sent together leave the payment captured and credited once (spec 034 FR-002)") {
     val r  = kit.subBrand()
     val id = kit.payment(r)
     val both = Vector(
@@ -183,8 +279,8 @@ class DepositWorkflowSuite extends SharedKitSuite:
     ).map(_.get())
     assert(both.forall(_.status == 200), both.toString)
     val st = kit.paymentState(id)
-    assert(st.status == Status.Captured && st.failureCode.isEmpty || st.status == Status.Failed && st.capturedAt.isEmpty, st.toString)
-    assertEquals(kit.wallet.depositsOf(id).size, if st.status == Status.Captured then 1 else 0)
+    assertEquals((st.status, st.failureCode), (Status.Captured, None), st.toString)
+    assertEquals(kit.wallet.depositsOf(id).size, 1)
   }
 
   test("a payment in flight whose merchant key is disabled still captures and credits (Edge cases)") {

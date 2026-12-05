@@ -69,7 +69,7 @@ amount, a defect).
 | To | Route | From |
 |---|---|---|
 | `wallet` | `POST W/awards`, `/awards/forfeit`, `/awards/cancel`, `/awards/close-pending-cap`, `/awards/switch`, `/provider-credits` | `WalletStep` (research R5) |
-| `wallet` | `GET W/restricted-funds`, `GET W/balance` | the evaluator's open count; `state`, `cancel` answers |
+| `wallet` | `GET W/restricted-funds` | the evaluator's open count; `state`, `cancel` answers (`GET W/balance` dropped: nothing called it, and the wallet admits only game-provider and support-agent there; amended by spec 034, 2026-12-05) |
 | `game-provider` | `POST …/game-provider/st8/players/{playerId}/known`, `POST …/bonuses`, `GET …/bonuses/{grantId}`, `POST …/bonuses/{grantId}/cancel` | `FreeRounds` |
 | `game-provider` | `GET …/spin-values`, `GET …/games/{gameCode}` (G1) | offer create and edit, free-rounds grants, the spin-values read |
 | `players` | `GET …/players/config/brand-config` | the detection switch (research R9) |

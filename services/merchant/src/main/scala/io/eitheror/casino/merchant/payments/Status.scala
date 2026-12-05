@@ -15,6 +15,9 @@ object Status:
 
   val Terminal: Set[String] = Set(Captured, Failed, Expired)
 
+  /** The ended statuses a later capture supersedes (spec 034 FR-002, the original's `SupersedableStatuses`). */
+  val Supersedable: Set[String] = Set(Failed, Expired)
+
   def isTerminal(status: String): Boolean = Terminal.contains(status)
 
   def toApi(status: String): String = status match
