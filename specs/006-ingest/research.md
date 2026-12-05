@@ -272,7 +272,8 @@ gateway), not a workaround here.
   about the player. Taking the entry the installation's gateway appended (the last) would trust only
   the gateway, at the cost of the player's address behind the brand's proxy. Recommended: keep the first
   entry, since the brand's proxy is the only caller the edge serves, and have the proxy set the header
-  rather than append to the player's.
+  rather than append to the player's. Closed by spec 034 R12 (2026-12-05): the last entry, the one
+  the installation's edge appended; a caller that knows the player's address states it as `customerIp`.
 - **Header case**: `request.header(name)` is expected to match HTTP's case-insensitivity, as Pekko
   does; *verify at task time*, fallback: look the header up by lower-cased name over all headers.
   *Verified 2026-10-22*: ankka 0.11's `RequestContext.header` compares names case-insensitively, and
