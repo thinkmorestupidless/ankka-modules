@@ -259,6 +259,11 @@ every debit, synchronously. Riding on `may-play` adds no route, no caller and no
 The launch stays a synchronous sequence, not a workflow: before the ticket every step is a read
 that fails closed, no money moves, and the player retries a failed launch.
 
+### F2. The list of recordings to retake lives in `tests/port/README.md` (2026-12-05)
+T059 asked for it in `tests/original/README.md`, but spec 030's FR-044 test holds `tests/original/`
+unchanged on any branch. The list is under *To retake at 3eac7e33a* in `tests/port/README.md`, beside
+the recordings it names, and each recording's parity test names it as a divergence until it is retaken.
+
 ## Follow-ups this spec leaves
 
 - Retaking the original's recordings the wire changes touch (abandon, the payment read, Gigadat's
