@@ -101,3 +101,14 @@ class ClocksSuite extends munit.FunSuite:
 
   test("timers are named by the reward"):
     assertEquals(Clock.values.toVector.map(_.name("r-1")), Vector("pending-r-1", "claim-r-1", "wagering-r-1", "cap-r-1", "rounds-r-1", "provider-r-1", "payment-r-1"))
+
+  test("the provider's clock answers done when telling the reward fails, or starting its payment does (R9)"):
+    import io.eitheror.casino.rewards.clients.{BonusStatus, Called}
+    val finished = Some(Called.Done(BonusStatus.Finished))
+    var paid     = Vector.empty[Payment]
+    ClockTimer.answered("r-1", finished, () => throw IllegalStateException("the entity call failed"), paid :+= _)
+    assertEquals(paid, Vector.empty)
+    ClockTimer.answered("r-1", finished, () => Some(Payment(Destination.RealBalance, 300L)),
+      _ => throw IllegalStateException("the wallet step failed"))
+    ClockTimer.answered("r-1", finished, () => Some(Payment(Destination.RealBalance, 300L)), paid :+= _)
+    assertEquals(paid, Vector(Payment(Destination.RealBalance, 300L)))

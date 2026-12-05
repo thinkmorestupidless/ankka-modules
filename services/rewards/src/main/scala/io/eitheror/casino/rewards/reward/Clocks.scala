@@ -217,14 +217,28 @@ object ClockTimer extends TimedAction.Companion[ClockTimer](ComponentId("reward-
    */
   private[reward] def askProvider(client: ComponentClient, services: ServiceClients, rewardId: String): Unit =
     val settings = RewardsRuntime.settings
-    Bounded.within(settings.requestBound)(RewardsRuntime.gameProvider(services).status(rewardId)) match
+    answered(rewardId, Bounded.within(settings.requestBound)(RewardsRuntime.gameProvider(services).status(rewardId)),
+      () => client.forEventSourcedEntity(EntityId(rewardId)).call(Reward.providerFinished)
+        .invoke(ProviderFinished(RewardsRuntime.now(), settings.finishedGrace)).payment,
+      WalletSteps.current.pay(client, rewardId, _))
+
+  /**
+   * The provider's answer acted on: on `finished`, `finish` tells the reward and `pay` starts the payment it answers.
+   * Neither failing escapes (spec 034 R9: the timer always answers done); the next run is the retry, and the payment's
+   * clock the repair.
+   */
+  private[reward] def answered(rewardId: String, answer: Option[Called[BonusStatus]], finish: () => Option[Payment],
+      pay: Payment => Unit): Unit =
+    answer match
       case Some(Called.Done(BonusStatus.Finished)) =>
-        client.forEventSourcedEntity(EntityId(rewardId)).call(Reward.providerFinished)
-          .invoke(ProviderFinished(RewardsRuntime.now(), settings.finishedGrace)).payment
-          .foreach(p => scala.util.Try(WalletSteps.current.pay(client, rewardId, p)).failed
-            .foreach(e => log.warn(s"free rounds $rewardId: finalised as finished; the payment starts from its clock (${e.getMessage})")))
+        scala.util.Try(finish()) match
+          case scala.util.Failure(e) =>
+            log.warn(s"free rounds $rewardId: finished, but the reward was not told; asked again next run (${e.getMessage})")
+          case scala.util.Success(payment) =>
+            payment.foreach(p => scala.util.Try(pay(p)).failed
+              .foreach(e => log.warn(s"free rounds $rewardId: finalised as finished; the payment starts from its clock (${e.getMessage})")))
       case Some(_) => ()
-      case None    => log.debug(s"free rounds $rewardId: the provider did not answer within ${settings.requestBound}")
+      case None    => log.debug(s"free rounds $rewardId: the provider did not answer within the request bound")
 
 /** A call waited on for at most a bound, on a virtual thread of its own; past it, none, the call left to finish alone. */
 object Bounded:
