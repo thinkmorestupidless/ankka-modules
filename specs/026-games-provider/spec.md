@@ -204,7 +204,7 @@ with the test kit's game; a free round played at a fake brand.
 
 **Acceptance Scenarios**:
 
-- added `features/games/free-rounds.feature`: a bonus created for a registered game is handed to the game and answered active with the count the brand asked
+- added `features/games/free-rounds.feature`: a bonus created for a registered game is handed to the game with the count the brand asked and answered active (renamed by spec 034: ST8's envelope carries no count)
 - added `features/games/free-rounds.feature`: a bonus for an unknown game is answered unknown game
 - added `features/games/free-rounds.feature`: a cancelled bonus is cancelled at the game and answered cancelled
 - added `features/games/free-rounds.feature`: a free round is a debit of zero of kind free debit followed by a credit on the same round

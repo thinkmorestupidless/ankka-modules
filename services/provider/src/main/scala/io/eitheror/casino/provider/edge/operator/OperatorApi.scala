@@ -135,8 +135,8 @@ final class OperatorApi(
         else
           import scala.jdk.CollectionConverters.*
           val instances = Option(node.get("instances")).toVector.flatMap(_.elements().asScala).map { i =>
+            // ST8's envelope carries no remaining count (spec 034 T037, the simulator's recording retaken)
             GoJson.sorted("player" -> Str(St8Protocol.text(i, "player").getOrElse("")),
-              "remaining" -> Num(Option(i.get("remaining")).map(_.asLong()).getOrElse(0L).toString),
               "status" -> Str(St8Protocol.text(i, "status").getOrElse("")))
           }
           Http.json(200, GoJson.sorted("bonus" -> GoJson.sorted("bonus_id" -> Str(bonusId), "instances" -> Arr(instances)), "status" -> Str("ok")))

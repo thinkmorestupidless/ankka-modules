@@ -6,11 +6,11 @@ Feature: Free rounds reach a house provider game as they reach any game provider
   Background:
     Given a house provider serving a brand, with a game service that registered "loteca"
 
-  Scenario: a bonus created for a registered game is handed to the game and answered active with the count the brand asked
+  Scenario: a bonus created for a registered game is handed to the game with the count the brand asked and answered active
     Given a request from the brand to create free rounds on "loteca" for a player, count "1"
     When the house provider receives it
     Then the game service holds one free rounds instance for the player with count "1"
-    And the brand is answered "active" with that count
+    And the brand is answered "active", as ST8 answers, with no count
 
   Scenario: a bonus for an unknown game is answered unknown game
     Given a request from the brand to create free rounds on "scratch", which no game service registered
