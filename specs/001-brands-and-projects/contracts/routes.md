@@ -34,14 +34,14 @@
 | operator | `Routes.operatorMay(slug, permission)` = `Routes.operator(slug)` (issuer `staff`; realm role `brand_<slug>` or `platform_admin`; roles only, never a client-stamped claim, decision 0045) and then one permission per route, held by the bag of one of the token's roles as the brand's `players` keeps them (amended by spec 030 contracts/roles.md) | an operator whose roles name the brand and carry the permission | `403 brand_not_in_roles`; `403 forbidden: the <permission> permission is needed`; `503` until the roles are first read |
 | affiliate | `Routes.affiliate` = issuer `staff`, realm role `affiliate` | an affiliate (programme routes only) | `403 not_affiliate` |
 | partner | `Routes.partner(slug)` = issuer `staff`, realm role `partner_<slug>` (spec 016 FR-015) | a partner's client for this brand | `403 not_partner` |
-| service | `Routes.service(route)` = `Acl.allowCallers(Callers.anyInProject, <the route's grantees>)` | a service of this project; for a granted route, the shared services `contracts/grants.md` names for it | `403` |
+| service | `Routes.serviceOf(names*)`, `Routes.serviceNamed(project, names, grantedRoute)`, `Routes.granted(route)` = `Acl.allowCallers(<the named services of this project>, <the route's grantees>)` | the services of this project the route names; for a granted route, the shared services `contracts/grants.md` names for it; never a caller for being part of the project alone (amended by spec 034 FR-011, 2026-12-05: `Routes.service` is gone, and `contract`'s `ServiceRouteScanSuite` fails on a route that admits by project) | `403` |
 
 - `ANKKA_AUTH_ISSUERS=player,staff` on every brand service; `staff` alone on a shared service.
   Issuer `player` = `<issuerBase>/realms/casino-<slug>`, `staff` = `<issuerBase>/realms/eitheror`;
   JWKS at `<issuer>/protocol/openid-connect/certs`; audience per class as the realm's clients name it.
 - Service-to-service calls carry no token. The caller is its certificate's `ankka://<project>/<service>`.
 - ankka 0.11 has no `Callers.granted` (spec 040 is unbuilt), so a granted route names its grantees
-  from the grants contract; when 040 ships, `Routes.service` adds `Callers.granted` and the list goes.
+  from the grants contract; when 040 ships, the grantee list gives way to `Callers.granted` (amended by spec 034: `Routes.granted` and `serviceNamed` carry it).
 - A player token from another brand's realm is refused 401 by the verifier, which trusts only this
   brand's realm; `wrong_brand` (403) is the refusal for a verified token whose realm is not the brand's.
 - A route with no class is a defect of the service's spec (SC-003); `contract.access` offers no

@@ -13,7 +13,6 @@ class AccessFeatures extends GherkinSuite("features/brands/access.feature"):
     "a payment provider's webhook is served only when its signature verifies" -> "the gateway's suites (spec 005): the route is public and each provider's adapter verifies its own signature",
     "a registration is reported to the brand's player records and to no other part of the brand" -> "the player records' suites (spec 008), with the realm template's audit listener",
     "a part of a brand that faces the internet is refused the wallet's service routes with no sign-in" -> "the wallet's RouteFeatures (spec 034): every service route of the wallet, called as the player site and the backoffice",
-    "no service route admits a caller for being part of the brand alone" -> "ServiceRouteScanSuite (spec 034), until every route names its callers (task T050 binds it here)",
     "an operators' realm refuses further sign-ins after repeated failures and keeps its record of sign-ins for ninety days" -> "the modules tool's RealmSuite (spec 034), over the realm files",
     "a brand's player realm keeps its record of sign-ins for ninety days" -> "the modules tool's RealmSuite (spec 034), over the realm files",
     "a realm that already exists is brought to the same settings when its brand is next applied, and a second time changes nothing" -> "the modules tool's RealmSuite (spec 034), over InMemoryRealms"
@@ -113,4 +112,12 @@ class AccessFeatures extends GherkinSuite("features/brands/access.feature"):
 
   Then("it refuses, naming {string} as the brand it serves") { (slug: String) =>
     assert(problem.exists(_.contains(slug)), problem.toString)
+  }
+
+  // spec 034 FR-011: the scan of every service's routes (ServiceRouteScan)
+  private var sites = Vector.empty[String]
+  Given("the routes every part of a brand declares") { () => sites = Vector.empty }
+  When("they are checked") { () => sites = io.eitheror.casino.contract.access.ServiceRouteScan.sites().map(_.toString) }
+  Then("every service route names the parts it admits") { () =>
+    assert(sites.isEmpty, s"${sites.size} route(s) admit by project; name the callers:\n${sites.mkString("\n")}")
   }

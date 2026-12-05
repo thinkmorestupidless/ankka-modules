@@ -159,26 +159,6 @@ object Routes:
           case _ => None
     }
 
-  /**
-   * A service of `project` by its identity, or through the installation's ingress a payments operator
-   * (a status page both read, spec 005 FR-023). The project is named because an authenticating ACL is
-   * not told the service's own; outside a cluster every caller is local and admitted, as
-   * `Acl.allowCallers` admits it.
-   */
-  @deprecated("spec 034 FR-011: a status route is the payments operator's alone (paymentsOperator)", "0.2.0")
-  def projectOrPaymentsOperator(project: String, authenticate: => Acl = Oidc.authenticate()): Acl =
-    lazy val operator = paymentsOperator(authenticate)
-    Acl.Authenticate { (context: RequestContext) =>
-      context.caller match
-        case Caller.Service(`project`, name) => AuthDecision.Allow(Principal(s"service:$project/$name"))
-        case Caller.Local                    => AuthDecision.Allow(Principal("local"))
-        case Caller.Gateway =>
-          operator match
-            case Acl.Authenticate(decide) => decide(context)
-            case _                        => AuthDecision.Forbidden("not permitted by this endpoint's acl")
-        case _ => AuthDecision.Forbidden("not permitted by this endpoint's acl")
-    }
-
   /** An affiliate, on the programme's routes. */
   def affiliate(authenticate: => Acl = Oidc.authenticate()): Acl =
     refine(authenticate) { p =>
@@ -308,15 +288,6 @@ object Routes:
    */
   def accessKeys(slug: String, authenticate: => Acl = Oidc.authenticate()): Acl =
     operatorHolding(slug, AccessKeysRole, "platform_admin")(authenticate)
-
-  /**
-   * Any service of this project, by its identity and with no token. Spec 034 FR-011: a route names
-   * its callers instead ([[serviceOf]], [[granted]], [[serviceNamed]]); this goes once no service uses it.
-   */
-  @deprecated("spec 034 FR-011: name the callers (serviceOf, granted, serviceNamed with names)", "0.2.0")
-  def service(grantedRoute: Option[GrantTarget.Route] = None): Acl =
-    val matchers: Vector[CallerMatcher] = Callers.anyInProject +: granteesOf(grantedRoute.toVector).map((project, name) => Callers.service(project, name))
-    Acl.allowCallers(matchers.head, matchers.tail*)
 
   /** The callers a brand's grants name on these routes (Layout.BrandGrantsMade, or the grants given). */
   private def granteesOf(routes: Vector[GrantTarget.Route], grants: Vector[Layout.Grant] = Layout.BrandGrantsMade): Vector[(String, String)] =

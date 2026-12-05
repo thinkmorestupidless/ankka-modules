@@ -573,7 +573,7 @@ one of the conditions and check the refusal names it.
   that issued the token, per decision 0045); **affiliate** (an `eitheror` token with the affiliate
   role, served by the programme); the public API's `/v1` routes are of the public class, admitted by an access key a brand's
   operator creates, never a token (spec 016, 2026-11-12, replacing the partner class); **service**
-  (admitted by the caller's platform identity, with no token, within the project or by a 040 grant).
+  (admitted by the caller's platform identity, with no token: the services of the project each route names, or a 040 grant's grantee; never a caller for being part of the project alone — amended by spec 034 FR-011, 2026-12-05).
 - **FR-021**: A service MUST verify a player's or an operator's token through ankka 022 against the
   casino's realms, and MUST NOT hold a realm's administrative credential except `players`, which
   calls the realm's administration of `casino-<slug>` for registration, password and email flows,

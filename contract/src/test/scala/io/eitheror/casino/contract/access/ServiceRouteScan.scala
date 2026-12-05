@@ -42,8 +42,8 @@ object ServiceRouteScan:
 
 class ServiceRouteScanSuite extends munit.FunSuite:
 
-  // Ignored until spec 034's task T050: it fails today with the 24 sites of contracts/callers.md.
-  test("no service route admits a caller for being part of the brand alone".ignore) {
+  // spec 034 FR-011: before the routes named their callers it listed the 24 sites of contracts/callers.md.
+  test("no service route admits a caller for being part of the brand alone") {
     val found = ServiceRouteScan.sites()
     assert(found.isEmpty, s"${found.size} route(s) admit by project; name the callers:\n${found.mkString("\n")}")
   }

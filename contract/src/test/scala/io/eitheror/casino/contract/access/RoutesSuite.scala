@@ -101,16 +101,6 @@ class RoutesSuite extends munit.FunSuite:
     assertEquals(outcome(acl, Request()).asInstanceOf[Outcome.Refused].status, 401)
   }
 
-  test("the project's services, and through the ingress a payments operator, read a page both read") {
-    val acl = Routes.projectOrPaymentsOperator("payments", verified)
-    assertEquals(outcome(acl, Request(caller = Caller.Service("payments", "ingest"))), Outcome.Served)
-    assert(outcome(acl, Request(caller = Caller.Service("goldvibe", "payouts"))).isInstanceOf[Outcome.Refused], "another project")
-    val platform = paymentsOperator(Seq("platform_admin"), "eitheror_scope_level" -> "platform")
-    assertEquals(outcome(acl, Request(token = Some(platform))), Outcome.Served)
-    assertEquals(outcome(acl, Request()).asInstanceOf[Outcome.Refused].status, 401)
-    assertEquals(outcome(acl, Request(token = Some(playerOf("goldvibe")))).asInstanceOf[Outcome.Refused].status, 403)
-  }
-
   test("customer_id is never read as an operator's level (decision 0050)") {
     val acl = Routes.paymentsOperator(verified)
     val token = paymentsOperator(Seq("resource_admin"), "customer_id" -> "eitheror")
