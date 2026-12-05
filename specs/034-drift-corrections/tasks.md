@@ -133,7 +133,7 @@ interrupted finalisation is paid; the provider's profile read is answered.
 ## Phase 9: Polish and cross-cutting
 
 - [ ] T058 [P] Apply the remaining rows of `contracts/amendments.md` not made in a task above; for spec 030 `parity.md:102`, first confirm in `services/kyc` that no "move to review" route or status exists, then correct the row to not carried
-- [ ] T059 [P] `CLAUDE.md`: add spec 034's row to the table and, under *Working here*, three sentences: a service route names its callers (`Routes.serviceOf`, the scan); the caller's address is `contract.http.CallerAddress`; a real-money brand is refused on an installation marked for tests or with an unsigned provider and no source addresses. `tests/original/README.md`: the list of recordings to retake at `3eac7e33a`
+- [X] T059 [P] `CLAUDE.md`: add spec 034's row to the table and, under *Working here*, three sentences: a service route names its callers (`Routes.serviceOf`, the scan); the caller's address is `contract.http.CallerAddress`; a real-money brand is refused on an installation marked for tests or with an unsigned provider and no source addresses. `tests/original/README.md`: the list of recordings to retake at `3eac7e33a`
 - [ ] T060 Run quickstart §1 to §4 in order; `just features` (0 findings), `just test`, every `just service <name> test` named there, `just player-sdk-test`, `just backoffice-test`. Fix what fails
 - [ ] T061 File the two issues research.md's *Follow-ups* names (ankka: a command after `thenEnd`; ankka-vendor: module-declared readiness conditions) only if the person says to in the pull request; otherwise list them in the pull request's description with quickstart §5's three installation steps as what remains before real money
 
