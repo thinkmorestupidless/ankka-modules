@@ -22,6 +22,8 @@ class ClockSuite extends munit.FunSuite with io.eitheror.casino.rewards.it.Held:
   private lazy val kit = SharedKit.kit
   override def munitTimeout = Duration(120, "s")
   override def beforeEach(context: BeforeEach): Unit = kit.reset()
+  /** The wallet steps wired again, whether or not a case that unwired or wrapped them got as far as rewiring them. */
+  override def afterEach(context: AfterEach): Unit = io.eitheror.casino.rewards.steps.Wiring.install()
 
   private val Eur  = Currency.unsafe("EUR")
   private val Lead = JDuration.ofSeconds(3)
