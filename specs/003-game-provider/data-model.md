@@ -14,7 +14,7 @@ A launch ticket and the session ticket it becomes (glossary: *launch ticket*, *s
 | provider | String | `st8` today |
 | playerId | String | not personal (spec 001 FR-024) |
 | gameCode | String | |
-| gameCategory | Option[String] | from the catalogue at launch, for the wallet's bet |
+| gameCategory | Option[String] | the kind of game the catalogue's category maps to at launch (`ContributionKind`), for the wallet's bet; none when it maps to none (amended by spec 034, 2026-12-05, its R15) |
 | sessionId | String | the game session `players` opened, or the id minted when it could not |
 | currency | Currency | the player's at launch |
 | freeRoundsGrant | Option[String] | the grant attached (`free-spins-grants/<uuid>` normalised) |

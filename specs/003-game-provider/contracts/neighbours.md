@@ -22,7 +22,7 @@ this contract's first version (`round_id`, `game_id`, `allow_negative`, `game_ca
 
 | Command | Path | Body | Used for |
 |---|---|---|---|
-| place-bet | `POST …/bets` | `key`, `roundId`, `gameId`, `sessionId`, `provider`, `gameType`, `category`, `amount`, `allowNegative` | debit, buyin, cancel of a credit (`allow_negative: true`) |
+| place-bet | `POST …/bets` | `key`, `roundId`, `gameId`, `sessionId`, `provider`, `gameType`, `category`, `amount`, `allowNegative` | debit, buyin, cancel of a credit (`allow_negative: true`); `gameType` and `category` both carry the ticket's kind of game (`slots`, `table`, `live_dealer`, `poker`, `sports`, `bingo`) or `""`, and the wallet takes the brand's rate by `gameType` (amended by spec 034, 2026-12-05) |
 | credit-win | `POST …/wins` | `key`, `roundId`, `amount`, `betKey?` | credit on the first open bet |
 | settle-loss | `POST …/losses` | `key`, `roundId`, `betKey?` | every other open bet on a credit; every open bet on a zero credit |
 | rollback-bet | `POST …/rollbacks` | `key`, `roundId`, `betKey?` | cancel of a debit |
@@ -57,8 +57,8 @@ ignores unknown fields accepts. Task T010 stays open until 002 decides.
 |---|---|---|
 | account status at launch (008 FR-018) | `GET /v1/casino/brands/{brand}/players/{playerId}/status` (008 routes.md) | `{status, displayName, verification}`, of which `status` is read; `suspended`, `self_excluded`, `blocked`, `closed` refuse the launch as `account_restricted` |
 | open a game session (008 FR-017) | `POST /v1/casino/brands/{brand}/players/{playerId}/game-sessions` with `{gameId, gameName?, gameCategory?, currency, demo, playerSessionId?}` | `{sessionId}`; a refusal or failure does not fail the launch (FR-009) |
-| recently played (FR-009) | `POST /v1/casino/brands/{brand}/players/{playerId}/recently-played` with `{gameId}` | 204; best effort |
-| profile fields for `player_profile`, `check` and the launch body | `GET /v1/casino/brands/{brand}/players/{playerId}/profile` | `{defaultCurrency, country, dateOfBirth, registeredAt, dailyDepositLimit?}`; 404 → `player_not_found` |
+| recently played (FR-009) | `POST /v1/casino/brands/{brand}/players/{playerId}/recently-played` with `{gameId}` (served by players since spec 034, `game-provider` alone) | 204; best effort |
+| profile fields for `player_profile`, `check` and the launch body | `GET /v1/casino/brands/{brand}/players/{playerId}/game-profile` (spec 034 FR-018; admits `game-provider` alone) | `{defaultCurrency, country, dateOfBirth, registeredAt}`; 404 → `player_not_found`. `dailyDepositLimit` is not served: `bet_limits` is banded from responsible gambling's `may-play` `dailyDepositLimits` (spec 034 F1). Amended by spec 034, 2026-12-05 |
 
 ## kyc (spec 009)
 

@@ -491,8 +491,10 @@ outbound money-adjacent calls.
   within a 60-second window as too many requests, naming the seconds until the window opens again;
   and MUST refuse with `st8_not_configured` (the word names the game's provider) when the brand holds no
   configuration for the provider the game belongs to.
-- **FR-008**: Launch MUST name the game by provider and code, MUST issue a one-time launch ticket,
-  resolve the free-rounds grant to attach (the caller's, or the player's oldest eligible grant for the
+- **FR-008**: Launch MUST name the game by provider and code, MUST issue a one-time launch ticket
+  carrying the kind of game the catalogue's category maps to (ST8's categories by the original's
+  table; a category that is itself one of `slots`, `table`, `live_dealer`, `poker`, `sports`, `bingo`
+  maps to itself; otherwise none; amended by spec 034, 2026-12-05, its R15), resolve the free-rounds grant to attach (the caller's, or the player's oldest eligible grant for the
   game; none in demo mode), call that provider's launch with the brand's site at it, lobby and deposit
   links, the provider's wallet URL, the player's profile and fun mode, signed with the brand's
   operator key for that provider, and answer the game URL, the launch ticket, the session id and the
@@ -523,20 +525,24 @@ outbound money-adjacent calls.
   `casino.players`) and for a cooling-off or excluded one (from its own `may-bet` step to
   `responsible-gambling`, spec 010 FR-010, failing closed: no answer within 500 ms is `error`; this
   was spec 002 FR-007a until 2026-10-10), and otherwise MUST
-  place a wallet bet keyed by the transaction id with the game, the game category and the provider,
+  place a wallet bet keyed by the transaction id with the game, the kind of game (FR-008; amended by spec 034, 2026-12-05) and the provider,
   allowed below zero only for kind `correction_debit`; the wallet's refusals MUST map to
   `not_enough_money` (insufficient funds), `player_locked` (cooling off, self-excluded) and
   `spending_limit` (every other responsible-gambling refusal and a scope block), each with the
   current balance; a wallet unreachable MUST answer `error` and record the debit as unacknowledged.
 - **FR-013**: A debit of amount zero or of kind `free_debit` MUST place no bet, MUST tag the round
   with the session ticket's free-rounds grant before answering (an `error` when the tag cannot be
-  written), MUST record a zero-stake bet on the round, and MUST answer the current balance.
+  written), MUST record a zero-stake bet on the round, and MUST answer the current balance. The tag has
+  a second writer: a positive credit with no debit in a session carrying a grant (FR-014; amended by
+  spec 034, 2026-12-05).
 - **FR-014**: A credit MUST find its round by the round id (the transaction id when none) and settle
   it: a positive amount is a win against the round's first open bet and every other open bet of the
   round is settled as a loss; a zero amount settles every open bet as a loss; a round with no bet, or
   whose bet the wallet reports unknown, receives the amount as a provider credit keyed by the
   transaction id; a round tagged with a free-rounds grant MUST NOT be credited and MUST answer the
-  current balance; any other wallet refusal MUST answer `error` and record the credit as
+  current balance; a positive credit on a round with no debit recorded and no open bet, in a game
+  session whose ticket carries a free-rounds grant, MUST tag the round with that grant first and is
+  then not credited (amended by spec 034, 2026-12-05, its FR-009); any other wallet refusal MUST answer `error` and record the credit as
   unacknowledged.
 - **FR-015**: A cancel MUST resolve the player by token or by id, MUST answer `transaction_not_found`
   with the balance when the referenced transaction is unknown, MUST debit back a credit (kinds
@@ -609,8 +615,8 @@ outbound money-adjacent calls.
 - **FR-025**: The service MUST serve `rewards` (service class, spec 001 FR-020) routes to create a
   provider bonus for a player, provider, games, count and grant id, to poll it, to cancel it, and to
   price spin values for a provider's games and a currency, each signed with the brand's operator key
-  for that provider, answering the provider's status as active, processing, rejected, failed,
-  cancelled or not configured, and MUST make the player known to that provider before creating.
+  for that provider, answering the provider's status as active, processing, finished (amended by spec 034,
+  2026-12-05), rejected, failed, cancelled or not configured, and MUST make the player known to that provider before creating.
 
 **Configuration, identity and data**
 
