@@ -178,7 +178,7 @@ refused, and the payment does not move.
 - added `features/players/caller-address.feature`: a test address sent to an installation marked for tests is the caller's address
 - added `features/players/caller-address.feature`: a request forwarded through several hops is read at the entry the platform's edge added
 - added `features/players/caller-address.feature`: a forged forwarded address does not change the country a player is judged by
-- added `features/payments/cashier.feature`: a deposit's customer address is the address the platform's edge saw, whatever the request claims
+- added `features/payments/cashier.feature`: a deposit's customer address is the address the platform's edge saw, whatever the request's headers claim
 - added `features/players/deposit-start.feature`: a deposit started from the player site carries the player's own address to the payment provider
 - added `features/players/caller-address.feature`: an address the player site states is believed, and the same statement from any other caller is not
 - added `features/brands/manifest.feature`: an installation marked for tests is refused a brand marked for real money

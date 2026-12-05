@@ -461,7 +461,7 @@ Attribution: the click body's `ip` and `country` are ignored from the gateway (t
 | … a test address sent to an installation marked for tests is the caller's address | same file, `trustTestAddress = true` | bound features | passes today |
 | … a request forwarded through several hops is read at the entry the platform's edge added | same file: `X-Forwarded-For: <written>, <edge>` as `Gateway` | bound features | **FAILS today** |
 | … a forged forwarded address does not change the country (register / sign in / ask where they are) | same file, three examples; also once with a forged `X-Real-IP` as `Gateway`, and once as `Service(brand, "player-site")` where `X-Real-IP` **is** believed | bound features | **FAILS today** |
-| `payments/cashier.feature`: a deposit's customer address is the address the platform's edge saw, whatever the request claims | `ingest/src/test/.../features/` (the cashier features suite) and `it/CashierSuite` | ingest bound features + kit | **FAILS today** |
+| `payments/cashier.feature`: a deposit's customer address is the address the platform's edge saw, whatever the request's headers claim | `ingest/src/test/.../features/` (the cashier features suite) and `it/CashierSuite` | ingest bound features + kit | **FAILS today** |
 | `attribution/landing.feature`: a click's address is the one the platform's edge saw, whatever the request claims | `attribution/src/test/.../features/LandingFeatures.scala` | attribution bound features | **FAILS today** |
 
 Plus `contract/src/test/.../http/CallerAddressSuite.scala`: the table of section 2 case by case, and

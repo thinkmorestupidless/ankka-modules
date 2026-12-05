@@ -26,7 +26,11 @@ object Shape:
     CustomerFields.foreach(f => Option(body.get(f)).filterNot(_.isNull).foreach(v => command.set[JsonNode](f, v)))
     command
 
-  /** The shared project this service runs in. */
+  /**
+   * The shared project this service runs in. Fixed rather than read from settings: `payments` runs no
+   * `player-site`, so the project only decides whom `CallerAddress` believes `X-Real-IP` from, and
+   * ingest believes it from no forwarder.
+   */
   val Project = "payments"
 
   /**
