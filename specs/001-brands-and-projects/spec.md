@@ -560,7 +560,11 @@ one of the conditions and check the refusal names it.
 
 - **FR-019**: The casino MUST keep its own Keycloak with one realm `casino-<slug>` per brand for its
   players and one realm `eitheror` for operators and affiliates. The platform's own
-  Keycloak authenticates ankka's operators and no one else.
+  Keycloak authenticates ankka's operators and no one else. The tool imports `eitheror` and
+  `casino-<slug>` when missing and changes nothing that exists but the ten sign-in settings of
+  `Realm.SignInProtection` (lockout: five failures, never permanent, at most fifteen minutes; sign-in
+  events kept ninety days), which each realm step brings an existing realm to (amended by spec 034,
+  2026-12-05; its FR-014).
 - **FR-020**: Every route MUST be of one class: **public** (served with no token: registration, login
   flows, a tracking click, a join link, a provider's webhook, which is served only when its signature
   verifies, and a merchant's cashier request, which is served only when its merchant key verifies on
@@ -636,7 +640,14 @@ one of the conditions and check the refusal names it.
   for a regulator, the installation MUST use Google Cloud Storage through the cloud provider (ankka
   039, 044), with secrets in Secret Manager (ankka 038).
 - **FR-040**: A manifest marked for real money MUST be refused on an installation that fails any of
-  FR-035 to FR-038, naming the condition, and a brand's status MUST list the conditions checked.
+  FR-035 to FR-038, that sets `GIGADAT_BASE_URL` with `GIGADAT_WEBHOOK_SOURCE_IPS` empty or malformed
+  (the payment provider's source addresses, spec 034 FR-013), or that is marked for tests
+  (`TRUST_TEST_ADDRESS=true`, the test address, spec 034 FR-012), naming the condition, and a brand's
+  status MUST list the conditions checked. The last two are read from the installation's settings by
+  the modules tool alone; the vendor's agent does not run them (amended by spec 034, 2026-12-05).
+
+Two installation settings serve these conditions (spec 034): `TRUST_TEST_ADDRESS` (dev-kind only)
+marks an installation for tests; `GIGADAT_WEBHOOK_SOURCE_IPS` lists Gigadat's webhook sources.
 
 ### Key Entities
 
