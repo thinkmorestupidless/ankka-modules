@@ -36,6 +36,27 @@ class PaymentSuite extends munit.FunSuite:
     }
   }
 
+  test("a failure or expiry arriving after the capture leaves the payment captured, in the entity and the view (spec 034 review)") {
+    // merchant reports the failure and the wallet the capture, from two publishers: the topic does not order them.
+    Seq(f.PaymentFailed("pay-1", "p-1", "psp-a", "05", "declined", at.plusSeconds(30)), f.PaymentExpired("pay-1", "p-1", "psp-a", at.plusSeconds(30)),
+      f.PaymentAbandoned("pay-1", "p-1", "psp-a", at.plusSeconds(30))).foreach { late =>
+      val k      = kit
+      val events = Seq(initiated, captured, late).flatMap(fact => record(k, fact).events)
+      assertEquals(events.size, 3, "the late fact is still remembered, so its repeat is dropped")
+      assertEquals((k.currentState.outcome, k.currentState.endedAt), (Some("captured"), Some(captured.occurredAt)), late.toString)
+      val row = events.foldLeft(io.eitheror.casino.reporting.reads.PaymentRow(1))((r, e) => io.eitheror.casino.reporting.reads.PaymentRow.of(1, r, e))
+      assertEquals(row.outcome, Some("captured"), late.toString)
+    }
+  }
+
+  test("a capture after a failure supersedes it") {
+    val k = kit
+    record(k, initiated): Unit
+    record(k, f.PaymentFailed("pay-1", "p-1", "psp-a", "05", "declined", at.plusSeconds(30))): Unit
+    record(k, captured): Unit
+    assertEquals(k.currentState.outcome, Some("captured"))
+  }
+
   test("a refund adds up; a repeat persists nothing") {
     val k = kit
     val refund = f.PaymentRefunded("pay-1", "p-1", "psp-a", m(300), eur, at)
