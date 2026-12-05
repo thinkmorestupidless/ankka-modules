@@ -225,7 +225,7 @@ const Reached: Record<string, Reach> = {
     routes: ["GET kyc /queue"],
     pages: ["areas/identity/queue.tsx", "areas/identity/kyc.ts"],
   },
-  "Documents: view, approve, reject with reason, move to review": {
+  "Documents: view, approve, reject with reason": {
     routes: ["GET /api/kyc/:player/documents/:document/view", "POST kyc /{playerId}/reviews/{documentId}"],
     pages: ["areas/players/identity.tsx", "areas/identity/kyc.ts"],
   },
@@ -594,7 +594,10 @@ describe("the backoffice is required by nothing else (FR-044)", () => {
       if (!existsSync(main)) continue;
       for (const f of readdirSync(main, { recursive: true, encoding: "utf8" })) {
         if (!/\.(scala|java|kt|ts|go|py|rs)$/.test(f)) continue;
-        if (/"backoffice(-state)?"/.test(readFileSync(path.join(main, f), "utf8"))) offenders.push(`services/${s}/src/main/${f}`);
+        // A route naming the backoffice among the callers it admits is not a call (spec 034 FR-011).
+        const calls = readFileSync(path.join(main, f), "utf8").split("\n")
+          .filter((l) => /"backoffice(-state)?"/.test(l) && !/Routes\.(serviceOf|serviceNamed)\(/.test(l));
+        if (calls.length > 0) offenders.push(`services/${s}/src/main/${f}`);
       }
     }
     expect(offenders).toEqual([]);

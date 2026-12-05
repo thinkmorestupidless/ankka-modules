@@ -418,7 +418,7 @@ final class ServiceEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/$
   }
   // spec 030: every service of the brand that checks an operator's permissions reads the brand's roles here,
   // every 10 seconds (contract.access.RoleBags), and the backoffice for its frame
-  withAcl(Routes.serviceOf(ServiceEndpoint.RoleReaders.head, ServiceEndpoint.RoleReaders.tail*)) {
+  withAcl(Routes.serviceOf("backoffice", ServiceEndpoint.RoleReaders*)) {
     get("/roles") { () => RolesRoutes(ctx).list }
   }
   // spec 030 P14: the brand's enabled modules, for the backoffice's frame whatever the operator's roles
@@ -437,9 +437,9 @@ final class ServiceEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/$
   }
 
 object ServiceEndpoint:
-  /** The services that read the brand's roles (each one's `api/BrandRoles.scala`) and the backoffice. */
+  /** The services that read the brand's roles, each one's `api/BrandRoles.scala`; the backoffice reads them too. */
   val RoleReaders: Seq[String] = Seq("wallet", "game-provider", "rewards", "kyc", "responsible-gambling", "payouts",
-    "engagement", "support-agent", "public-api", "reporting", "attribution", "backoffice")
+    "engagement", "support-agent", "public-api", "reporting", "attribution")
 
 /** `/internal/realm/<slug>`: the realm's listener and authenticators, each route checking its secret header. */
 final class RealmEndpoint(ctx: Ctx) extends HttpEndpoint(s"/internal/realm/${ctx.slug}"):

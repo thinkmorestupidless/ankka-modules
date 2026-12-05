@@ -27,13 +27,6 @@ original's repository except in your own local checkout, and nothing is pushed t
 | `merge/` | turns two runs into the committed recordings: `vary`, captures, `suite-result.json`; collapses a poll's repeated reads to the last, and redacts passwords and tokens from bodies and `X-Internal-Secret` from headers |
 | `preflight/` | refuses to start while any outside system the original calls has no stub answering: psp-stub's nine ports, the game provider and, given `-receiver`, the gateway driver's receiver; given `-cashier`, also that the original's cashier route answers; given `-crm`, crm-stub on both hosts |
 
-## Recordings to retake at 3eac7e33a
-
-Spec 034 changed what some recordings show (Gigadat's webhook reference and source addresses; a
-merchant deposit's abandon and a capture superseding a failure or expiry). Until they are recorded again
-from the original at `3eac7e33a` or later, each one's parity test names it as a divergence. The list,
-by service and scenario, is in `tests/port/README.md`, *To retake at 3eac7e33a*.
-
 ## Steps
 
 The two repositories are checked out side by side (`~/Documents/projects/eitheror/{eitheror-platform,ankka-casino}`).
