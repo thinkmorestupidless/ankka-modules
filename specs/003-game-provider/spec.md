@@ -561,8 +561,9 @@ outbound money-adjacent calls.
   nor registered at the brand (the players topic, `casino.players`),
   else the player's id, the brand's jurisdiction from its provider configuration, default currency,
   registration country upper-cased, birth date, registration date as a calendar day, and a
-  bet-limits band from the daily deposit limit (at most 50 low, at most 200 medium, else high,
-  medium when none).
+  bet-limits band from the daily deposit limit in the profile's currency, as `responsible-gambling`'s
+  `may-play` answers it (at most 50 low, at most 200 medium, else high, medium when none or when
+  `responsible-gambling` cannot answer; amended by spec 034, 2026-12-05, its F1).
 - **FR-019**: Every settlement, cancellation and standalone credit MUST produce one `round_settled`
   message on `casino.rounds` (spec 001 FR-011) keyed by the wallet (the player and the currency,
   spec 001's topic contract), carrying the player, the provider, the
@@ -700,8 +701,9 @@ outbound money-adjacent calls.
   state in the test kit.
 - The jurisdiction in the player profile answer comes from the brand's configuration (FR-018), not
   the constant `CW`.
-- The bet limits in the launch request are computed from the player's profile as the player profile
-  answer computes them (FR-018), not the constant `medium` the original sent at launch.
+- The bet limits in the launch request are banded as the player profile answer bands them (FR-018),
+  from the launch currency's daily deposit limit that `responsible-gambling`'s `may-play` answers
+  (amended by spec 034, 2026-12-05, its F1), not the constant `medium` the original sent at launch.
 - The transaction store, round index, player-brand map and callback-failure store become the bet
   workflow per transaction, the round entity and the unacknowledged view; the player-brand map is
   unneeded in a brand project (the known-player record remains, for the profile callback).
@@ -767,7 +769,8 @@ and describe the dropped generic API.
 - `players` (spec 008) serves the account status, the profile fields FR-018 needs, a game session's
   opening (008 FR-017) and the recently-played list; `kyc` (spec 009 FR-020) serves the play gate;
   `responsible-gambling` (spec 010 FR-008) serves `may-play`, whose allowed answer carries the session
-  limit and the minutes used. Reconciled on 2026-10-08 once 008–010 existed.
+  limit and the minutes used, and whose every answer carries the player's daily deposit limits by
+  currency (amended by spec 034, 2026-12-05, its F1). Reconciled on 2026-10-08 once 008–010 existed.
 - A `blocked` player is refused at a debit from this service's view of `casino.players` (FR-012),
   which needs spec 008 to publish the transition to and from `blocked` (a `player_blocked` family
   beside `player_suspended`, cleared by `player_reinstated`; 008 FR-031 has the status, 008 FR-035

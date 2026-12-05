@@ -64,7 +64,7 @@ Reads `player`.
 | Case | Answer |
 |---|---|
 | `player` empty, or neither known to the provider (KnownPlayer) nor registered at the brand (PlayerStatus, from `casino.players`), or `players` has no such player | `{"status":"player_not_found"}` |
-| ok | `{"status":"ok","id","jurisdiction","default_currency","reg_country","birth_date","reg_date","bet_limits"}` — `jurisdiction` from the provider configuration (a change from the original's constant `CW`); `reg_country` upper-cased; `reg_date` a calendar day; `bet_limits` from the daily deposit limit: ≤ 50 `low`, ≤ 200 `medium`, else `high`, `medium` when none (FR-018) |
+| ok | `{"status":"ok","id","jurisdiction","default_currency","reg_country","birth_date","reg_date","bet_limits"}` — `jurisdiction` from the provider configuration (a change from the original's constant `CW`); `reg_country` upper-cased; `reg_date` a calendar day; `bet_limits` from the profile currency's daily deposit limit in `responsible-gambling`'s `may-play` answer: ≤ 50 `low`, ≤ 200 `medium`, else `high`, `medium` when none or unavailable (FR-018; amended by spec 034, 2026-12-05, its F1) |
 
 The fields come from `players` at the time of the call and are not stored (FR-028).
 

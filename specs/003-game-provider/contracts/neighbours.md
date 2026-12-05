@@ -70,7 +70,7 @@ ignores unknown fields accepts. Task T010 stays open until 002 decides.
 
 | Need | Expected path | Answer |
 |---|---|---|
-| `may-play` (010 FR-008) | `GET /v1/casino/brands/{brand}/responsible-gambling/{playerId}/may-play` | `{allowed: true, sessionLimitMinutes?, minutesUsed}` or `{allowed: false, reason: "excluded" \| "cooling_off" \| "session_limit_reached", coolingOffUntil?, limitMinutes?, usedMinutes?}` |
+| `may-play` (010 FR-008) | `GET /v1/casino/brands/{brand}/rg/{playerId}/may-play` | `{allowed: true, sessionLimitMinutes?, minutesUsed, dailyDepositLimits}` or `{allowed: false, reason: "excluded" \| "cooling_off" \| "session_limit_reached", coolingOffUntil?, limitMinutes?, usedMinutes?, dailyDepositLimits}`; `dailyDepositLimits`: currency → minor units, banded at launch for the launch currency, and asked again once by `player_profile` (unavailable → `medium`) (amended by spec 034, 2026-12-05, its F1; path corrected) |
 | `may-bet` (010 FR-010; asked by the wallet until 2026-10-10) | `POST /v1/casino/brands/{brand}/rg/may-bet` with `playerId`, `currency`, `amount` (the path spec 002 used); *open (010 R6):* `lossLast24h`, `lossLast7d`, `lossLast30d` from the wallet | `decision`: allowed, locked, excluded, cooling_off (`endsAt`); also, as built in 010, `spending_limit` (`period`, `limit`, `remaining`) and `unavailable` |
 
 *Open, from spec 010 R6 (decided 2026-10-27):* the bet workflow does not yet carry the loss sums, nor

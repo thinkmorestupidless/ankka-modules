@@ -388,7 +388,8 @@ CRM events and exports RGCase twins.
 - **FR-008**: The service MUST serve `may-play` within the project for `game-provider`: refused as
   excluded, else cooling off naming the end, else session limit reached naming the limit and the
   minutes used, else allowed, an allowed answer carrying the session limit (or none) and the minutes
-  used; minutes used MUST be the sum of the player's game sessions started this UTC calendar day, an
+  used, and every answer, allowed or refused, carrying the player's in-force daily deposit limits by
+  currency (amended by spec 034, 2026-12-05, its F1); minutes used MUST be the sum of the player's game sessions started this UTC calendar day, an
   open session counted to now, from the service's view of `casino.sessions`. `players` sets the game
   session's timer from the limit it reads on `rg_limit_applied` and its own sessions (spec 008
   FR-019), asking nothing here. Established from `SessionRoutes`.
