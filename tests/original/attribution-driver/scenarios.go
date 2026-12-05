@@ -127,6 +127,7 @@ var NotDriven = map[string]string{
 	money + " [a withdrawal fails]":                                                                                          "nothing in the original tells the affiliate service of a failed withdrawal",
 	money + " [a withdrawal is reversed]":                                                                                    "the requested row's recording holds the reversal after the request",
 	"no fact carries a personal field":                                                                                       "the original keeps player ids in its twins; LeakSuite holds the rule",
+	"a click's address is the one the platform's edge saw, whatever the request claims":                                      "spec 034 R12, the port's correction: the original takes a click's address from the body's ip (ClickTrackingRoutes.scala:36 at a78decf1), so a recording shows the claimed address; LandingFeatures holds the rule",
 }
 
 // NotDrivenFeatures are the features the original has nothing of, and why.
