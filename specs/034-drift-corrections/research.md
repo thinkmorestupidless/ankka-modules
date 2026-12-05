@@ -207,7 +207,8 @@ The table is in research/free-rounds.md.
 registeredAt}`, 404 for an unknown player; `POST …/players/{playerId}/recently-played` with
 `{gameId}`, 204. game-provider's `NeighbourPaths.profile` moves to the new path (the operator's
 `…/profile` keeps its permission). `dailyDepositLimit`, which spec 003's `neighbours.md` lists as
-optional, is not served: it is responsible gambling's, and the original's adapter sends ST8 none.
+optional, is not served: it is responsible gambling's. The original's adapter *does* band ST8's
+`bet_limits` from it; see *Found during implementation*, F1.
 **Rationale**: a path of its own keeps the operator route's ACL single-purpose (ankka: no two
 endpoints share a prefix; routes of one endpoint set their audience with `withAcl`).
 
@@ -242,6 +243,22 @@ real money".
   answered 204 and read back with every other setting unchanged. `RealmAdmin.updateRealm` sends only
   the keys that differ.
 
+## Found during implementation
+
+### F1. ST8's bet-limits band comes from responsible gambling's `may-play` (2026-12-05, Trevor)
+R16 was wrong about the original: its ST8 adapter answers `player_profile` with `bet_limits` banded
+from the player's daily deposit limit (at most 50 major units `low`, at most 200 `medium`, above
+`high`, `medium` with none; `St8Routes.scala:863` at 3eac7e33a); its launch body sends `medium`
+always (`SessionRoutes.scala:725`).
+**Decision**: responsible gambling's `GET /{player}/may-play` (game-provider alone already) answers,
+in its 200 and its 403, `dailyDepositLimits`: the player's in-force `DEPOSIT_DAILY` limits, minor
+units by currency. game-provider bands the launch currency's limit at launch, from the call it
+already makes, and asks `may-play` once on `player_profile`, banding `medium` when it fails.
+**Rationale**: the band is advisory (ST8's stake range); the limits are enforced by `may-bet` on
+every debit, synchronously. Riding on `may-play` adds no route, no caller and no call at launch.
+The launch stays a synchronous sequence, not a workflow: before the ticket every step is a read
+that fails closed, no money moves, and the player retries a failed launch.
+
 ## Follow-ups this spec leaves
 
 - Retaking the original's recordings the wire changes touch (abandon, the payment read, Gigadat's
@@ -252,6 +269,9 @@ real money".
   `merchant` and `psp-gateway` admit `players`/`payouts` by name in any project;
   `backoffice`'s worklist asks a path its table does not hold (research/callers.md, "Found on the
   way"). Each is recorded for the drift spec of its area.
+- The launch (F1): the game session `players` opens is best effort, so a failed open leaves a session
+  id `players` never saw; retry it from the ticket's session rather than inventing one. The three
+  launch checks (`players`, kyc, responsible gambling) are independent reads and could run at once.
 
 ## Design finished
 
