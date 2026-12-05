@@ -289,10 +289,16 @@ final class ServiceEndpoint(ctx: Ctx, bags: RoleBags) extends HttpEndpoint(s"/v1
       val now  = ctx.now()
       val used = ctx.clients.componentClient.forKeyValueEntity(EntityId(SessionDayEntity.id(p, now))).call(SessionDayEntity.get)
         .invoke(DayAt(now)).minutesUsed
-      val a = Checks.mayPlay(ctx.state(p), now, used)
+      val state = ctx.state(p)
+      val a     = Checks.mayPlay(state, now, used)
+      // 034 F1: the in-force daily deposit limits, minor units by currency, from which game-provider bands
+      // ST8's bet limits; in both answers, as the band is asked of a refused player too (`player_profile`).
+      val daily = Json.obj()
+      state.limits.values.toVector.filter(_.key.kind == LimitType.DepositDaily).flatMap(l => l.key.currency.map(_ -> l.value))
+        .sortBy(_._1).foreach((c, v) => daily.put(c, v): Unit)
       json(if a.allowed then 200 else 403, Json.obj("allowed" -> a.allowed, "reason" -> a.reason,
         "coolingOffUntil" -> a.coolingOffUntil.map(_.toString), "limitMinutes" -> a.limitMinutes, "usedMinutes" -> a.usedMinutes,
-        "sessionLimitMinutes" -> a.sessionLimitMinutes, "minutesUsed" -> a.minutesUsed))
+        "sessionLimitMinutes" -> a.sessionLimitMinutes, "minutesUsed" -> a.minutesUsed, "dailyDepositLimits" -> daily))
     }
   }
   withAcl(Routes.serviceOf("players")) {

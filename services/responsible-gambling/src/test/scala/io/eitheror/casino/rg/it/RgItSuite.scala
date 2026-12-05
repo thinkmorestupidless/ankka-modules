@@ -232,6 +232,22 @@ class RgItSuite extends munit.FunSuite with LogCapturing:
       }
       assertEquals((play.str("reason"), play.json.long("limitMinutes"), play.json.long("usedMinutes")), ("session_limit_reached", Some(30L), Some(31L)))
 
+  // 034 F1: ST8's bet-limits band is read from these.
+  test("may-play answers the player's in-force daily deposit limits by currency, in its 200 and its 403; a pending raise is not one"):
+    val p = player()
+    def play() = kit.request("GET", kit.servicePath(s"/$p/may-play"), None, kit.asService("game-provider"))
+    def limits(r: Reply) = Option(r.json.get("dailyDepositLimits")).filter(_.isObject)
+      .map(_.properties.asScala.toVector.map(e => e.getKey -> e.getValue.asLong).toMap)
+    assertEquals(limits(play()), Some(Map.empty[String, Long]))
+    kit.json("PUT", kit.operatorPath(s"/$p/limits/DEPOSIT_DAILY"), Json.obj("value" -> "4000", "currency" -> "EUR"), kit.asOperator()): Unit
+    putLimit(p, "DEPOSIT_WEEKLY", "9000"): Unit
+    putLimit(p, "DEPOSIT_DAILY", "8000"): Unit // a raise: staged, not in force
+    val allowed = play()
+    assertEquals((allowed.status, limits(allowed)), (200, Some(Map("EUR" -> 4_000L))))
+    kit.json("PUT", kit.playerPath(s"/$p/cooling-off"), Json.obj("until" -> kit.now().plus(Duration.ofDays(2)).toString), kit.asPlayer(p)): Unit
+    val refused = play()
+    assertEquals((refused.status, refused.str("reason"), limits(refused)), (403, "cooling_off", Some(Map("EUR" -> 4_000L))))
+
   // ── usage for display ─────────────────────────────────────────────────────
 
   test("the status shows the deposits money.transactions carried, exactly"):
