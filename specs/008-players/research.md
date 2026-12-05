@@ -403,7 +403,9 @@ the quickstart and the Playwright suite can verify an address; on a real-money b
 `CASINO_BRAND` (the slug, `Routes.brandFromEnvironment`), `CASINO_REAL_MONEY`, `KEYCLOAK_URL`,
 `PLAYER_SITE_BASE`, `REALM_RECONCILE_INTERVAL` (60s), `VERIFICATION_VALIDITY` (24h),
 `VERIFICATION_RESEND_INTERVAL` (5m), `MAY_LOG_IN_BOUND` (500ms), `REALM_ANSWER_BOUND` (80ms),
-`SESSION_END_BOUND` (5s), `EXPORT_PART_BOUND` (10s), `EXPORT_RETENTION` (24h), `INGEST_URL`. Secrets
+`SESSION_END_BOUND` (5s), `EXPORT_PART_BOUND` (10s), `EXPORT_RETENTION` (24h), `INGEST_URL`,
+`CASINO_TRUST_TEST_IP_HEADER` ("true"/"false", default false; refused with `CASINO_REAL_MONEY=true`;
+added by spec 034 FR-012). Secrets
 (ankka 038, named in the core module): `players-realm-admin`, `players-webhook-secret`,
 `players-realm-secret`, `players-email-token`, `players-lookup-key`, `players-merchant-key`. Read by a
 `Settings.fromEnvironment` that refuses naming the variable, as merchant's.

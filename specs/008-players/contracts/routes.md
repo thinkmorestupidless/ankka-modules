@@ -34,7 +34,7 @@ statuses are the original's where it had the route.
 | `POST /emails/{address}/resend`, `POST /emails/{address}/promote`, `DELETE /emails/{address}` | player | `PlayerEntity` | 202; 200; 404 `address_not_found`; 400 `already_verified`; 400 `not_verified`; 400 `already_primary`; 409 `email_conflict`; 400 `cannot_remove_primary` |
 | `POST /{playerId}/email-change` | player | body `newEmail`, `password` | 202; 400 `missing_fields`; 400 `invalid_password`; 409 `email_already_registered` |
 | `POST /email-change/verify` | *public* | `ChangeEmail`, the realm's address | 200; 400 `invalid_token`; 400 `expired_token`; 409 `email_already_registered` |
-| `POST /{playerId}/deposits` | player | FR-043 (R15); body `amount` (minor units), `currency`, `method`, `requestId?` (amended by spec 027) | 200 `{redirectUrl, paymentId, cashierTicket, terminals, requestId}`; 400 `invalid_request_id`; the refusal `kyc` or `responsible-gambling` answered, naming it, with its figures; 409 `REQUEST_ID_REUSED` naming `ingest`; 503 naming the silent service |
+| `POST /{playerId}/deposits` | player | FR-043 (R15); body `amount` (minor units), `currency`, `method`, `requestId?` (amended by spec 027); the cashier body carries `customerIp`, the caller's address as `CallerAddress` resolves it (amended by spec 034, 2026-12-05; its FR-012) | 200 `{redirectUrl, paymentId, cashierTicket, terminals, requestId}`; 400 `invalid_request_id`; the refusal `kyc` or `responsible-gambling` answered, naming it, with its figures; 409 `REQUEST_ID_REUSED` naming `ingest`; 503 naming the silent service |
 | `POST /{playerId}/erasure` | player | `ErasureWorkflow` | 202 `{correlationId, holdUntil}`; 409 `not_closed` |
 | `POST /{playerId}/exports`, `GET /{playerId}/exports/{exportId}` | player | `ExportWorkflow`; the read | 202 `{exportId}`; 200 the response with `missing`; 409 `export_not_ready`; 404 `export_not_found`; 410 `export_expired` |
 
@@ -190,19 +190,25 @@ and gains no enable. The page's copy says "ask eitheror for this module", never 
 
 ## `ServiceEndpoint` — `/v1/casino/brands/<slug>/players` — `service`
 
-In-project callers by certificate; no route here is granted to a shared project.
+In-project callers by certificate; no route here is granted to a shared project. Each route admits the
+services its Caller column names and no other (`Routes.serviceOf`; amended by spec 034, 2026-12-05,
+its FR-011).
 
 | Route | Caller | Does | Answers |
 |---|---|---|---|
 | `GET /{playerId}/status` | `game-provider` (003 FR-007), `support-agent` (017 `get_player_state`), `exchange` (023 FR-002) | `PlayerEntity.status`, display name, verification status from the kyc facts, currency (017 amendment P2) | 200 `{status, displayName, verification, currency}`; 404 |
 | `POST /{playerId}/game-sessions` | `game-provider` (003 FR-009) | body `gameId`, `currency`, `demo`, `playerSessionId`; opens the game session, schedules the limit (R5) | 201 `{sessionId}`; 403 `account_restricted`; 403 `session_limit_reached` + `limitMinutes`, `usedMinutes`; 409 `session_expired` |
+| `GET /{playerId}/game-profile` | `game-provider` (003 neighbours, spec 034 FR-018) | `PlayerEntity.get`: currency, profile `country`, `dateOfBirth`, `registeredAt` | 200 `{defaultCurrency, country, dateOfBirth, registeredAt}`, absent fields left out; 404 `player_not_found` |
+| `POST /{playerId}/recently-played` | `game-provider` (003 FR-009, spec 034 FR-018) | body `gameId`; `RecentlyPlayed.touch`, nothing for an unknown player | 204; 400 `missing_fields` |
 | `GET /{playerId}/game-sessions`, `POST /game-sessions/{sessionId}/end` | `support-agent` (017 `get_session_history`, `close_active_session`) | `SessionsView`; `End(forced)`, body `approvalId` required, claimed as the end's key (017 amendment P1) | 200 `{sessionId, status}`, the same again under the same key; 400 `missing_fields`; 404 `session_not_found`; 409 `key_reused` for another session under the key |
 | `GET /{playerId}/agent-profile?fields=a,b` | `support-agent` (017 amendment P3, FR-018) | the named fields of `email`, `firstName`, `lastName`, `country`, `language`, `dateOfBirth`; one without a value is absent | 200 `{field: value}`; 400 `unknown_field` + `field`; 404 `player_not_found` |
 | `POST /{playerId}/suspend` | `kyc` (009 FR-025) | body `reason` (`kyc_window_expired`), `deadline`; idempotent under player and deadline | 200 |
 | `PUT /{playerId}/exclusion` | `responsible-gambling` (010 FR-018, FR-019) | body `at`; `SetSelfExcluded`; sessions end `suspended`; revoke | 200 |
 | `DELETE /{playerId}/exclusion` | `responsible-gambling` (010 FR-020) | `LiftExclusion` | 200; 409 `not_excluded` |
 | `POST /{playerId}/messages` | `engagement` (014) | body `deliveryId`, `category`, `subject`, `body`; `MessageEntity.Created` under the delivery id, origin `crm` | 201; 422 `marketing_suppressed`; 422 `account_closed`; 404 `player_not_found` |
-| `GET /config/{name}` | any brand service | `brand-config` \| `currency-config` \| `allow-list` | 200 |
+| `GET /config/{name}` | `rewards`, `backoffice` (amended by spec 034, 2026-12-05) | `brand-config` \| `currency-config` \| `allow-list` | 200 |
+| `GET /roles` | the services that read the brand's roles (`wallet`, `game-provider`, `rewards`, `kyc`, `responsible-gambling`, `payouts`, `engagement`, `support-agent`, `public-api`, `reporting`, `attribution`) and `backoffice` (spec 030; callers named by spec 034) | the brand's roles | 200 |
+| `GET /modules` | `backoffice` (spec 030 P14; spec 034) | the brand's enabled modules | 200 |
 | `POST /erasure/players/{playerId}`, `GET /exports/players/{playerId}` | this service's own part, the same shape every brand service serves (below) | `Erase`; `exportPart` | 200 the certificate; 200 the part |
 
 ### The two routes every brand service serves to `players`
