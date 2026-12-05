@@ -26,7 +26,7 @@ is right.
 | `signOut` | players | `POST …/{player}/logout` | player, server only | — |
 | `profile` | players | `GET …/{player}` | player | the profile |
 | `changeProfile` | players | `PATCH …/{player}` | player | `{updated}` |
-| `startDeposit` | players | `POST …/{player}/deposits` | player | `{cashierTicket, terminals, requestId}`; the payment id is `submitCashier`'s, never the start's |
+| `startDeposit` | players | `POST …/{player}/deposits` | player | `{cashierTicket, terminals, requestId}`; the payment id is `submitCashier`'s, never the start's; `visitor: true`, the visitor's address forwarded (amended by spec 034, 2026-12-05) |
 | `unread` | players | `GET …/{player}/messages?status=unread&page=1&pageSize=1` | player | `{unreadCount}` |
 | `gameSession` | players | `GET /v1/casino/sessions/{brand}/{sessionId}` | player | the session's `status` and `lastBetAt` (amended, FR-057) |
 | `endGameSession` | players | `PATCH /v1/casino/sessions/{brand}/{sessionId}/end` | player | `{status}` |
@@ -80,7 +80,8 @@ are not in the page's allow-list.
 | `decide` | `{action: "approve" \| "reject", feedback?}`; the behaviour's cancel is `reject` |
 
 `register`, `signIn` and `country` are answered by the visitor's own network address, which the
-site server forwards (site-server.md, V3).
+site server forwards (site-server.md, V3); `startDeposit` carries it too, for the cashier's
+`customerIp` (amended by spec 034, 2026-12-05).
 
 ## Every client function
 
