@@ -302,3 +302,10 @@ it as a divergence, "spec 034: retaken at the new pin", until it is recorded aga
   answers the failure as `superseded*`; retake the abandon and its read, and add a capture after an
   abandon, after a failure and after an expiry):
   - a player abandoning the session with its cashier ticket fails the payment as abandoned and reaches the brand
+- rewards (`rewards/`; b8b9491b4, #810: the original reads ST8's `finished` as a status of its own and
+  finalises partly played free rounds five minutes after it; nothing under `tests/port/rewards/` records
+  it yet, so these are new recordings, not retakes; the drivers' `NotDriven` names each until then):
+  - free rounds partly played that the game provider has reported finished for five minutes are paid in full and completed before their expiry
+  - free rounds the game provider reported finished less than five minutes ago stay live
+  - free rounds the game provider reports finished stay live and are not cancelled
+  - free rounds nothing was played on are not asked about at the game provider and expire unused
