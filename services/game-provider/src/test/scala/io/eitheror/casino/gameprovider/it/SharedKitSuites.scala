@@ -380,3 +380,45 @@ class RoundReadsSuite extends SharedKitSuite:
     assertEquals(kit.request("GET", s"/v1/casino/backoffice/${kit.brand}/game-provider/rounds/by-round/$round", None,
       kit.asOperator(roles = "resource_admin")).status, 403, "player.read is required")
   }
+
+/**
+ * ST8's bet-limits band (spec 034 F1): from the player's daily deposit limit, which `responsible-gambling`'s
+ * `may-play` answers, in `player_profile` and in the launch's player profile; `medium` with none or when
+ * `responsible-gambling` cannot say.
+ */
+class BetLimitsBandSuite extends SharedKitSuite:
+
+  private def profileBand(player: String): Option[String] =
+    kit.request("POST", s"/v1/casino/brands/${kit.brand}/game-provider/st8/players/$player/known", Some("""{"currency":"EUR"}""")): Unit
+    val r = kit.callback("player_profile", Json.obj("player" -> player))
+    assertEquals(r.word, "ok", r.text)
+    r.json.text("bet_limits")
+
+  test("player_profile bands the daily deposit limit: 40.00 low, 150.00 medium, 500.00 high, none medium, unreachable medium") {
+    for (suffix, limit, band) <- Seq(("low", Some(4_000L), "low"), ("mid", Some(15_000L), "medium"), ("high", Some(50_000L), "high"),
+        ("none", None, "medium")) do
+      val player = s"$run-$suffix"
+      limit.foreach(l => kit.neighbours.dailyDepositLimits.update(player, Map("EUR" -> l)))
+      assertEquals(profileBand(player), Some(band), suffix)
+    val down = s"$run-down"
+    kit.neighbours.dailyDepositLimits.update(down, Map("EUR" -> 4_000L))
+    kit.neighbours.down += "responsible-gambling"
+    assertEquals(profileBand(down), Some("medium"), "responsible gambling unreachable")
+  }
+
+  test("player_profile bands a refused player's limit too, and only the profile currency's") {
+    val player = s"$run-r"
+    kit.neighbours.dailyDepositLimits.update(player, Map("EUR" -> 50_000L, "BRL" -> 1_000L))
+    kit.neighbours.rgRefused.update(player, ("cooling_off", None, None))
+    assertEquals(profileBand(player), Some("high"))
+  }
+
+  test("the launch sends the band of the launch currency's daily deposit limit") {
+    val player = s"$run-l"
+    kit.neighbours.dailyDepositLimits.update(player, Map("EUR" -> 4_000L))
+    val r = kit.request("POST", s"/v1/casino/sessions/${kit.brand}/launch",
+      Some(Json.render(Json.obj("playerId" -> player, "gameId" -> s"$run-slot"))), kit.asPlayer(player))
+    assertEquals(r.status, 200, r.text)
+    val sent = kit.st8.launches.last.json.get
+    assertEquals(sent.get("player_profile").text("bet_limits"), Some("low"))
+  }

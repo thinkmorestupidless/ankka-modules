@@ -79,6 +79,8 @@ class ReadFeatures extends ProviderFeatures("reads.feature"):
     kit.publishPlayers(PlayerRegistered(player, kit.clock, None, None, None, Some("mt"), Some("EUR"), None, kit.clock))
     kit.eventually("the registration in the view")(kit.testKit.service.viewClient.forView(PlayerStatus).get(player))
     kit.neighbours.profiles.update(player, io.eitheror.casino.gameprovider.it.FakeNeighbours.Profile("EUR", "mt", "1991-02-03", "2026-03-04T15:16:17Z"))
+    // spec 034 F1: a daily deposit limit of 500.00, which responsible gambling's may-play answers: banded high
+    kit.neighbours.dailyDepositLimits.update(player, Map("EUR" -> 50_000L))
   }
 
   When("the game provider asks their player profile") { () => last = kit.callback("player_profile", json("player" -> player)) }
@@ -93,7 +95,7 @@ class ReadFeatures extends ProviderFeatures("reads.feature"):
       assertEquals(a.text("reg_country"), Some("MT"))
       assertEquals(a.text("reg_date"), Some("2026-03-04"))
       assertEquals(a.text("birth_date"), Some("1991-02-03"))
-      assertEquals(a.text("bet_limits"), Some("medium"))
+      assertEquals(a.text("bet_limits"), Some("high"), "banded from the daily deposit limit of 500.00 (more than 200: high)")
   }
 
   // ── Spec 034 FR-018: the profile from `players`' game-profile, which names the game provider alone ──

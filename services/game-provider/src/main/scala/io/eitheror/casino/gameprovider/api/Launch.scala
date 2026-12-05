@@ -45,13 +45,13 @@ final class Launch(ctx: Context):
       case Left(down)                                => return unavailable(down)
       case Right(PlayCheck.Blocked(status, message)) => return refuse(403, "PLAY_BLOCKED_KYC", "kycStatus" -> status, "message" -> message)
       case Right(PlayCheck.Allowed)                  => ()
-    ctx.rg.mayPlay(playerId) match
+    val dailyDepositLimits = ctx.rg.mayPlay(playerId) match
       case Left(down) => return unavailable(down)
       case Right(MayPlay.Refused("cooling_off", until, _, _)) => return refuse(403, "cooling_off_active", "coolingOffUntil" -> until)
       case Right(MayPlay.Refused("session_limit_reached", _, limit, used)) =>
         return refuse(403, "session_limit_reached", "limitMinutes" -> limit, "usedMinutes" -> used)
       case Right(MayPlay.Refused(reason, _, _, _)) => return refuse(403, "account_restricted", "reason" -> reason)
-      case Right(MayPlay.Allowed(_, _))            => ()
+      case Right(MayPlay.Allowed(_, _, daily))     => daily
 
     // The game by provider and code (FR-008): the provider named, else the catalogue's, else the one configured.
     val named = node.text("provider")
@@ -90,7 +90,7 @@ final class Launch(ctx: Context):
       defaultCurrency = profile.flatMap(_.defaultCurrency).getOrElse(currency), regCountry = profile.flatMap(_.country).map(_.toUpperCase).getOrElse(""),
       jurisdiction = configuration.jurisdiction, birthDate = profile.flatMap(_.dateOfBirth).getOrElse(""),
       regDate = profile.flatMap(_.registeredAt).map(Callbacks.calendarDay).getOrElse(""),
-      betLimits = BetLimits.band(None, Currency.unsafe(currency))
+      betLimits = BetLimits.band(dailyDepositLimits.get(currency), Currency.unsafe(currency))
     )
     adapter.launch(configuration, request) match
       case Left(error) =>

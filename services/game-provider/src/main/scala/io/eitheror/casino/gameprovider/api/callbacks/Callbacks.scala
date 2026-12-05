@@ -45,6 +45,7 @@ final class Callbacks(
     views: ViewClient,
     wallet: WalletClient,
     players: PlayersClient,
+    rg: ResponsibleGamblingClient,
     configs: ProviderConfigurations,
     now: () => Instant = () => Instant.now()
 ):
@@ -176,7 +177,9 @@ final class Callbacks(
           "reg_country" -> p.country.map(_.toUpperCase).getOrElse(""),
           "birth_date" -> p.dateOfBirth.getOrElse(""),
           "reg_date" -> p.registeredAt.map(Callbacks.calendarDay).getOrElse(""),
-          "bet_limits" -> BetLimits.band(None, Currency.from(currency).getOrElse(Currency.unsafe("EUR")))
+          // From the daily deposit limit `responsible-gambling` answers (spec 034 F1); unavailable is `medium`.
+          "bet_limits" -> BetLimits.band(rg.dailyDepositLimits(player).flatMap(_.get(currency)),
+            Currency.from(currency).getOrElse(Currency.unsafe("EUR")))
         ))
 
   // ── Money callbacks: one bet workflow per transaction (FR-011, FR-020, research R18) ────────────

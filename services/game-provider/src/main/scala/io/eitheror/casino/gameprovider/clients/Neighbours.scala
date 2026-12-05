@@ -87,7 +87,8 @@ final class KycClient(services: ServiceClients, brand: String):
       case Reply.Unreachable(reason)  => Left(ServiceUnavailable("kyc", reason))
 
 enum MayPlay:
-  case Allowed(sessionLimitMinutes: Option[Long], minutesUsed: Option[Long])
+  /** `dailyDepositLimits`: the player's in-force daily deposit limits, minor units by currency (spec 034 F1). */
+  case Allowed(sessionLimitMinutes: Option[Long], minutesUsed: Option[Long], dailyDepositLimits: Map[String, Long])
   case Refused(reason: String, coolingOffUntil: Option[String], limitMinutes: Option[Long], usedMinutes: Option[Long])
 
 /** `may-bet`'s decision (010 FR-010): allowed, or the refusal the bet workflow answers `player_locked`. */
@@ -120,14 +121,31 @@ final class ResponsibleGamblingClient(services: ServiceClients, brand: String):
     http.get(NeighbourPaths.mayPlay(brand, player)) match
       case Reply.Answered(s, Some(b), _) if s / 100 == 2 || s == 403 =>
         b.bool("allowed") match
-          case Some(true)  => Right(MayPlay.Allowed(b.long("sessionLimitMinutes"), b.long("minutesUsed")))
+          case Some(true)  => Right(MayPlay.Allowed(b.long("sessionLimitMinutes"), b.long("minutesUsed"), ResponsibleGamblingClient.dailyDepositLimits(b)))
           case Some(false) => Right(MayPlay.Refused(b.textOr("reason", "excluded"), b.text("coolingOffUntil"), b.long("limitMinutes"), b.long("usedMinutes")))
           case None        => Left(ServiceUnavailable("responsible-gambling", "may-play carried no answer"))
       case Reply.Answered(s, _, text) => Left(ServiceUnavailable("responsible-gambling", s"may-play answered $s: ${text.take(200)}"))
       case Reply.Unreachable(reason)  => Left(ServiceUnavailable("responsible-gambling", reason))
 
+  /**
+   * The player's in-force daily deposit limits, minor units by currency, from `may-play`'s 200 or 403 (spec 034
+   * F1), for ST8's bet-limits band; `None` when `responsible-gambling` cannot say, which the caller bands `medium`.
+   */
+  def dailyDepositLimits(player: String): Option[Map[String, Long]] =
+    http.get(NeighbourPaths.mayPlay(brand, player)) match
+      case Reply.Answered(s, Some(b), _) if (s / 100 == 2 || s == 403) && b.bool("allowed").isDefined =>
+        Some(ResponsibleGamblingClient.dailyDepositLimits(b))
+      case _ => None
+
 object ResponsibleGamblingClient:
   val MayBetWithin: scala.concurrent.duration.FiniteDuration = scala.concurrent.duration.FiniteDuration(500, "ms")
+
+  /** `dailyDepositLimits` of a `may-play` answer: a currency's whole number of minor units; anything else is left out. */
+  def dailyDepositLimits(b: com.fasterxml.jackson.databind.JsonNode): Map[String, Long] =
+    import scala.jdk.CollectionConverters.*
+    Option(b.get("dailyDepositLimits")).filter(_.isObject).map(_.properties.asScala.toVector.collect {
+      case e if e.getValue.isIntegralNumber && e.getValue.canConvertToLong => e.getKey -> e.getValue.asLong
+    }.toMap).getOrElse(Map.empty)
 
 final class RewardsClient(services: ServiceClients, brand: String):
   private val http = Http(services, "rewards")
