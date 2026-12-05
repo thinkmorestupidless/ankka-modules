@@ -431,7 +431,8 @@ services.
 `/api/me` names the brand's modules so an area the brand does not run is absent (R17), but players'
 `GET …/brands/<slug>/modules` requires `modules.read`, which only `brand_admin`'s default bag
 carries. Decided (Trevor): players gains `GET /v1/casino/brands/<slug>/players/modules` on its
-`ServiceEndpoint`, admitting the project's services as its `roles` route does (amendment P14); the
+`ServiceEndpoint`, admitting the project's services as its `roles` route does (amendment P14; amended
+by spec 034, 2026-12-05: `backoffice` alone, and `roles` its named readers); the
 page's server reads it under its own identity and keeps it for one minute for every operator, as
 the table *Held in the page's server* already said. `modules.read` stays the permission of the page
 that lists and requests modules. Rejected: `modules.read` in every default bag (a change to the role
@@ -467,7 +468,8 @@ reads now and nothing marks it provisional, and a quiet brand's caught-up view r
 and origin) nor a view's offset, so FR-011's "catching up" cannot be told here; it is a gap to raise
 with ankka, not something the page can infer. The route is
 `GET /v1/casino/brands/<slug>/<service>/status` on each service's service endpoint, admitting an
-operator holding the permission that opens the service's lists, or a service of the project. The
+operator holding the permission that opens the service's lists, and no service (amended by spec 034,
+2026-12-05, its D7: the backoffice sends the operator's token). The
 paths are `players/status`, `wallet/status`, `payouts/status`, `kyc/status`, `rg/status` and
 `rewards/status` under `/v1/casino/brands/<slug>/`; responsible-gambling answers no view until G2's
 brand-wide cases list (T059) brings one, which adds its follower beside the others.
