@@ -57,9 +57,11 @@ still refuse an ended payment, so nothing supersedes a capture.
 and neither its documentation nor its tests hold. **Alternatives**: re-enter the ended workflow
 (research/deposits.md's first choice); rejected by the person.
 **Consequences**: every failed or expired deposit keeps a paused workflow. Workflows of deposits
-that ended before this change stay ended: a late capture for one of those is acknowledged and
-changes nothing, as today. No brand has taken real money on these modules, so none exists outside
-test installations. The task list sizes the paused workflows against ankka's limits (tasks T002).
+that ended before this change stay ended. A late capture for one of those is not acknowledged
+(corrected by the review, 2026-12-05): the route asks the ended workflow, which does not move, so the
+gateway is answered `503 OUTCOME_PENDING` and redelivers until it gives up. No brand has taken real
+money on these modules, so such deposits exist only on test installations, where this is accepted
+rather than keeping a second path for them. The task list sizes the paused workflows against ankka's limits (tasks T002).
 
 ### R3. Gigadat's reference is `transaction`, then `transactionId` (FR-003)
 **Decision**: the webhook collects both query parameters; `locate` and `locatePayout` read

@@ -44,12 +44,16 @@ just backoffice-test && just backoffice-features     # the credit-or-refuse choi
 just features                                        # 0 findings
 ```
 
-### Applying to a brand: rewards before or with game-provider
+### Applying to a brand: the order
 
-game-provider now answers a free-rounds grant `finished` (FR-006). A rewards service that does not
-know the word reads it as an error and, during a create's poll, cancels the reward
-`provider_failed` (research R8). Apply rewards first, or both in the same apply; never
-game-provider alone.
+**Rewards before or with game-provider.** game-provider now answers a free-rounds grant `finished`
+(FR-006). A rewards service that does not know the word reads it as an error and, during a create's
+poll, cancels the reward `provider_failed` (research R8). Apply rewards first, or both in the same
+apply; never game-provider alone.
+
+**Responsible-gambling before or with the wallet.** A wallet built here reads a responsible gambling
+that does not answer `captured` as one that says credit, so a deposit captured over a limit would be
+credited, and its case refused until responsible gambling is applied.
 
 ## 5. On an installation, before real money (needs Trevor)
 
