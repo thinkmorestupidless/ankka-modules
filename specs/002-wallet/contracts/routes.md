@@ -16,7 +16,10 @@ currency): two decimals for a currency of two, byte for byte as before; `"1234"`
 A route's ACL comes from `contract.access.Routes`; the granted routes and erasure replace
 the endpoint's ACL for themselves (`withAcl`).
 
-## Service routes (`Routes.service()`: the project's services, no token)
+## Service routes (no token; each route admits the services its Caller column names and no other, spec 034 FR-011)
+
+Amended by spec 034, 2026-12-05: the Caller column is now each route's ACL, not a description of
+who calls it; "none" is `Acl.DenyAll` (a local caller still).
 
 Prefix `/v1/casino/brands/<brand>`; `W` = `/wallets/{player}/{currency}`.
 
@@ -26,25 +29,25 @@ Prefix `/v1/casino/brands/<brand>`; `W` = `/wallets/{player}/{currency}`.
 | `POST W/wins` | game-provider | `credit-win` | `key`, `roundId`, `amount`, `betKey?` (the bet a win settles in a round with several) | balances, `txnId`, `walletType` |
 | `POST W/rollbacks` | game-provider | `rollback-bet` | `key`, `roundId`, `betKey?` | balances, `txnId` |
 | `POST W/losses` | game-provider | `settle-loss` | `key`, `roundId`, `betKey?` | balances, `txnId`, `forfeited` |
-| `POST W/provider-credits` | game-provider | `provider-credit` | `key`, `amount`, `providerRef`, `reason`, `actor` | balances, `txnId`, `landedOn` |
-| `GET W/balance` | any | `balance` | — | `realBalance`, `restrictedBalance`, `currency`, `primary` |
-| `GET W/restricted-funds` | rewards, support-agent | `restricted-funds-status` | — | `records[]` in order, `headline` |
+| `POST W/provider-credits` | game-provider, rewards | `provider-credit` | `key`, `amount`, `providerRef`, `reason`, `actor` | balances, `txnId`, `landedOn` |
+| `GET W/balance` | game-provider, support-agent | `balance` | — | `realBalance`, `restrictedBalance`, `currency`, `primary` |
+| `GET W/restricted-funds` | rewards | `restricted-funds-status` | — | `records[]` in order, `headline` |
 | `POST W/awards` | rewards | `award` | `key` (= grant id), `bonusRef`, `amount`, `wageringMultiplier`, `maxWin`, `priority`, `expiresAt`, the rule snapshot, `maxConcurrentGrants?` (W1) | balances, `txnId`, `recordId`, `wageringRequirement` |
 | `POST W/awards/forfeit` | rewards | `forfeit` | `key`, `grantRef?` | balances, `forfeited` |
 | `POST W/awards/cancel` | rewards | `cancel` | `key`, `grantRef?`, `requireBaseline` (false; W4) | balances, `clawbackAmount`, `forfeited` |
 | `POST W/awards/close-pending-cap` | rewards | `close-pending-cap` | `key`, `grantRef?` (W2) | `closedRecordId` |
 | `POST W/awards/switch` | rewards | `switch` | `key`, `grantRef` (in the body: two path parameters at most) | `priority`, `alreadyPrimary` |
-| `PUT /wallet-config/bet-switches` | rewards | `set-bet-switches` | `contributionRateByGameType`, `bonusWageringCounts`, `partialSplitsAllowed`, `maxConcurrentAwards?` | the configuration |
+| `PUT /wallet-config/bet-switches` | none (`Acl.DenyAll`, spec 034 D6) | `set-bet-switches` | `contributionRateByGameType`, `bonusWageringCounts`, `partialSplitsAllowed`, `maxConcurrentAwards?` | the configuration |
 | `POST W/holds` | payouts | `hold` | `key` (= request id), `amount`, `playerConfirmed` | balances, `txnId`, `confirmationRequired`, `forfeited`, `clawbackAmount`, `voidedAmount`, `paidAmount`, `cancelGrants` |
-| `GET W/holds/preview?amount=` | payouts | `preview-hold` | — | `refusal?`, `confirmationRequired`, `bonusBalance`, `clawback`, `totalForfeit`, `mostWithdrawable`, `forfeits` |
+| `GET W/holds/preview?amount=` | payouts, support-agent | `preview-hold` | — | `refusal?`, `confirmationRequired`, `bonusBalance`, `clawback`, `totalForfeit`, `mostWithdrawable`, `forfeits` |
 | `POST W/holds/release` | payouts | `release` | `key`, `requestId`, `outcome` (cancelled, rejected, failed) | balances, `txnId` |
 | `POST W/holds/confirm` | payouts | `confirm` | `key`, `requestId` | balances |
 | `POST W/holds/reverse` | payouts | `reverse` | `key`, `requestId` | balances, `txnId` |
-| `POST W/adjustments` | support-agent | `adjust` | `key`, `walletType` (real, bonus), `amount` (signed), `reason`, `category`, `actor` | balances, `txnId`, `forfeited` |
-| `GET W/deposit-sums` | responsible-gambling (display) | `deposit-sums` | — | `last24h`, `last7d`, `last30d` |
-| `GET W/sums?type=&from=&to=` | responsible-gambling, reporting | `SumsView` | — | `type`, `total`, `currency`, `count` (the original's `transaction-sum`) |
-| `GET W/lifetime-totals` | reporting, support-agent | `LifetimeTotalsView` | — | `deposited`, `wagered`, `won` |
-| `GET W/transactions?type=&walletType=&from=&to=&page=&pageSize=` | support-agent, reporting | `TransactionsView` | — | `{transactions, page, pageSize, total}` (the original's) |
+| `POST W/adjustments` | none (`Acl.DenyAll`; the operator prefix serves it) | `adjust` | `key`, `walletType` (real, bonus), `amount` (signed), `reason`, `category`, `actor` | balances, `txnId`, `forfeited` |
+| `GET W/deposit-sums` | players | `deposit-sums` | — | `last24h`, `last7d`, `last30d` |
+| `GET W/sums?type=&from=&to=` | none (`Acl.DenyAll`) | `SumsView` | — | `type`, `total`, `currency`, `count` (the original's `transaction-sum`) |
+| `GET W/lifetime-totals` | none (`Acl.DenyAll`; the operator prefix serves it) | `LifetimeTotalsView` | — | `deposited`, `wagered`, `won` |
+| `GET W/transactions?type=&walletType=&from=&to=&page=&pageSize=` | support-agent | `TransactionsView` | — | `{transactions, page, pageSize, total}` (the original's) |
 
 ### The award routes as spec 011 amends them (research R6)
 
@@ -69,9 +72,12 @@ so a retry sent before the amendment is still a repeat.
 
 ## Granted routes (the brand's 040 grants to `payments`/`merchant`; `Layout.BrandGrantsMade`)
 
+Admitted to the grantees alone (`Routes.granted`), no service of the brand's project (amended by
+spec 034, 2026-12-05; its FR-011).
+
 | Method, path | Command | Body in | Reply |
 |---|---|---|---|
-| `POST W/deposits` | starts `deposit-flow` `<player>/<currency>/<paymentId>` (a `Conflict` is "already started"), polls its `status` every 1 ms for up to 2 s, renders the outcome; the workflow's steps are `deposit-sums` + `may-deposit`, then `deposit`; past the bound `503 OUTCOME_PENDING` and the retry is answered from the workflow | `paymentId` (the key), `amount`, `terminal`, `psp`, `scheme`, `paymentProvider` | balances, `txnId`, `depositOrdinal`, `turnoverRequired`, `depositSums`; or `EXCLUDED`, `COOLING_OFF` (`endsAt`), `OVER_LIMIT` (`period`, `limit`, `used`, `remaining`), `RG_UNAVAILABLE` |
+| `POST W/deposits` | starts `deposit-flow` `<player>/<currency>/<paymentId>` (a `Conflict` is "already started"), polls its `status` every 1 ms for up to 2 s, renders the outcome; the workflow's steps are `deposit-sums` + `may-deposit`, then `deposit` (allowed, or over a limit with `captured: credit`), then `open-case` for a breach (over a limit, a break, an exclusion; amended by spec 034, 2026-12-05); past the bound `503 OUTCOME_PENDING` and the retry is answered from the workflow | `paymentId` (the key), `amount`, `terminal`, `psp`, `scheme`, `paymentProvider` | balances, `txnId`, `depositOrdinal`, `turnoverRequired`, `depositSums`; or `EXCLUDED`, `COOLING_OFF` (`endsAt`), `OVER_LIMIT` (`period`, `limit`, `used`, `remaining`), `RG_UNAVAILABLE` |
 | `POST /payments/{paymentId}/outcome` | `PaymentEntity.record` | `outcome`, `playerId`, `paymentProvider`, `terminal?`, `amount?`, `currency?` (required for initiated, refunded, dispute opened), `code?`, `reason?`, `disputeOutcome?` (`won` \| `lost`, required for dispute closed, else `400 invalid_outcome`; spec 015) | `recorded`, `firstRecorded` |
 
 ## Erasure (ankka 042; until it ships, a route `players` calls)
@@ -91,6 +97,11 @@ Prefix `/v1/casino/backoffice/<brand>`.
 | `PUT /wallet-config/turnover` | `set-turnover-terms` | `multiplier`, `definition` (FR-004a) |
 | `GET /wallet-config` | `get` | the whole configuration |
 
+## Status (spec 030 W4)
+
+`GET /v1/casino/brands/<brand>/wallet/status`: the operator holding `wallet.read`, no service (spec 030
+W4; amended by spec 034, 2026-12-05, its D7).
+
 ## Player routes (`Routes.player(slug)`: the brand realm's token; the player is its subject)
 
 Prefix `/v1/casino/players/<brand>/wallets`: `GET /{currency}/balance`, `/{currency}/transactions`,
@@ -100,7 +111,8 @@ Prefix `/v1/casino/players/<brand>/wallets`: `GET /{currency}/balance`, `/{curre
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /v1/casino/brands/<brand>/rg/may-deposit` | `playerId`, `currency`, `amount`, `last24h`, `last7d`, `last30d` | `decision`: allowed, excluded, cooling_off (`endsAt`), over_limit (`period`, `limit`, `used`, `remaining`) |
+| `POST /v1/casino/brands/<brand>/rg/may-deposit` | `playerId`, `currency`, `amount`, `last24h`, `last7d`, `last30d` | `decision`: allowed, excluded, cooling_off (`endsAt`), over_limit (`period`, `limit`, `used`, `remaining`, `captured`: credit\|refuse; amended by spec 034, 2026-12-05) |
+| `POST /v1/casino/brands/<brand>/rg/deposit-cases` (spec 034 FR-004) | `playerId`, `paymentId`, `currency`, `amount`, `reason` (over_limit\|cooling_off\|excluded), `credited`, `period?`, `limit?`, `used?` | `{caseId, type, status}` |
 
 Made from the deposit workflow's `check-rg` step. 500 ms; a timeout, a failed connection, a non-2xx or
 an answer the wallet cannot read is `RG_UNAVAILABLE` and the wallet is not called (spec 010 FR-011).

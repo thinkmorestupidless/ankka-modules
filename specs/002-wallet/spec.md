@@ -560,13 +560,17 @@ in `TestScenario7_CasinoGate3_FullPlayerJourney`, and the reporting routes' sums
   ankka 040 (spec 001 FR-016), keyed by the payment id (spec 001 FR-017); before any credit it MUST
   ask `responsible-gambling`'s `may-deposit` within the project with the player, currency, amount and
   the wallet's deposit sums of the last 1, 7 and 30 days (FR-030; spec 010 FR-007), and
-  MUST refuse the deposit — crediting nothing, the wallet never called — as
-  `EXCLUDED`, `COOLING_OFF` (naming the end) or `OVER_LIMIT` (naming the limit, the amount used and
-  the remaining allowance) as answered, or `RG_UNAVAILABLE` when there is no answer within 500 ms,
-  the service client's timeout. A refusal that is an answer is final to `merchant` (spec 004 FR-021);
+  MUST refuse the deposit, crediting nothing, as `EXCLUDED` or `COOLING_OFF` (naming the end)
+  whatever the brand chose. Over a limit it follows the answer's `captured`: `credit` (also when
+  absent) credits the deposit; `refuse` refuses it as `OVER_LIMIT` (naming the limit, the amount used
+  and the remaining allowance). For each of these it MUST then, once the outcome is recorded, ask
+  `responsible-gambling`'s `deposit-cases` for the payment's case (reason, credited, and a limit's
+  figures) in an `open-case` step retried with backoff that does not hold the answer (amended by
+  spec 034, 2026-12-05; its FR-004). It MUST refuse as `RG_UNAVAILABLE` when there is no answer
+  within 500 ms, the service client's timeout. A refusal that is an answer is final to `merchant` (spec 004 FR-021);
   `RG_UNAVAILABLE` is not: it says the check did not happen, `merchant` retries it as transient
   (spec 004 FR-022), and the next arrival of the payment id MUST run the check again, from the
-  beginning (clarification 2026-10-21). The check and the credit are the two steps of a
+  beginning (clarification 2026-10-21). The check, the credit and the case are the steps of a
   `DepositWorkflow` per payment id, started by the route as the atomic claim; the refusal or the
   wallet's outcome is the workflow's state, which answers every repeat of the payment id for the life
   of the ledger (clarification 2026-10-10). When allowed, it MUST credit real balance, write a `deposit` transaction with payment
@@ -877,4 +881,4 @@ amount only, that is a divergence of this spec to raise.
 
 - W1 (spec 030 contracts/amendments.md, T017): every backoffice route requires one permission (`Routes.operatorMay`), decided from the brand's roles the wallet reads from `players` every 10 seconds: `wallet.read` for the reads and the brand's wagering settings, `adjustment.make` for an adjustment (a player's or an account's), `turnover.override` for a player's turnover, `config.brand` for changing the wagering settings (`features/wallet/operator-roles.feature`).
 - W3 (spec 030 contracts/amendments.md, T104): `PUT /v1/casino/backoffice/<slug>/wallet-config/rewards`, requiring `config.brand`, replaces the reward settings whole (`contributionRateByGameType`, each a whole percent from 0 to 100 under a named game type, at most 100 of them; `bonusWageringCounts` and `partialSplitsAllowed`, both required; `maxConcurrentAwards`, a whole number from 1, null or absent for no limit) and leaves the turnover terms; the operator and the time are recorded on the configuration (`updatedBy`, `updatedAt`) as for the turnover terms. A wrong value is refused 400 `INVALID_REQUEST` naming it in `details.field` (`contributionRateByGameType.table`), nothing changed. The operator routes on the configuration (this one, the turnover terms' and `GET /wallet-config`) now answer every field, defaults included, and no limit as `null`. The stored configuration is unchanged.
-- W4, F (spec 030 contracts/amendments.md, T051): `GET /v1/casino/brands/<slug>/wallet/status` answers `{views: [{name, asOf, rebuilding}]}` for the `transactions` view, to an operator holding `wallet.read` and to the project's services; `asOf` is when a consumer following the view's source (`ViewFollower`) last handled a change, kept in `ViewMark`, since ankka 0.16.3 tells a service nothing of its views' progress (spec 030 research V2); `rebuilding` is false.
+- W4, F (spec 030 contracts/amendments.md, T051): `GET /v1/casino/brands/<slug>/wallet/status` answers `{views: [{name, asOf, rebuilding}]}` for the `transactions` view, to an operator holding `wallet.read` and no service (amended by spec 034, 2026-12-05, its D7); `asOf` is when a consumer following the view's source (`ViewFollower`) last handled a change, kept in `ViewMark`, since ankka 0.16.3 tells a service nothing of its views' progress (spec 030 research V2); `rebuilding` is false.
