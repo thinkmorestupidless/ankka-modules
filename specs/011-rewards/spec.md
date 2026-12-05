@@ -533,20 +533,30 @@ and `reporting` learn of it without a call.
   `spin_value_not_offered` with the allowed values only when the provider names its values (not
   configured, or unreachable, goes ahead); and MUST run a workflow that makes the player known to
   the provider, creates the provider bonus under the grant id with the expiry as its duration, and
-  answers once the creation answers (`active`, `processing` or `not_configured`; a rejection is
-  `provider_rejected`); a processing bonus is polled every 30 seconds up to 50 times, and a rejection
+  answers once the creation answers (`active`, `processing`, `not_configured` or `finished`; a
+  rejection is `provider_rejected`); a processing bonus is polled every 30 seconds up to 50 times, and
+  a poll answered `active` or `finished` confirms it (amended by spec 034, 2026-12-05), and a rejection
   or the last poll cancels the grant as `provider_failed`, after which the player's free rounds no
   longer list it.
 - **FR-024**: Each `round_settled` fact naming a grant MUST count one round and add the win to the
-  accumulated winnings exactly once per round; on reaching the count, or on expiry, the full
-  accumulated amount MUST be credited through the wallet's provider credit under the grant id
+  accumulated winnings exactly once per round; on reaching the count, on expiry, or once the game
+  provider has reported partly played rounds (at least one round played, fewer than the count)
+  finished for five minutes (amended by spec 034, 2026-12-05; its FR-010), the full accumulated amount
+  MUST be credited through the wallet's provider credit under the grant id
   (destination real balance: it lands on the primary open grant's restricted funds when one is
   open, else on real balance, as the original's credit does) or awarded as restricted funds with
   the offer's multiplier and maximum convertible amount, ahead of every open record and with a
   30-day claim deadline (destination restricted funds), uncapped at this point; nothing won calls
   no wallet. The grant is then `CLOSED`, or `EXPIRED` when it expired with nothing won. A round that
-  settles after finalisation MUST still be paid, to the same destination under its own key.
-- **FR-025**: Free-rounds expiry MUST be a timer at the offer's days (default 30) from grant.
+  settles after finalisation MUST still be paid, to the same destination under its own key. The
+  payment is started by whoever finalised the grant and by the grant's `payment` clock, set from the
+  finalisation's record and run until the payment has started, including after a restart; the wallet
+  step's key makes either the one start (amended by spec 034, 2026-12-05).
+- **FR-025**: Free-rounds expiry MUST be a timer at the offer's days (default 30) from grant. While a
+  grant is partly played, a recurring `provider-<reward>` clock MUST ask the game provider every two
+  minutes, within the service's request bound, whether the rounds are finished; it is set by a counted
+  round with rounds remaining and cancelled at finalisation and at every ending. Rounds nothing was
+  played on are not asked and expire unused (amended by spec 034, 2026-12-05).
 - **FR-026**: An operator MUST be able to list a game's spin values in a currency as the provider
   offers them, distinct and sorted, with the source; a brand with no free rounds set up is an empty
   list with the source `not_configured`, and a provider that cannot be reached is
@@ -627,7 +637,8 @@ and `reporting` learn of it without a call.
   wallet of spec 002, with the same refusal codes and reasons.
 - **SC-002**: A grant expires within one minute of its deadline, never up to a day after.
 - **SC-003**: No restricted funds are awarded, forfeited or clawed back twice for one grant under
-  any repeat of any command, fact or timer.
+  any repeat of any command, fact or timer; a finalised grant's payment is started by the `payment`
+  clock if its first start did not happen (amended by spec 034, 2026-12-05).
 - **SC-004**: Every grant transition appears exactly once on `casino.rewards`, and `attribution`
   can compute bonus cost from the topic alone.
 - **SC-005**: A free-rounds grant whose provider never confirms is cancelled within the timeout and

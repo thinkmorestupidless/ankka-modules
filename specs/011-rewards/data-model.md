@@ -76,7 +76,8 @@ or `FreeRounds(<reward>)`.
 `currency`, `priority`, `source`, `code`, `tag`, `snapshot`, clocks (`grantedAt`, `expiresAt`,
 `wageringExpiresAt`, `capExpiresAt`, `selectedAt`, `terminatedAt`), `lastDecline`, `revoke(by, mode)`,
 and for free rounds `FreeRoundsState(gameId, provider, spinCount, spinValue, destination,
-providerStatus, roundsSeen: Set[RoundId], roundsUsed, accumulated, paid)`.
+providerStatus, providerSince, roundsSeen: Set[RoundId], roundsUsed, accumulated, paid)`; `providerSince` is
+the `at` of the last `ProviderStatusRecorded`, the first sighting of the current word (spec 034).
 
 **Transitions** (`Transitions`, the original's table; anything else `INVALID_TRANSITION` naming both;
 the same state a no-op):
@@ -107,6 +108,7 @@ the same state a no-op):
 | `ProviderStatus(status)` | `ProviderStatusRecorded` | |
 | `RoundSettled(roundId, win)` | `RoundCounted` | once per round id; none when terminal and paid, but `LatePaid` after finalisation |
 | `Finalise(at)` | `FreeRoundsFinalised(amount)` | then `Closed` or `Expired` |
+| `ProviderFinished(at, grace)` | `ProviderStatusRecorded("finished")` on the first sighting; inside the grace nothing; after it `FreeRoundsFinalised(amount)` then `Closed` or `Expired` | `provider-` clock (spec 034) |
 
 ## `CodeDocument` (key value, id = slug)
 
