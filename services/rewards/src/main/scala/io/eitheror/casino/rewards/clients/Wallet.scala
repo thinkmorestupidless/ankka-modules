@@ -58,12 +58,10 @@ final case class OpenRecord(recordId: String, grantRef: String, bonusRef: String
 
 final case class RestrictedFunds(records: Vector[OpenRecord], restrictedBalance: Long)
 
-/** The balance read: `primary` is the primary record's grant, when one is open. */
-final case class WalletBalance(realBalance: Long, restrictedBalance: Long, primary: Option[String])
-
 /**
  * The brand's wallet: the six award routes, each keyed as research R5's table says (the caller names the key), and
- * the two reads (contracts/routes.md, *Calls out*). A 5xx or no answer is `Unreachable`, which the step retries.
+ * the restricted-funds read (contracts/routes.md, *Calls out*). A 5xx or no answer is `Unreachable`, which the step
+ * retries.
  */
 trait Wallet:
   def award(player: String, currency: Currency, key: String, terms: AwardTerms): Called[Awarded]
@@ -74,7 +72,6 @@ trait Wallet:
   def providerCredit(player: String, currency: Currency, key: String, amount: Long, providerRef: String, reason: String,
       actor: String): Called[Credited]
   def restrictedFunds(player: String, currency: Currency): Called[RestrictedFunds]
-  def balance(player: String, currency: Currency): Called[WalletBalance]
 
 object Wallet:
   def http(services: ServiceClients, settings: Settings): Wallet = Http(Neighbour(services, settings.wallet), settings.brand)
@@ -144,10 +141,4 @@ object Wallet:
     def restrictedFunds(player: String, currency: Currency): Called[RestrictedFunds] =
       Called.of(wallet.get(s"${base(player, currency)}/restricted-funds"), "wallet") { b =>
         Some(RestrictedFunds(b.objects("records").flatMap(record), b.long("restrictedBalance").getOrElse(0L)))
-      }
-
-    def balance(player: String, currency: Currency): Called[WalletBalance] =
-      Called.of(wallet.get(s"${base(player, currency)}/balance"), "wallet") { b =>
-        Some(WalletBalance(b.long("realBalance").getOrElse(0L), b.long("restrictedBalance").getOrElse(0L),
-          Option(b.get("primary")).filter(_.isObject).flatMap(_.text("grantRef"))))
       }
