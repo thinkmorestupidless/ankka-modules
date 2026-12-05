@@ -263,6 +263,7 @@ Nothing reads another service's store, and nothing holds a balance, a credential
 | Session status read `GET /v1/psp/sessions/{reference}` | 004 contract | no original recording; `features` |
 | Webhook comparisons are constant time (DreamzPay, EuPaymentz) | R9 | the original's cases pass unchanged |
 | Health is the runtime's readiness, not `/health` | ankka runtime | `Parity.divergences` on any recorded `/health` step |
+| Gigadat's webhook is admitted by its sender's address (last forwarded entry), not `X-Real-IP` as the original reads it | spec 034 R4, R12 | `it/WebhookSuite` (spoofed first entry refused); Gigadat's recordings marked to retake at 3eac7e33a |
 
 ## What the next command needs to know
 
