@@ -133,6 +133,28 @@ class RoundSuite extends munit.FunSuite with LogCapturing:
     assertEquals(s.walletTransactionIds, Vector.empty)
   }
 
+  test("a trailing zero free credit after a winning free round is recorded and publishes no second settlement (spec 034 review)") {
+    val k = kit
+    k.call(Round.tagFreeRounds)(TagFreeRounds(opening, "grant-1"))
+    k.call(Round.record)(RecordTransaction(opening, ProviderTransaction("t-1", "free_debit", 0, None, Vector.empty, ok(1000), at)))
+    val won = k.call(Round.record)(RecordTransaction(opening, ProviderTransaction("c-1", "free_credit", 250, None, Vector.empty, ok(1000), at)))
+    assertEquals(won.eventOfType[RoundEvent.RoundSettled].summary.outcome, Outcome.Win)
+    val trailing = k.call(Round.record)(RecordTransaction(opening, ProviderTransaction("c-2", "free_credit", 0, None, Vector.empty, ok(1000), at)))
+    assert(trailing.replyValue.first)
+    assertEquals(trailing.events.map(_.getClass.getSimpleName), Vector("CreditRecorded"),
+      "a second round_settled would turn the win into a loss and list the round again")
+    assertEquals((k.currentState.status, k.currentState.win), (RoundState.Settled, 250L))
+    assert(k.currentState.transaction("c-2").isDefined, "the trailing credit is still remembered, so its retry is a repeat")
+  }
+
+  test("a second non-zero credit on a settled round still publishes the round's new totals") {
+    val k = kit
+    k.call(Round.record)(debit("t-1", 100, 900))
+    k.call(Round.record)(credit("c-1", 300, Vector("t-1"), Vector(Movement(Movement.Win, "c-1/t-1", Some("t-1"), 300, "w-c1")), 1200))
+    val r = k.call(Round.record)(credit("c-2", 200, Vector.empty, Vector(Movement(Movement.Win, "c-2", None, 200, "w-c2")), 1400))
+    assertEquals(r.eventOfType[RoundEvent.RoundSettled].summary.win, 500L)
+  }
+
   test("an unacknowledged callback records no transaction, and is cleared when its retry is recorded") {
     val k     = kit
     val entry = UnacknowledgedEntry("c-1", "credit", "credit", 500, "wallet unreachable", "{}", at)
