@@ -132,9 +132,14 @@ holding a new permission `modules.record` (held by `platform_admin` in the role 
 one module change in `contract.facts.ModuleChange`'s fields less the time (module, change, version,
 channel absent, actor); `players` publishes it on the brand's `platform.modules` keyed by the
 module, as the agent's are, and answers `202`. `apply` calls it once per module applied or moved,
-after the module's services are Ready, as the operator signed in for the realm step; a failure to
-record is reported (`failed recording <m>`) and fails the apply's exit code without undoing the
-module.
+after the module's services are Ready; a failure to record is reported (`failed recording <m>`) and
+fails the apply's exit code without undoing the module.
+
+The tool's operator token (decision 2026-12-06, from analyze): the realm step adds a public client
+`casino-cli` to the operators' realm, admitting only the device-code grant. Before its first write,
+`apply` from a lock signs the person in with the device code (it prints the address and the code,
+and waits) and keeps the token in memory for the run; nothing is written to disk. The token is the
+person's own sign-in, so the route admits the person (constitution III).
 
 **Rationale**: reporting and the shared audit read lock moves exactly as they read the agent's
 (spec 021 FR-011); the operator's own sign-in admits the person, not the tool (constitution III).
@@ -237,3 +242,10 @@ nothing here is ported, so no ankka-port recording is replayed and no parity tes
 - ankka 057 is released (v0.14.0), not in flight as the spec's Assumptions and this repository's
   CLAUDE.md said; the spec's Assumptions are corrected.
 - `brands/guyanabet` stays (R14); FR-002 is reworded.
+
+## Design finished
+
+2026-12-06: analyze reported nothing above LOW (second round). The first round's findings: one HIGH
+(how the tool gets an operator token for R7; decided: device sign-in through `casino-cli`), three
+MEDIUM applied (FR-003 had no task; FR-011's "what would change" had no task; the settings' refused
+lines were removed before the code that stops reading them), and LOW edge cases folded into tasks.

@@ -10,5 +10,6 @@ A repeat publishes again: the topic is a history, and the reader keys by module 
 
 `modules.record` is a new permission of the contract (`OperatorPermissions`), carried by the
 default role `platform_admin` in the role matrix (spec 030, 032) and by no other default role. The
-tool calls the route as the operator it signed in for the realm step (`KeycloakAdmin`), never with
-a service identity (constitution III).
+tool calls the route with the person's own sign-in, got by the device-code flow through the
+operators' realm's public client `casino-cli` (research R7), never with a service identity
+(constitution III).
