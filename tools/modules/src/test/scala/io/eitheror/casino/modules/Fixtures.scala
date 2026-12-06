@@ -8,39 +8,12 @@ object Fixtures:
   val root: Path = Paths.get(sys.props.getOrElse("casino.root", ".")).toAbsolutePath.normalize
 
   /**
-   * The repository as the suites that apply read it (spec 031 T029): `root`'s tree, but for a `dev-kind`
-   * overlay that states `PLATFORM_VERSION=0.18.0`, the platform the services' runtimes need. `root`'s
-   * overlay states what dev-kind runs today, which refuses them; this one is a fixture, not an
-   * installation's. Built once, in a temporary directory, of links to `root` but for that one file.
-   */
-  lazy val applyRoot: Path = withPlatform("0.18.0")
-
-  /** `root` with dev-kind's overlay stating `version` as its platform's, or stating none when it is None. */
-  def withPlatform(version: String | Null): Path =
-    val tmp = Files.createTempDirectory("casino-root-")
-    def linkExcept(from: Path, to: Path, except: String): Unit =
-      Files.list(from).iterator().asScala.filterNot(_.getFileName.toString == except)
-        .foreach(e => Files.createSymbolicLink(to.resolve(e.getFileName.toString), e))
-    linkExcept(root, tmp, "installation")
-    val installation = Files.createDirectory(tmp.resolve("installation"))
-    linkExcept(root.resolve("installation"), installation, "overlays")
-    val overlays = Files.createDirectory(installation.resolve("overlays"))
-    linkExcept(root.resolve("installation/overlays"), overlays, "dev-kind")
-    val devKind = Files.createDirectory(overlays.resolve("dev-kind"))
-    linkExcept(root.resolve("installation/overlays/dev-kind"), devKind, "settings.env")
-    val settings = Files.readAllLines(root.resolve("installation/overlays/dev-kind/settings.env")).asScala.toVector
-      .filterNot(_.trim.startsWith("PLATFORM_VERSION="))
-    Files.write(devKind.resolve("settings.env"), (settings ++ Option(version).map(v => s"PLATFORM_VERSION=$v")).asJava)
-    tmp.toFile.deleteOnExit()
-    tmp
-
-  /**
-   * `applyRoot` holding no values for `slug` under `brands/`: a repository that does not keep that brand,
+   * `root` holding no values for `slug` under `brands/`: a repository that does not keep that brand,
    * as a real brand kept only in its installation's directory is not kept beside the modules (spec 029 FR-002).
    */
   def withoutBrand(slug: String): Path =
     val tmp = Files.createTempDirectory("casino-root-")
-    Files.list(applyRoot).iterator().asScala.filterNot(_.getFileName.toString == "brands")
+    Files.list(root).iterator().asScala.filterNot(_.getFileName.toString == "brands")
       .foreach(e => Files.createSymbolicLink(tmp.resolve(e.getFileName.toString), e.toRealPath()))
     val brands = Files.createDirectory(tmp.resolve("brands"))
     Files.list(root.resolve("brands")).iterator().asScala.filterNot(_.getFileName.toString == slug)
@@ -75,11 +48,11 @@ object Fixtures:
    * A repository with releases (spec 029 research R3, T002): `modules/` copied from `root` and committed once
    * per tag, in order, each tag `v<version>` holding `root`'s manifests with that tag's `changes` applied (a
    * path under the repository to a rewrite of its text); the working tree then holds `root`'s own manifests
-   * again. Everything else links to `applyRoot`.
+   * again. Everything else links to `root`.
    */
   def taggedRoot(tags: Vector[(String, Map[String, String => String])]): Path =
     val tmp = Files.createTempDirectory("casino-released-")
-    Files.list(applyRoot).iterator().asScala.filterNot(e => Set("modules", ".git").contains(e.getFileName.toString))
+    Files.list(root).iterator().asScala.filterNot(e => Set("modules", ".git").contains(e.getFileName.toString))
       .foreach(e => Files.createSymbolicLink(tmp.resolve(e.getFileName.toString), e.toRealPath()))
     def copyModules(): Unit =
       Files.walk(root.resolve("modules")).iterator().asScala.foreach { from =>
@@ -119,6 +92,13 @@ object Fixtures:
     Manifest.load(manifest(name)).fold(ps => throw AssertionError(ps.mkString("; ")), identity)
 
   def brand(name: String): BrandManifest = load(name).asInstanceOf[BrandManifest]
+
+  /** The settings of a fixture under `tests/fixtures/installations/` (ReadinessSuite, ManifestFeatures). */
+  def fixtureSettings(name: String): Installation =
+    Installation.fromFile(name, root.resolve(s"tests/fixtures/installations/$name/settings.env")).fold(e => throw AssertionError(e), identity)
+
+  /** What a fixture installation reports of itself: its `GET /installation`, in ankka 0.18.0's shape (spec 029 research). */
+  def fixtureReport(name: String): String = Files.readString(root.resolve(s"tests/fixtures/installations/$name/installation.json"))
 
   def devKind: Installation = Installation.load(root, "dev-kind").fold(e => throw AssertionError(e), identity)
 

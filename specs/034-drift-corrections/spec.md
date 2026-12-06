@@ -303,13 +303,16 @@ retention are set.
   entry, which the edge appends. Any other statement of the address is believed only from the
   brand's own player site server, which is an authenticated caller. The test address header is
   honoured only on an installation marked for tests, and such an installation cannot run a
-  real-money brand. This holds for registration, sign-in, the session's recorded address, the
+  real-money brand. The mark is `TEST_INSTALLATION=true` in the installation's settings, renamed
+  from `TRUST_TEST_ADDRESS` (amended by spec 029, 2026-12-06, FR-019). This holds for registration, sign-in, the session's recorded address, the
   geography lookup, a tracked click's address and a deposit's customer address, which is the
   player's own address carried from the player site through the deposit's start.
 - **FR-013**: Gigadat's webhook MUST be refused, with an answer that makes Gigadat retry, when its
   sender's address is outside the configured source addresses. An empty configuration turns the
   check off; a malformed one stops the gateway starting. An installation that takes real money with
-  Gigadat enabled and no source addresses is refused a real-money brand by the modules tool. The
+  Gigadat enabled and no source addresses is refused a real-money brand by the modules tool, the
+  refusal naming the installation's settings as where it was read (amended by spec 029, 2026-12-06,
+  FR-015). The
   vendor's agent does not run that check, as it does not yet report erasure; until it does, a
   real-money brand is applied with the tool.
 

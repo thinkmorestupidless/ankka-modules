@@ -42,8 +42,8 @@ object Main:
       case Vector("realm", slug)      => BrandCommands.realm(args, root, slug, out, realms, env)
       case Vector("validate") if args.switches.contains("--all") => validateAll(args, root, out, env)
       case Vector("validate", path) if path.endsWith("module.json") => validateModule(root, root.resolve(path), out)
-      case Vector("validate", path) if path.endsWith("values.json") => validateValues(args, root, root.resolve(path), out, env)
-      case Vector("validate", path)   => validate(args, root, root.resolve(path), out, env)
+      case Vector("validate", path) if path.endsWith("values.json") => validateValues(args, root, root.resolve(path), out, controlPlane, env)
+      case Vector("validate", path)   => validate(args, root, root.resolve(path), out, controlPlane, env)
       // `apply shared/<project>` names the shared project's manifest (spec 029 contracts/modules-tool.md)
       case Vector("apply", shared) if shared.startsWith("shared/") && !shared.endsWith(".json") =>
         apply(args, root, root.resolve(shared).resolve("manifest.json"), out, controlPlane, env)
@@ -89,8 +89,13 @@ object Main:
 
   def valuesView(root: Path): Values.View = Values.View(Keys.load(root), io.eitheror.casino.contract.Layout.Services.toSet)
 
-  /** One brand's values (spec 021 FR-003); with `--installation` and `--real-money`, the core's requirements too. */
-  private def validateValues(args: Args, root: Path, path: Path, out: Output, env: Map[String, String]): Int =
+  /**
+   * One brand's values (spec 021 FR-003); with an installation, its settings (spec 029 R9) and the brand's lock;
+   * for a brand taking real money (or `--real-money`), the core's requirements against what the control plane
+   * reports at `GET /installation` (spec 029 FR-017), the only call `validate` makes, and none on an
+   * installation marked for tests, which is refused first.
+   */
+  private def validateValues(args: Args, root: Path, path: Path, out: Output, controlPlane: () => ControlPlane, env: Map[String, String]): Int =
     Values.load(path, valuesView(root)) match
       case Left(refusals) =>
         refusals.foreach(r => out.line(s"refused ${shown(root, path)}: $r")); out.line("calls: 0"); 1
@@ -98,10 +103,12 @@ object Main:
         place(args, root, out, env) match
           case Left(code) => code
           case Right((where, inst)) =>
-            // The core's requirements, from the overlay's settings: validate makes no call (contracts/modules-tool.md).
-            val refusals = BrandCommands.realMoney(v, v.slug, inst, inst.map(Readiness.fromOverlay), force = args.switches.contains("--real-money"))
+            var asked: Option[Readiness.Facts] = None
+            def facts = inst.map { _ => val f = Readiness.reported(controlPlane()); asked = Some(f); f }
+            val refusals = BrandCommands.realMoney(v, v.slug, inst, facts, force = args.switches.contains("--real-money"))
+            val calls = s"calls: ${asked.size}"
             if refusals.nonEmpty then
-              refusals.foreach(r => out.line(s"refused ${shown(root, path)}: $r")); out.line("calls: 0"); 1
+              refusals.foreach(r => out.line(s"refused ${shown(root, path)}: $r")); out.line(calls); 1
             else
               // the brand's lock on an installation's directory, when it has one (spec 029 FR-013, research R4)
               locked(root, where, inst, v.slug, out, env, decided(args)) match
@@ -109,8 +116,19 @@ object Main:
                 case Right(lock) =>
                   out.line(s"valid values ${v.slug}: ${v.values.size} values, ${v.secrets.size} secrets")
                   lock.foreach((l, _) => out.line(lockLine(root, l)))
-                  inst.foreach(i => Readiness.conditions(i).foreach(c => out.line(s"  ${c.line}")))
-                  out.line("calls: 0"); 0
+                  inst.foreach(i => conditionLines(asked, i).foreach(out.line))
+                  if asked.isEmpty then out.line(Runtimes.NotChecked)
+                  out.line(calls); 0
+
+  /**
+   * The conditions for real money as checked: every one when the control plane was asked, each naming where it
+   * was read; else the casino's own, from the settings, and a note that the platform's were not read.
+   */
+  def conditionLines(asked: Option[Readiness.Facts], i: Installation): Vector[String] = asked match
+    case Some(f) => Readiness.conditions(f, Some(i)).map(c => s"  ${c.line}")
+    case None    =>
+      Readiness.settingConditions(i).map(c => s"  ${c.line}") :+
+        s"  note the platform's facts were not read: no control plane was asked (${Readiness.Reported}; --real-money asks it)"
 
   // ── the brand's values and the modules (spec 021) ──────────────────────────
 
@@ -194,7 +212,7 @@ object Main:
   /**
    * `apply <slug> --installation <name> [--modules a,b] [--version m=v,…]`: local mode only (contracts/modules-tool.md).
    * Every refusal is found before the first write: the installation's vendor, the manifests, the values, and for
-   * a real-money brand the core's requirements against `GET /installation`, else the overlay.
+   * a real-money brand the core's requirements against `GET /installation` (spec 029 FR-015).
    */
   private def applyBrand(args: Args, root: Path, slug: String, out: Output, controlPlane: () => ControlPlane, realms: Option[RealmAdmin],
       vendor: () => Vendor, env: Map[String, String], recorder: Option[ModuleRecorder]): Int =
@@ -215,7 +233,8 @@ object Main:
       organization = where.project(slug, inst).map(_._1)
         .getOrElse(args.flags.get("--organization").orElse(env.get("ANKKA_ORGANIZATION")).getOrElse("eitheror"))
       keys  = Keys.load(root)
-      plan <- BrandRender.plan(v, keys, from, named, vs, Some(inst), routes = ModuleManifest.ContractView.contractRoutes(root)).left.map { e => out.err(e); 2 }
+      replan = (i: Installation) => BrandRender.plan(v, keys, from, named, vs, Some(i), routes = ModuleManifest.ContractView.contractRoutes(root))
+      plan <- replan(inst).left.map { e => out.err(e); 2 }
       _    <- LocalApply.unbuilt(plan, keys) match
         case unbuilt if unbuilt.isEmpty || args.switches.contains("--allow-unbuilt") => Right(())
         case unbuilt =>
@@ -224,14 +243,19 @@ object Main:
           out.line("calls: 0")
           Left(1)
       supplied <- args.flags.get("--secrets").fold(Right(Map.empty))(f => SecretsFile.load(root.resolve(f))).left.map { e => out.err(e); 2 }
-    yield (inst, v, plan, organization, supplied, LocalApply.unbuilt(plan, keys).map(_._2).toSet, lock.map(_._1), ms)
+    yield (inst, v, plan, organization, supplied, LocalApply.unbuilt(plan, keys).map(_._2).toSet, lock.map(_._1), ms, replan)
     prepared match
       case Left(code) => code
-      case Right((inst, v, plan, organization, supplied, unbuilt, lock, tree)) =>
+      case Right((named, v, planned, organization, supplied, unbuilt, lock, tree, replan)) =>
         val cp = controlPlane()
-        val refusals = BrandCommands.realMoney(v, plan.project, Some(inst), BrandCommands.facts(Some(inst), Some(cp)))
+        // what the control plane reports of the installation, read once and only past the test mark (spec 029 FR-019)
+        lazy val reported = Readiness.reported(cp)
+        val refusals = BrandCommands.realMoney(v, planned.project, Some(named), Some(reported))
+        // the topics' retention as the installation reports it (spec 029 FR-015); the plan is otherwise the one checked
+        lazy val inst = named.withReport(reported)
+        lazy val plan = replan(inst).getOrElse(planned)
         // Held modules too: they are applied once their keys are set, on the same platform.
-        val runtimes = Runtimes.refusal(inst, Runtimes.platform(inst, Some(cp)),
+        lazy val runtimes = Runtimes.refusal(inst, Runtimes.platform(Some(cp)),
           plan.inOrder.flatMap(m => m.services.flatMap(d => d.service.runtime.map(s"${m.name}/${d.name}" -> _))))
         if refusals.nonEmpty then
           refusals.foreach(r => out.line(s"refused $r")); 1
@@ -291,10 +315,10 @@ object Main:
         val named = list(args, "--modules") match
           case Vector() => ms.filter(m => m.name != "core" && m.services.exists(s => running.contains(s.name))).map(_.name)
           case listed   => listed
-        BrandRender.plan(v, Keys.load(root), ms, named, Map.empty, inst, tenant, ModuleManifest.ContractView.contractRoutes(root)) match
+        val facts = BrandCommands.facts(inst, cp)
+        BrandRender.plan(v, Keys.load(root), ms, named, Map.empty, inst.map(i => facts.fold(i)(i.withReport)), tenant, ModuleManifest.ContractView.contractRoutes(root)) match
           case Left(e) => out.err(e); 2
           case Right(plan) =>
-            val facts = BrandCommands.facts(inst, Some(cp))
             out.line(s"$project (${v.name})")
             facts match
               case Some(f) =>
@@ -372,12 +396,14 @@ object Main:
             else
               lock.foreach(l => out.line(lockLine(root, l)))
               PlanText.lines(plan).foreach(out.line)
-              lock.filter(_ => env.get("ANKKA_URL").exists(_.trim.nonEmpty)).foreach { l =>
+              val asked = lock.filter(_ => env.get("ANKKA_URL").exists(_.trim.nonEmpty)).map { l =>
                 val cp = controlPlane()
                 val differences = LockStatus.brand(l, ms, cp.services(plan.project).map(s => s.name -> s.image).toMap)
                 out.line(s"against ${plan.project}: ${if differences.isEmpty then "nothing would change" else s"${differences.size} would change"}")
                 differences.foreach(d => out.line(s"  $d"))
               }
+              // spec 029 FR-020: the platform's version is the control plane's alone; render asks it nothing more
+              if asked.isEmpty then out.line(Runtimes.NotChecked)
             0
 
   /** `release render <version> --out <dir>`: what release.yml publishes (spec 021 T013). */
@@ -456,12 +482,19 @@ object Main:
     if !Files.isDirectory(dir) then Vector.empty
     else Files.list(dir).iterator().asScala.toVector.filter(d => Files.exists(d.resolve("settings.env"))).map(_.getFileName.toString).sorted
 
-  /** Validation: schema, rules, and readiness for real money, with no call (FR-010, FR-040). */
-  def checked(args: Args, root: Path, path: Path, out: Output, env: Map[String, String] = sys.env): Either[Int, (Manifest, Option[Installation])] =
-    checkedAt(args, root, path, out, env).map((m, _, i) => m -> i)
+  /**
+   * Validation: schema, rules, and readiness for real money (FR-010, FR-040). A manifest taking real money is
+   * checked against what the control plane reports at `GET /installation` (spec 029 FR-015, FR-017), the one
+   * call it makes, after the installation's settings: one marked for tests is refused first, with no call.
+   * The facts read, when they were, are returned with the manifest.
+   */
+  def checked(args: Args, root: Path, path: Path, out: Output, controlPlane: () => ControlPlane, env: Map[String, String] = sys.env)
+      : Either[Int, (Manifest, Option[Installation], Option[Readiness.Facts])] =
+    checkedAt(args, root, path, out, controlPlane, env).map((m, _, i, f) => (m, i, f))
 
   /** `checked`, with where the installation was read. */
-  def checkedAt(args: Args, root: Path, path: Path, out: Output, env: Map[String, String]): Either[Int, (Manifest, Where, Option[Installation])] =
+  def checkedAt(args: Args, root: Path, path: Path, out: Output, controlPlane: () => ControlPlane, env: Map[String, String])
+      : Either[Int, (Manifest, Where, Option[Installation], Option[Readiness.Facts])] =
     Manifest.load(path) match
       case Left(problems) =>
         problems.foreach(p => out.line(s"refused $p"))
@@ -472,6 +505,7 @@ object Main:
           case Left(code) => Left(code)
           case Right((where, inst)) =>
             val realMoney = manifest.realMoney || args.switches.contains("--real-money")
+            var asked: Option[Readiness.Facts] = None
             val refusals =
               if !realMoney then Vector.empty
               else if manifest.projectId == "tools" then
@@ -479,19 +513,24 @@ object Main:
                 Vector(Problem("real-money", "project 'tools' holds the game provider simulator, which never runs on an installation that takes real money"))
               else inst match
                 case None => Vector(Problem("real-money", "a brand taking real money needs --installation to check it against"))
-                case Some(i) => Readiness.refusals(Readiness.conditions(i))
+                case Some(i) => Readiness.marked(inst) match
+                  case Some(refusal) => Vector(Problem("real-money", refusal.stripPrefix("real-money: ")))
+                  case None =>
+                    val f = Readiness.reported(controlPlane())
+                    asked = Some(f)
+                    Readiness.refusals(Readiness.conditions(f, Some(i)))
             if refusals.nonEmpty then
               refusals.foreach(p => out.line(s"refused $p"))
-              out.line("calls: 0")
+              out.line(s"calls: ${asked.size}")
               Left(1)
-            else Right((manifest, where, inst))
+            else Right((manifest, where, inst, asked))
 
-  private def validate(args: Args, root: Path, path: Path, out: Output, env: Map[String, String]): Int =
-    checked(args, root, path, out, env) match
+  private def validate(args: Args, root: Path, path: Path, out: Output, controlPlane: () => ControlPlane, env: Map[String, String]): Int =
+    checked(args, root, path, out, controlPlane, env) match
       case Left(code) => code
-      case Right((manifest, inst)) =>
+      case Right((manifest, inst, asked)) =>
         out.line(s"valid ${kind(manifest)} ${manifest.projectId}: ${manifest.services.size} services, ${manifest.topics.size} topics")
-        inst.foreach(i => Readiness.conditions(i).foreach(c => out.line(s"  ${c.line}")))
+        inst.foreach(i => conditionLines(asked, i).foreach(out.line))
         // Each `setting:` the manifest's services read, and what this installation gives it; an unset one is
         // left out of the service's environment, so the service refuses that provider by name.
         Render.settingUses(manifest, inst).foreach { u =>
@@ -501,7 +540,7 @@ object Main:
             case None                => s"unset in ${inst.get.name}: ${u.variable} left out"
           out.line(s"  setting ${u.setting} -> ${u.service}.${u.variable}: $state")
         }
-        out.line("calls: 0")
+        out.line(s"calls: ${asked.size}")
         0
 
   private def kind(m: Manifest) = m match
@@ -558,27 +597,29 @@ object Main:
     if !args.flags.contains("--installation") && !args.flags.contains(Where.DirectoryFlag) && !env.contains(Where.DirectoryEnv) then
       out.err("apply needs --installation <name> or --installation-dir <dir>: the settings the manifest is checked and rendered against")
       return 2
-    checkedAt(args, root, path, out, env) match
+    checkedAt(args, root, path, out, controlPlane, env) match
       case Left(code) => code
-      case Right((_: BrandManifest, _, _)) =>
+      case Right((_: BrandManifest, _, _, _)) =>
         out.line(s"refused ${root.relativize(path)}: a brand is applied from its values: apply <slug> --installation <name> [--modules a,b]")
         out.line("calls: 0"); 1
-      case Right((shared: SharedManifest, where, inst)) =>
-        sharedLock(args, root, where, inst, shared.projectId, out, env, decided(args)) match
+      case Right((shared: SharedManifest, where, named, _)) =>
+        sharedLock(args, root, where, named, shared.projectId, out, env, decided(args)) match
           case Left(code) => code
           case Right(lock) =>
             val manifest = lock.fold(shared)((_, v) => retagged(shared, v))
             // the sign-in address a shared manifest names as a setting must be set (spec 029 FR-014)
-            val issuer = Option.when(Render.issuerBase(manifest.issuerBase, inst).isEmpty)(
-              s"refused ${shown(root, path)}: keycloak.issuerBase: ${manifest.issuerBase} is not set in ${inst.fold("no installation")(i => shown(root, i.source).toString)}")
+            val issuer = Option.when(Render.issuerBase(manifest.issuerBase, named).isEmpty)(
+              s"refused ${shown(root, path)}: keycloak.issuerBase: ${manifest.issuerBase} is not set in ${named.fold("no installation")(i => shown(root, i.source).toString)}")
             if issuer.nonEmpty then
               issuer.foreach(out.line); out.line("calls: 0"); 1
             else
               val cp = controlPlane()
+              // the topics' retention as the installation reports it (spec 029 FR-015)
+              val inst = named.map(_.withReport(Readiness.reported(cp)))
               val plan = Render.plan(manifest, inst, brandsOf(root, where))
               val secrets = args.flags.get("--secrets").map(f => SecretsFile.load(root.resolve(f))).getOrElse(Right(Map.empty))
               // `checked` loaded the installation, which `apply` requires.
-              val runtimes = inst.fold(Vector.empty[String])(i => Runtimes.refusal(i, Runtimes.platform(i, Some(cp)),
+              val runtimes = inst.fold(Vector.empty[String])(i => Runtimes.refusal(i, Runtimes.platform(Some(cp)),
                 plan.descriptors.flatMap(d => d.service.runtime.map(s"${manifest.projectId}/${d.name}" -> _))))
               secrets match
                 case Left(problem) => out.err(problem); 2
@@ -621,8 +662,9 @@ object Main:
                       case (shared: SharedManifest, Some((_, v))) => retagged(shared, v)
                       case _                                      => manifest
                     val cp   = controlPlane()
-                    val plan = Render.plan(pinned, inst, brandsOf(root, where))
-                    Status.lines(plan, cp, inst.map(Readiness.conditions), realms).foreach(out.line)
+                    val facts = BrandCommands.facts(inst, cp)
+                    val plan = Render.plan(pinned, inst.map(i => facts.fold(i)(i.withReport)), brandsOf(root, where))
+                    Status.lines(plan, cp, inst.map(i => Readiness.conditions(facts.get, Some(i))), realms).foreach(out.line)
                     // spec 029 FR-010: each service against the lock's version, refused on any difference
                     lock.fold(0) { (l, v) =>
                       out.line(lockLine(root, l))

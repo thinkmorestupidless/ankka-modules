@@ -78,7 +78,7 @@ removed; `granted(route, inProject*)`; `serviceNamed(project, names, grantedRout
 | Key | Where | Value |
 |---|---|---|
 | `GIGADAT_WEBHOOK_SOURCE_IPS` | `installation/overlays/*/settings.env`; `shared/payments/manifest.json` | CIDR list; empty turns the check off |
-| `TRUST_TEST_ADDRESS` | `installation/overlays/dev-kind/settings.env` only | `true` |
+| `TRUST_TEST_ADDRESS` | `installation/overlays/dev-kind/settings.env` only | `true` | (renamed `TEST_INSTALLATION`; amended by spec 029, 2026-12-06, FR-019)
 | `casino-trust-test-address` | derived by the tool; `contract/keys.md`; `modules/core/module.json` binds it to `CASINO_TRUST_TEST_IP_HEADER` on `players` | `true` or `false` |
 | `PROVIDER_GAMES` | `shared/games/manifest.json` | service names of the games the house provider admits; empty |
 | realm keys | `brands/_realm/eitheror-operators.json`, `casino-template.json` | research R14 |

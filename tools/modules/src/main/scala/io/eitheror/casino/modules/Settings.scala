@@ -15,8 +15,8 @@ object Settings:
     override def toString: String = s"$source: $key: $reason"
 
   /**
-   * The eight facts the control plane reports at `GET /installation` (spec 029 FR-015), by the line
-   * that restated each and the fact's name there. Refused from T025 on, when readiness stops reading them.
+   * The facts the control plane reports at `GET /installation` (spec 029 FR-015, FR-020), by the line that
+   * restated each and the fact's name there: the eight readiness reads, and the platform's version.
    */
   val Facts: Map[String, String] = Map(
     "BACKUP_POINT_IN_TIME"             -> "backups.target",
@@ -26,7 +26,8 @@ object Settings:
     "BROKER_REPLICAS"                  -> "broker.nodes",
     "TOPIC_COPIES"                     -> "broker.defaultCopies",
     "BROKER_MIN_IN_SYNC"               -> "broker.minInSync",
-    "TOPIC_LONGEST_RETENTION"          -> "retention.longest"
+    "TOPIC_LONGEST_RETENTION"          -> "retention.longest",
+    "PLATFORM_VERSION"                 -> "platformVersion"
   )
 
   /** Set by the platform's own overlay and read by nothing here. */
@@ -36,13 +37,14 @@ object Settings:
   val OldTestMark = "TRUST_TEST_ADDRESS"
 
   /**
-   * Every line `installation`'s settings may not hold, in one order: the overlay's, then the old test mark;
-   * and on an installation's directory, `ORGANIZATION` when it is missing (FR-021).
+   * Every line `installation`'s settings may not hold, in one order: the reported facts', the overlay's, then the
+   * old test mark; and on an installation's directory, `ORGANIZATION` when it is missing (FR-021).
    */
   def check(installation: Installation, onDirectory: Boolean = false): Vector[Refusal] =
     val present = installation.settings.keySet
     def refused(key: String, reason: String) = Option.when(present.contains(key))(Refusal(installation.source, key, reason))
-    Overlay.flatMap(refused(_, "set by the platform's own overlay and read by nothing here")) ++
+    Facts.toVector.sortBy(_._1).flatMap((key, fact) => refused(key, s"$fact is reported at ${Readiness.Reported}; settings state no platform fact")) ++
+      Overlay.flatMap(refused(_, "set by the platform's own overlay and read by nothing here")) ++
       refused(OldTestMark, "renamed TEST_INSTALLATION (spec 029 FR-019)") ++
       Option.when(onDirectory && installation.organization.isEmpty)(
         Refusal(installation.source, "ORGANIZATION", "an installation's directory needs the organisation its projects are made in"))

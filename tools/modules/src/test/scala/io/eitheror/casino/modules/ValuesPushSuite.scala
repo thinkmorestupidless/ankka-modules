@@ -56,29 +56,54 @@ class ValuesPushSuite extends munit.FunSuite:
     assertEquals(cp.writes, Vector.empty)
   }
 
-  test("a real-money brand is refused on dev-kind before anything is written, naming each unmet fact") {
+  test("a real-money brand is refused on dev-kind, marked for tests, naming the mark before any call (spec 029 FR-019)") {
     val (code, out) = run(Seq("validate", "brands/goldvibe/values.json", "--installation", "dev-kind", "--real-money"), InMemoryControlPlane())
     assertEquals(code, 1)
-    assert(out.lines.exists(_.contains("backups.target")), out.lines.mkString("\n"))
-    assert(out.lines.exists(_.contains("erasure.enabled")))
-    assert(out.lines.exists(_.contains("broker.nodes")))
-    assert(out.lines.contains("calls: 0"))
+    assertEquals(out.lines.toVector, Vector(
+      "refused brands/goldvibe/values.json: real-money: FR-040 the test installation: TEST_INSTALLATION=true (from " +
+        s"${Fixtures.root.resolve("installation/overlays/dev-kind/settings.env")})",
+      "calls: 0"))
   }
 
-  test("a real-money brand passes validate on a fit installation's directory") {
-    val fit = java.nio.file.Files.readAllLines(Fixtures.root.resolve("tests/fixtures/installations/fit/settings.env")).asScala.toVector
-    val dir = Fixtures.installationDir(settings = fit :+ "ORGANIZATION=eitheror")
-    val (code, out) = run(Seq("validate", "brands/goldvibe/values.json", "--installation-dir", dir.toString, "--real-money"), InMemoryControlPlane())
+  /** A fit installation's directory: the casino's settings of the fixture `fit`, made in `eitheror`. */
+  private def fitDirectory = Fixtures.installationDir(settings =
+    java.nio.file.Files.readAllLines(Fixtures.root.resolve("tests/fixtures/installations/fit/settings.env")).asScala.toVector :+ "ORGANIZATION=eitheror")
+
+  test("a real-money brand is refused where the control plane does not report a fact, naming each unmet fact and the control plane") {
+    val (code, out) = run(Seq("validate", "brands/goldvibe/values.json", "--installation-dir", fitDirectory.toString, "--real-money"), InMemoryControlPlane())
+    assertEquals(code, 1)
+    for fact <- Vector("backups.target", "erasure.enabled", "broker.nodes", "topics.longestRetention") do
+      assert(out.lines.exists(l => l.contains(fact) && l.contains("not reported (from GET /installation)")), s"$fact\n${out.lines.mkString("\n")}")
+    assert(out.lines.contains("calls: 1"), out.lines.mkString("\n"))
+  }
+
+  test("a real-money brand where the control plane cannot be reached is refused naming every fact unmet and why (FR-017)") {
+    val out  = Output.Collected()
+    val code = Main.run(Main.parse(Seq("validate", "brands/goldvibe/values.json", "--installation-dir", fitDirectory.toString, "--real-money")),
+      Fixtures.root, out, () => throw ControlPlaneError(0, "connection refused"), env = Map.empty)
+    assertEquals(code, 1)
+    val refused = out.lines.filter(_.startsWith("refused"))
+    assertEquals(refused.size, 9, refused.mkString("\n"))
+    assert(refused.forall(_.contains("GET /installation, unreachable: connection refused")), refused.mkString("\n"))
+  }
+
+  test("a real-money brand passes validate on a fit installation's directory, each condition naming where it was read") {
+    val (code, out) = run(Seq("validate", "brands/goldvibe/values.json", "--installation-dir", fitDirectory.toString, "--real-money"),
+      InMemoryControlPlane(installationJson = Some(Fixtures.fixtureReport("fit"))))
     assertEquals(code, 0, out.lines.mkString("\n"))
+    val conditions = out.lines.filter(_.trim.startsWith("met"))
+    assertEquals(conditions.size, 6, out.lines.mkString("\n"))
+    assertEquals(conditions.count(_.endsWith("(GET /installation)")), 4, conditions.mkString("\n"))
+    assertEquals(conditions.count(_.endsWith("casino/settings.env)")), 2, conditions.mkString("\n"))
   }
 
-  test("values push reads the facts from GET /installation when the control plane answers, and refuses on what it reports") {
+  test("values push reads the facts from GET /installation when the control plane answers, and refuses on what it does not report") {
     val cp = withProject("goldvibe")
     cp.installationJson = Some("""{"platformVersion":"0.11.0","backups":{"backupTarget":"object-store","copyRequired":true,"sharesFailureDomain":false}}""")
-    val facts = BrandCommands.facts(Installation.fromFile("fit", Fixtures.root.resolve("tests/fixtures/installations/fit/settings.env")).toOption, Some(cp)).get
+    val facts = BrandCommands.facts(Installation.fromFile("fit", Fixtures.root.resolve("tests/fixtures/installations/fit/settings.env")).toOption, cp).get
     assertEquals(facts.source, "GET /installation")
     assertEquals(facts.get("backups.target"), Some("object-store"))
-    // ankka does not report erasure, broker or topics yet: unmet until it does, though the overlay says otherwise.
+    // what the control plane does not report is unmet: the settings state none of it (spec 029 FR-015)
     val unmet = Readiness.check(Readiness.core.requires, Map("casino-real-money" -> "true"), facts).map(_.fact)
     assertEquals(unmet.toSet, Set("erasure.enabled", "erasure.keyringInstances", "broker.nodes", "broker.defaultCopies", "broker.minInSync", "topics.longestRetention"))
   }

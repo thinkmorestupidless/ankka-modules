@@ -81,6 +81,6 @@ conversion (`readMajor`, a terminal's names, a refusal's words). It declares no 
 
 | Value | From |
 |---|---|
-| the installation's platform version | `GET /installation` `platformVersion`, else the overlay's `PLATFORM_VERSION` |
+| the installation's platform version | `GET /installation` `platformVersion` only; not checked when no control plane is asked (amended by spec 029, 2026-12-06, FR-020) |
 | the runtimes an apply names | every service of every module or shared manifest being applied |
 | verdict | supported when the major versions are equal and the runtime's minor is the platform's or one below; not reported is unsupported |

@@ -157,7 +157,7 @@ Used by players (four sites), ingest and attribution; a click's body `ip` and `c
 believed only from a forwarder or a local caller. ankka's edge (Envoy Gateway) appends the peer it
 accepted the connection from and sets no header of its own, so the original's preference for
 `X-Real-IP` would let a caller set it.
-**Marked for tests**: `TRUST_TEST_ADDRESS=true` in an overlay's `settings.env` (dev-kind only),
+**Marked for tests**: `TRUST_TEST_ADDRESS=true` (now `TEST_INSTALLATION=true`; amended by spec 029, 2026-12-06, FR-019) in an overlay's `settings.env` (dev-kind only),
 derived by the tool to `casino-trust-test-address`, bound to `CASINO_TRUST_TEST_IP_HEADER` on
 `players`. Two locks: the tool refuses a real-money brand on such an installation, and `players`
 refuses to start with both set.

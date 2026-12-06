@@ -84,15 +84,15 @@ class PlatformVersionFeatures extends GherkinSuite("features/brands/platform-ver
 
   // ── an installation that cannot run it ────────────────────────────────────
 
-  private var at: Path = root
   private val cp = InMemoryControlPlane(hasGrants = true)
   private var code = 0
   private val out  = Output.Collected()
 
-  Given("an installation that runs no platform version later than {string}") { (v: String) => at = Fixtures.withPlatform(v) }
+  // what the installation runs is what its control plane reports (spec 029 FR-020), never its settings
+  Given("an installation that runs no platform version later than {string}") { (v: String) => cp.installationJson = Some(s"""{"platformVersion":"$v"}""") }
 
   When("brand {string} is applied to it") { (s: String) =>
-    code = Main.run(Main.parse(Seq("apply", s, "--installation", "dev-kind", "--allow-unbuilt")), at, out, () => cp,
+    code = Main.run(Main.parse(Seq("apply", s, "--installation", "dev-kind", "--allow-unbuilt")), root, out, () => cp,
       Some(InMemoryRealms()), () => fail("no vendor in local mode"), Map.empty)
   }
 

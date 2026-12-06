@@ -18,25 +18,35 @@ class RuntimesSuite extends munit.FunSuite:
     assertEquals(Runtimes.unsupported(Some("0.18.0"), Set("0.18.0", "0.16.3")), Set("0.16.3"))
   }
 
-  private def overlay(version: Option[String]) =
-    Installation("dev-kind", version.map("PLATFORM_VERSION" -> _).toMap, java.nio.file.Path.of("installation/overlays/dev-kind/settings.env"))
+  private val devKind = Installation("dev-kind", Map.empty, java.nio.file.Path.of("installation/overlays/dev-kind/settings.env"))
 
-  test("the control plane's platformVersion is read first, else the overlay's PLATFORM_VERSION") {
+  test("the platform's version is read from GET /installation alone (spec 029 FR-020)") {
     val reporting = InMemoryControlPlane(installationJson = Some("""{"platformVersion":"0.18.0","backups":{}}"""))
-    assertEquals(Runtimes.platform(overlay(Some("0.16.3")), Some(reporting)), Runtimes.Platform(Some("0.18.0"), "GET /installation"))
+    assertEquals(Runtimes.platform(Some(reporting)), Runtimes.Platform.Asked(Some("0.18.0"), "GET /installation"))
     val silent = InMemoryControlPlane(installationJson = Some("""{"backups":{}}"""))
-    assertEquals(Runtimes.platform(overlay(Some("0.16.3")), Some(silent)).version, Some("0.16.3"))
-    assertEquals(Runtimes.platform(overlay(None), Some(InMemoryControlPlane())).version, None)
+    assertEquals(Runtimes.platform(Some(silent)), Runtimes.Platform.Asked(None, "GET /installation"))
+    assertEquals(Runtimes.platform(Some(InMemoryControlPlane(installationJson = None))).version, None)
+  }
+
+  test("with no control plane asked the check is not made: a note, and nothing refused") {
+    assertEquals(Runtimes.platform(None), Runtimes.Platform.NotAsked)
+    assertEquals(Runtimes.refusal(devKind, Runtimes.Platform.NotAsked, Vector("core/wallet" -> "0.18.0")), Vector.empty)
+    assertEquals(Runtimes.NotChecked, "note the runtimes were not checked: no control plane was asked")
   }
 
   test("the refusal names the platform, the runtimes and the services naming them, as the contract words it") {
-    val lines = Runtimes.refusal(overlay(Some("0.16.3")), Runtimes.Platform(Some("0.16.3"), "settings.env"),
+    val lines = Runtimes.refusal(devKind, Runtimes.Platform.Asked(Some("0.16.3"), "GET /installation"),
       Vector("core/wallet" -> "0.18.0", "core/players" -> "0.18.0", "casino/game-provider" -> "0.18.0"))
     assertEquals(lines, Vector(
       "refused: the installation dev-kind runs platform 0.16.3, which cannot run runtime 0.18.0",
       "  (named by: core/wallet, core/players, casino/game-provider)",
       "  a platform runs runtimes of its own minor version and the one below"))
-    val none = Runtimes.refusal(overlay(None), Runtimes.Platform(None, "installation/overlays/dev-kind/settings.env"), Vector("core/wallet" -> "0.18.0"))
-    assertEquals(none.head, "refused: the installation dev-kind reports no platform version (from installation/overlays/dev-kind/settings.env)")
-    assertEquals(Runtimes.refusal(overlay(Some("0.18.0")), Runtimes.Platform(Some("0.18.0"), "x"), Vector("core/wallet" -> "0.18.0")), Vector.empty)
+    val none = Runtimes.refusal(devKind, Runtimes.Platform.Asked(None, "GET /installation"), Vector("core/wallet" -> "0.18.0"))
+    assertEquals(none.head, "refused: the installation dev-kind reports no platform version (from GET /installation)")
+    assertEquals(Runtimes.refusal(devKind, Runtimes.Platform.Asked(Some("0.18.0"), "x"), Vector("core/wallet" -> "0.18.0")), Vector.empty)
+  }
+
+  test("a settings file stating the platform's version is refused, naming where it is reported") {
+    val refused = Settings.check(devKind.copy(settings = Map("INSTALLATION" -> "dev-kind", "PLATFORM_VERSION" -> "0.18.0")))
+    assertEquals(refused.map(r => r.key -> r.reason), Vector("PLATFORM_VERSION" -> "platformVersion is reported at GET /installation; settings state no platform fact"))
   }

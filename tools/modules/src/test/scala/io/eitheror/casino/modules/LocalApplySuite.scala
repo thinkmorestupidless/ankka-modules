@@ -3,7 +3,7 @@ package io.eitheror.casino.modules
 /** `apply <slug>` in local mode: the agent's order played by the tool (spec 021 T022, contracts/modules-tool.md). */
 class LocalApplySuite extends munit.FunSuite:
 
-  private val root    = Fixtures.applyRoot // dev-kind at platform 0.18.0 (spec 031 T029)
+  private val root    = Fixtures.root // the in-memory control plane reports platform 0.18.0 (spec 029 FR-020)
   private val secrets = "tools/modules/src/test/resources/secrets/goldvibe.secrets"
 
   private val realms = scala.collection.mutable.Map.empty[InMemoryControlPlane, InMemoryRealms]
@@ -98,12 +98,12 @@ class LocalApplySuite extends munit.FunSuite:
     assert(cp.services("goldvibe").map(_.name).contains("kyc"))
   }
 
-  test("a real-money brand on dev-kind is refused before any write, naming each unmet fact") {
+  test("a real-money brand on dev-kind, marked for tests, is refused naming the mark before any call (spec 029 FR-019)") {
     val cp = InMemoryControlPlane()
     val (code, out) = run(cp, "apply", "goldvibe", "--installation", "dev-kind", "--allow-unbuilt", "--values", "tools/modules/src/test/resources/values/goldvibe-real-money.json")
     assertEquals(code, 1)
-    assert(out.lines.exists(_.contains("backups.target")), out.lines.mkString("\n"))
-    assertEquals(cp.writes, Vector.empty)
+    assert(out.lines.exists(_.contains("FR-040 the test installation: TEST_INSTALLATION=true")), out.lines.mkString("\n"))
+    assertEquals(cp.calls, Vector.empty)
   }
 
   test("a service never Ready fails the module naming it, and nothing after it is applied") {
@@ -192,11 +192,12 @@ class LocalApplySuite extends munit.FunSuite:
     assertEquals(cp.calls, Vector.empty)
   }
 
-  /** `apply` against a root whose dev-kind overlay states `version` (spec 031 T029). */
+  /** `apply` on an installation whose control plane reports platform `version` (spec 031 T029; spec 029 FR-020). */
   private def applyAt(version: String, cp: InMemoryControlPlane): (Int, Output.Collected) =
+    cp.installationJson = Some(s"""{"platformVersion":"$version"}""")
     val out  = Output.Collected()
     val code = Main.run(Main.parse(Seq("apply", "goldvibe", "--installation", "dev-kind", "--allow-unbuilt", "--modules", "casino")),
-      Fixtures.withPlatform(version), out, () => cp, Some(InMemoryRealms()), () => fail("no vendor in local mode"), Map.empty)
+      Fixtures.root, out, () => cp, Some(InMemoryRealms()), () => fail("no vendor in local mode"), Map.empty)
     (code, out)
 
   test("a platform that cannot run the services' runtime refuses the apply before anything is deployed (spec 031)") {

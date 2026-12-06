@@ -1,0 +1,21 @@
+{
+  "platformVersion": "0.18.0",
+  "backups": {
+    "backupTarget": "object-store",
+    "retentionDays": 30,
+    "copyRequired": true,
+    "sharesFailureDomain": false
+  },
+  "broker": {
+    "nodes": 3,
+    "defaultCopies": 3,
+    "minInSync": 2
+  },
+  "retention": {
+    "unbounded": true
+  },
+  "erasure": {
+    "enabled": true,
+    "keyringInstances": 2
+  }
+}

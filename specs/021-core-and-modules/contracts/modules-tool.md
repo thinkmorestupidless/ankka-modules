@@ -12,7 +12,7 @@ installation's directory, not from `installation/overlays/<name>/` and `brands/<
 
 | Command | Does | Calls |
 |---|---|---|
-| `validate <file>` | a module manifest (`modules/*/module.json`) against the vendored vendor schema and the contract rules, or a values file against `values.v1.json`; `--installation <name> --real-money` checks a real-money brand's conditions as before | none |
+| `validate <file>` | a module manifest (`modules/*/module.json`) against the vendored vendor schema and the contract rules, or a values file against `values.v1.json`; `--installation <name> --real-money` checks a real-money brand's conditions as before | none (amended by spec 029, 2026-12-06, FR-017: a real-money check asks `GET /installation`, unless the installation is marked for tests) |
 | `validate --all` | every manifest and every values file; the CI's check | none |
 | `render <slug> [--modules a,b] [--channel <c> \| --version core=1.2.0,casino=1.1.0] [--installation <name>]` | the plan: project, topics, each module's services in order with env rendered, grants made and received, and the keys missing; `--format json` | the vendor for a channel's versions (`ankka vendor modules get`), else none |
 | `values push <slug>` | the non-secret values through the vendor; refuses a real-money brand on an unfit installation (research R6) | `ankka vendor tenants values set`; local mode: `PUT /projects/{p}/secrets/tenant-values` |

@@ -6,7 +6,8 @@ import com.thinkmorestupidless.ankka.controlplane.api.ServiceSpec
 class Spec001RenderSuite extends munit.FunSuite:
 
   private val brand = Fixtures.brand("goldvibe")
-  private val plan  = Render.plan(brand, Some(Fixtures.devKind))
+  // dev-kind as its control plane would report its retention: seven days (spec 029 FR-015, never its settings)
+  private val plan  = Render.plan(brand, Some(Fixtures.devKind.withReport(Readiness.Facts(Map("topics.longestRetention" -> "7d"), Readiness.Reported))))
 
   private def env(service: String): Map[String, String] =
     plan.descriptors.find(_.name == service).get.service.env.flatMap(e => e.value.map(e.name -> _)).toMap

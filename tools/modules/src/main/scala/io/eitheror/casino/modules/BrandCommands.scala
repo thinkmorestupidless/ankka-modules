@@ -32,23 +32,31 @@ object BrandCommands:
     case Mode.Local(_)       => Values.tenantProject(values.slug, None)
     case Mode.Vendor(tenant) => Values.tenantProject(values.slug, Some(tenant))
 
-  /** The facts a real-money check reads: the control plane's `GET /installation` when it answers, else the overlay. */
-  def facts(installation: Option[Installation], cp: Option[ControlPlane]): Option[Readiness.Facts] =
-    cp.flatMap(c => scala.util.Try(c.installation()).toOption.flatten.map(Readiness.fromControlPlane(_, "GET /installation")))
-      .orElse(installation.map(Readiness.fromOverlay))
+  /**
+   * The facts a real-money check reads: the control plane's `GET /installation`, and nothing else (spec 029
+   * FR-015); none when no installation is named. Asked once, on the first read.
+   */
+  def facts(installation: Option[Installation], cp: => ControlPlane): Option[Readiness.Facts] =
+    installation.map(_ => Readiness.reported(cp))
 
-  /** The real-money refusals for these values, from the core's requirements (research R6); none for a brand not taking real money. */
-  def realMoney(values: Values, project: String, installation: Option[Installation], facts: Option[Readiness.Facts], force: Boolean = false): Vector[String] =
+  /**
+   * The real-money refusals for these values, from the core's requirements (research R6); none for a brand not
+   * taking real money. An installation marked for tests is refused naming the mark before any fact is read
+   * (spec 029 FR-019); otherwise the platform's facts are `facts` and the casino's conditions the settings'.
+   */
+  def realMoney(values: Values, project: String, installation: Option[Installation], facts: => Option[Readiness.Facts], force: Boolean = false): Vector[String] =
     if !values.realMoney && !force then Vector.empty
-    else
-      val all = Values.all(values, project, installation) + ("casino-real-money" -> "true")
-      facts match
-        case None    => Vector("a brand taking real money needs --installation to check the core's requirements against")
-        case Some(f) =>
-          Readiness.check(Readiness.core.requires, all, f).map(u => s"real money: ${Readiness.conditionOf(u.fact)}: $u") ++
-            // spec 034 R4, R12: what only the installation's own settings show
-            installation.toVector.flatMap(Readiness.settingConditions).filterNot(_.verdict == Readiness.Verdict.Met)
-              .map(c => s"real money: ${c.requirement} ${c.name}: ${c.detail} (from ${c.source})")
+    else Readiness.marked(installation) match
+      case Some(refusal) => Vector(refusal)
+      case None =>
+        val all = Values.all(values, project, installation) + ("casino-real-money" -> "true")
+        facts match
+          case None    => Vector("a brand taking real money needs --installation to check the core's requirements against")
+          case Some(f) =>
+            Readiness.check(Readiness.core.requires, all, f).map(u => s"real money: ${Readiness.conditionOf(u.fact)}: $u") ++
+              // spec 034 R4, R12: what only the installation's own settings show
+              installation.toVector.flatMap(Readiness.settingConditions).filterNot(_.verdict == Readiness.Verdict.Met)
+                .map(c => s"real money: ${c.requirement} ${c.name}: ${c.detail} (from ${c.source})")
 
   /** `values push <slug>`: the non-secret values and the derived keys; refuses a real-money brand on an unfit installation. */
   def push(args: Args, root: Path, slug: String, out: Output, controlPlane: () => ControlPlane, vendor: () => Vendor, env: Map[String, String]): Int =
@@ -58,9 +66,8 @@ object BrandCommands:
       case Left(code) => code
       case Right((inst, v, m)) =>
         val project = this.project(v, m)
-        val cp      = m match
-          case Mode.Local(_) => Some(controlPlane())
-          case _             => None
+        lazy val cp = controlPlane()
+        // the platform's facts from the control plane in either mode (spec 029 FR-015), asked only for a real-money brand
         val refusals = realMoney(v, project, inst, facts(inst, cp))
         if refusals.nonEmpty then
           refusals.foreach(r => out.line(s"refused $r")); 1
@@ -68,7 +75,7 @@ object BrandCommands:
           val entries = Values.all(v, project, inst)
           m match
             case Mode.Local(_) =>
-              val c = cp.get
+              val c = cp
               if c.project(project).isEmpty then
                 out.line(s"failed project $project does not exist: apply creates it"); 1
               else

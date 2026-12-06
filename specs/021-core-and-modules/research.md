@@ -118,7 +118,8 @@ evaluates again on each retry; a fact the control plane does not report is unmet
 tool's `validate <values> --installation <name> --real-money` evaluates the same requirements, from
 `GET /installation` when the installation is reachable and from the overlay's `settings.env`
 otherwise (local mode, CI), with `Readiness` rewritten over the vendor's fact names so the two
-checks cannot drift.
+checks cannot drift. (Amended by spec 029, 2026-12-06, FR-015: the overlay's mapping is withdrawn;
+the tool reads `GET /installation` alone, in ankka 057's shape, as the agent does.)
 
 **Rationale**: Trevor chose this over a consumer-side gate at the values push (2026-10-22): the
 platform enforces it every time, whatever path the values took, and the vendor's console names the

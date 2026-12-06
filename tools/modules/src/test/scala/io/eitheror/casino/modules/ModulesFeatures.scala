@@ -110,7 +110,8 @@ class ModulesFeatures extends GherkinSuite("features/brands/modules.feature"):
 
   Given("an installation that is not fit for real money") { () =>
     installationName = "dev-kind"
-    assert(!Readiness.fit(Readiness.conditions(Installation.load(root, installationName).toOption.get)))
+    // dev-kind is marked for tests, and its control plane reports no fact of real money
+    assert(!Readiness.fit(Readiness.conditions(Readiness.Facts(Map.empty, Readiness.Reported), Installation.load(root, installationName).toOption)))
   }
 
   Given("the values of brand {string} mark it for real money") { (slug: String) =>

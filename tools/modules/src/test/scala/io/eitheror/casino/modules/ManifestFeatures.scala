@@ -28,7 +28,7 @@ class ManifestFeatures extends GherkinSuite("features/brands/manifest.feature"):
 
   private def run(args: String*): Int =
     out = Output.Collected()
-    code = Main.run(Main.parse(args), Fixtures.applyRoot, out, () => cp, Some(realms)) // dev-kind at platform 0.18.0 (spec 031 T029)
+    code = Main.run(Main.parse(args), Fixtures.root, out, () => cp, Some(realms)) // the control plane reports platform 0.18.0 (spec 029 FR-020)
     code
 
   private def applyShared(): Unit =
@@ -115,21 +115,28 @@ class ManifestFeatures extends GherkinSuite("features/brands/manifest.feature"):
     assertEquals(cp.calls.count(_.contains("/goldvibe")), 0)
   }
 
-  private val installations = Map(
-    "that keeps no backup copy outside itself" -> "no-offcluster-copy",
-    "that keeps its facts in one copy only"    -> "one-copy"
-  )
-
+  /**
+   * A fixture under `tests/fixtures/installations/`: its settings named as the installation, and what it reports
+   * of itself (`installation.json`) as the control plane's `GET /installation` (spec 029 FR-015).
+   */
   private def useFixture(name: String): Unit =
     installationArgs = Seq("--installation", s"../../tests/fixtures/installations/$name")
+    cp.installationJson = Some(Fixtures.fixtureReport(name))
 
-  Given("an installation that keeps no backup copy outside itself") { () => fresh(); useFixture("no-offcluster-copy") }
-  Given("an installation that keeps its facts in one copy only") { () => fresh(); useFixture("one-copy") }
+  // the platform's facts, as the installation reports them
+  Given("an installation that reports it keeps no backup copy outside itself") { () => fresh(); useFixture("no-offcluster-copy") }
+  Given("an installation that reports it keeps its facts in one copy only") { () => fresh(); useFixture("one-copy") }
   // spec 034 FR-013, FR-012: the two conditions the tool reads from the installation's own settings
-  Given("an installation that enables an unsigned payment provider with no source addresses") { () => fresh(); useFixture("gigadat-no-sources") }
+  Given("an installation whose settings enable an unsigned payment provider with no source addresses") { () => fresh(); useFixture("gigadat-no-sources") }
   Given("an installation marked for tests") { () => fresh(); useFixture("marked-for-tests") }
   Given("an installation meeting every condition for real money") { () => fresh(); useFixture("fit") }
-  Given("a local installation") { () => fresh(); installationArgs = Seq("--installation", "dev-kind") }
+  Given("a local installation") { () =>
+    fresh()
+    installationArgs = Seq("--installation", "dev-kind")
+    // a laptop's control plane: one broker node, a week's retention, no backups or erasure
+    cp.installationJson = Some("""{"platformVersion":"0.18.0","backups":{"backupTarget":"none","copyRequired":false,"sharesFailureDomain":true},""" +
+      """"broker":{"nodes":1,"defaultCopies":1,"minInSync":1},"retention":{"longest":"7d"},"erasure":{"enabled":false,"keyringInstances":2}}""")
+  }
 
   When("a manifest marked for real money is applied") { () =>
     withSecrets("goldvibe")
@@ -141,10 +148,23 @@ class ManifestFeatures extends GherkinSuite("features/brands/manifest.feature"):
     run(Seq("apply", "goldvibe", "--allow-unbuilt") ++ installationArgs*)
   }
 
-  Then("it is refused, naming the backups") { () => refusedNaming("the backups") }
-  Then("it is refused, naming the copies of its facts") { () => refusedNaming("the copies of its facts") }
-  Then("it is refused, naming the payment provider's source addresses") { () => refusedNaming("the payment provider's source addresses") }
-  Then("it is refused, naming the test address") { () => refusedNaming("the test address") }
+  // a fact the installation reports names the control plane as where it was read (spec 029 FR-015)
+  Then("it is refused, naming the backups and the installation as where it was read") { () =>
+    refusedNaming("FR-035 the backups"); refusedNaming("(from GET /installation)")
+  }
+  Then("it is refused, naming the copies of its facts and the installation as where it was read") { () =>
+    refusedNaming("FR-038 the copies of its facts"); refusedNaming("(from GET /installation)")
+  }
+  // a condition of the casino's own names the settings file it was read from
+  Then("it is refused, naming the payment provider's source addresses and the installation's settings as where it was read") { () =>
+    refusedNaming("the payment provider's source addresses"); refusedNaming("tests/fixtures/installations/gigadat-no-sources/settings.env)")
+  }
+  // the test address is believed because the installation is marked for tests: the refusal names the mark,
+  // before any fact is read (spec 029 FR-019, contracts/modules-tool.md)
+  Then("it is refused, naming the test address") { () =>
+    refusedNaming("FR-040 the test installation: TEST_INSTALLATION=true")
+    assertEquals(cp.calls.filter(_.contains("/installation")), Vector.empty)
+  }
 
   private def refusedNaming(condition: String): Unit =
     assertEquals(code, 1)
@@ -160,7 +180,7 @@ class ManifestFeatures extends GherkinSuite("features/brands/manifest.feature"):
     Main.run(Main.parse(Seq("status", "goldvibe", "--values", "tools/modules/src/test/resources/values/goldvibe-real-money.json") ++ installationArgs), Fixtures.root, out, () => cp, Some(realms))
     assert(out.lines.contains("real money: fit"), out.lines.mkString("\n"))
     for c <- Vector("the backups", "the erasure of personal data", "the retention of facts", "the copies of its facts",
-        "the payment provider's source addresses", "the test address") do
+        "the payment provider's source addresses", "the test installation") do
       assert(out.lines.exists(l => l.contains(c) && l.trim.startsWith("met")), c)
   }
 

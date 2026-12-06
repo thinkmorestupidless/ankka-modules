@@ -14,13 +14,6 @@ import scala.jdk.CollectionConverters.*
  */
 class InstallationFeatures extends GherkinSuite("features/brands/installations.feature"):
 
-  /** Scenarios a later task of spec 029 binds; each leaves this list when its task is built. */
-  override protected def ranElsewhere: Map[String, String] = Vector(
-    "a fact the installation reports about itself is read from the installation and never from its settings" -> "T027",
-    "an installation's settings restating a fact the installation reports are refused naming the entry" -> "T027",
-    "a brand rendered without asking the installation says whether the installation can run its modules was not checked" -> "T026"
-  ).map((name, task) => name -> s"this suite, from spec 029 $task (not yet built)").toMap
-
   private val mapper = ObjectMapper()
 
   /** The control plane's report of itself: the platform the services' runtimes need (spec 031). */
@@ -347,4 +340,64 @@ class InstallationFeatures extends GherkinSuite("features/brands/installations.f
       val env = d.service.env.flatMap(e => e.value.map(e.name -> _)).toMap
       assertEquals(env.get("ANKKA_AUTH_STAFF_ISSUER"), Some(s"$SharedIssuer/realms/eitheror"), d.name)
     }
+  }
+
+  // ── facts stated once (T025 to T027) ──────────────────────────────────────
+
+  Given("an installation that reports every condition for real money") { () =>
+    first.cp.installationJson = Some(Fixtures.fixtureReport("fit"))
+    // not marked for tests, so a real-money brand is checked at all, and so its lock names releases (FR-019);
+    // dev-kind's Gigadat stub given its source addresses, so the casino's own conditions are met too (spec 034)
+    rewriteSettings(Settings.filterNot(_.startsWith("TEST_INSTALLATION="))
+      .map(l => if l.startsWith("GIGADAT_WEBHOOK_SOURCE_IPS=") then "GIGADAT_WEBHOOK_SOURCE_IPS=203.0.113.0/24" else l))
+    lock("goldvibe", "core" -> "0.3.0", "casino" -> "0.3.0")
+  }
+
+  Given("the values of brand {string} mark it for real money") { (slug: String) =>
+    val file = first.dir.resolve(s"tenants/$slug/values.json")
+    Files.writeString(file, Files.readString(file).replace("\"realMoney\": false", "\"realMoney\": true"))
+  }
+
+  Then("the brand is fit, and each condition the installation reports names the installation as where it was read") { () =>
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    val conditions = out.lines.filter(_.trim.matches("^(met|failed|unknown) .*"))
+    assert(conditions.forall(_.trim.startsWith("met")), conditions.mkString("\n"))
+    // the platform's four from the control plane; the casino's two from the settings
+    for c <- Vector("FR-035 the backups", "FR-036 the erasure of personal data", "FR-037 the retention of facts", "FR-038 the copies of its facts") do
+      assert(conditions.exists(l => l.contains(c) && l.endsWith("(GET /installation)")), s"$c\n${conditions.mkString("\n")}")
+    for c <- Vector("the payment provider's source addresses", "the test installation") do
+      assert(conditions.exists(l => l.contains(c) && l.endsWith(s"(${first.dir.resolve("casino/settings.env")})")), s"$c\n${conditions.mkString("\n")}")
+    assertEquals(first.cp.calls, Vector("GET /installation"))
+  }
+
+  Given("the installation's settings state the number of copies of its facts the installation keeps") { () =>
+    rewriteSettings(Settings :+ "TOPIC_COPIES=3")
+  }
+
+  Then("the installation's settings are refused, naming the entry and where that fact is read") { () =>
+    assertEquals(code, 1, out.lines.mkString("\n"))
+    assert(out.lines.contains(s"refused ${first.dir.resolve("casino/settings.env")}: TOPIC_COPIES: broker.defaultCopies is reported at GET /installation; settings state no platform fact"),
+      out.lines.mkString("\n"))
+    assertEquals(first.cp.calls, Vector.empty)
+  }
+
+  Given("the installation's settings state no platform version") { () =>
+    rewriteSettings(Settings)
+    assert(!Settings.exists(_.startsWith("PLATFORM_VERSION=")))
+  }
+
+  When("the modules tool renders brand {string} naming the installation's directory without asking the installation") { (slug: String) =>
+    out = Output.Collected()
+    code = Main.run(Main.parse(Seq("render", slug, "--installation-dir", first.dir.toString)), root, out,
+      () => fail("render asks no control plane"), env = Map.empty)
+  }
+
+  Then("what brand {string} would run is shown") { (slug: String) =>
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assert(out.lines.contains(s"lock ${lockOf(slug)}: core 0.0.0-t1-1, casino 0.0.0-t1-1"), out.lines.mkString("\n"))
+    assert(out.lines.exists(_.contains("wallet")), out.lines.mkString("\n"))
+  }
+
+  Then("whether the installation can run its modules is reported as not checked, because the installation was not asked") { () =>
+    assertEquals(out.lines.last, "note the runtimes were not checked: no control plane was asked")
   }

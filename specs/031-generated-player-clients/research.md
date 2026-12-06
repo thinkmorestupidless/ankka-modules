@@ -224,7 +224,8 @@ and 067); this repository's 21 service builds on ankka, the nine services' endpo
   the overlay's `PLATFORM_VERSION` in `installation/overlays/<name>/settings.env`, a new setting
   (V6 checks no existing one says it), set to what that installation runs today and never to
   what this spec would like it to run. It is read on its own, apart from the readiness facts, and
-  the tool's apply suites read a fixture root whose overlay states 0.18.0. Not reported is refused. It lands in the first pull
+  the tool's apply suites read a fixture root whose overlay states 0.18.0. Not reported is refused. (Amended by spec 029,
+  2026-12-06, FR-020: the version is `GET /installation`'s only; `PLATFORM_VERSION` leaves every settings file.) It lands in the first pull
   request, with the scenario it implements.
 
 ## R12. Where things run
@@ -297,7 +298,8 @@ round; each was fixed after that round and not analysed again:
   is on.
 - **T029, `gke`'s platform**: asked; the person answered that `gke` runs platform 0.18.0, so its
   overlay states `PLATFORM_VERSION=0.18.0`; `dev-kind`'s states 0.16.3. The fixture installations
-  under `tests/fixtures/installations/` state 0.18.0 and say they are fixtures. `GET /installation`'s
+  under `tests/fixtures/installations/` state 0.18.0 and say they are fixtures (amended by spec 029, 2026-12-06:
+  they report it in their `installation.json`, the in-memory control plane's answer). `GET /installation`'s
   `platformVersion` is a top-level string (ankka `controlplane-api` `Installation`), read first when
   present. The rule mirrors ankka's `Compatibility.supports`; anything after `+` or `-` is dropped,
   so a snapshot platform's version parses. The check reads every module of the plan, held ones

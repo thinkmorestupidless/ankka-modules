@@ -237,7 +237,9 @@ operator's page changes and no player data was readable from the console.
   conditions as requirements of the installation that hold when the brand's real-money value is
   true (ankka-vendor 004 FR-019), and the agent reads them from what the installation reports.
   The modules tool's `validate --real-money` reads the same facts from the installation when it can
-  reach it, else from the overlay's settings as spec 001's tool did.
+  reach it, else from the overlay's settings as spec 001's tool did. (Amended by spec 029,
+  2026-12-06, FR-015, FR-017: from `GET /installation` only; unreachable, every fact is unmet
+  naming the control plane, and the overlay's settings state none of them.)
 - **FR-011**: Every change to a brand's module entity MUST be a fact on the brand's
   `platform.modules` topic, a new topic of the contract: module, change, version, channel, actor
   as the vendor's principal or the agent, time; `reporting`, where enabled, and the shared `audit`

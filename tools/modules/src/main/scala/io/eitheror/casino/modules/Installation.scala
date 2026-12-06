@@ -6,9 +6,10 @@ import scala.jdk.CollectionConverters.*
 /**
  * What an installation is configured to do: its settings, `installation/overlays/<name>/settings.env` for
  * a local installation or `<dir>/casino/settings.env` for an installation's directory (spec 029 FR-005),
- * the same file kustomize renders into the `casino-installation` ConfigMap (installation/README.md).
+ * the same file kustomize renders into the `casino-installation` ConfigMap (installation/README.md); and,
+ * once the control plane is asked, what it reports of the installation (`reported`), which no setting restates.
  */
-final case class Installation(name: String, settings: Map[String, String], source: Path):
+final case class Installation(name: String, settings: Map[String, String], source: Path, reported: Option[Readiness.Facts] = None):
   def get(key: String): Option[String] = settings.get(key).map(_.trim).filter(_.nonEmpty)
   def flag(key: String): Option[Boolean] = get(key).map(_.equalsIgnoreCase("true"))
   def int(key: String): Option[Int] = get(key).flatMap(_.toIntOption)
@@ -19,9 +20,17 @@ final case class Installation(name: String, settings: Map[String, String], sourc
   /** The organisation its tenants' projects are made in (`ORGANIZATION`, spec 029 FR-021). */
   def organization: Option[String] = get("ORGANIZATION")
 
-  /** The longest retention the installation allows: `forever` or `<n>d`. */
+  /** With what the control plane reported of it at `GET /installation` (spec 029 FR-015): never its settings. */
+  def withReport(facts: Readiness.Facts): Installation = copy(reported = Some(facts))
+
+  /**
+   * The longest retention the installation reports (`topics.longestRetention`, from `GET /installation`):
+   * `Some(None)` unbounded, `Some(Some(days))`; `None` when it was not asked or does not say.
+   */
   def longestRetentionDays: Option[Option[Int]] =
-    get("TOPIC_LONGEST_RETENTION").map(v => if v == "forever" then None else v.stripSuffix("d").toIntOption)
+    reported.flatMap(_.get("topics.longestRetention")).flatMap { v =>
+      if v == "unbounded" then Some(None) else Readiness.days(v).map(d => Some(d.toInt))
+    }
 
 object Installation:
   /**
