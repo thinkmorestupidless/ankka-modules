@@ -170,6 +170,14 @@ class WhereSuite extends munit.FunSuite:
     assertEquals(out.lines.last, "calls: 0")
   }
 
+  test("validate --all on a directory refuses a tenant with a lock that is neither a brand (no values.json) nor a shared project") {
+    val d = Fixtures.installationDir(settings = Fixtures.exampleSettings :+ "TEST_INSTALLATION=true",
+      locks = Map("goldvbe" -> """{"modules":{"core":"0.0.0-t1-1"}}"""))
+    val (code, out) = run(root, "validate", "--all", "--installation-dir", d.toString)
+    assertEquals(code, 1, out.lines.mkString("\n"))
+    assert(out.lines.contains("refused tenants/goldvbe: neither a brand (no values.json) nor a shared project"), out.lines.mkString("\n"))
+  }
+
   test("validate --all with no directory validates the repository's brands and dev-kind's settings") {
     val (code, out) = run(root, "validate", "--all")
     assertEquals(code, 0, out.lines.mkString("\n"))

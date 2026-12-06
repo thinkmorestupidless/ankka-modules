@@ -460,10 +460,15 @@ object Main:
           val sharedLocks = sharedTenants(root, where).map { (_, path) =>
             path -> Lock.load(path).flatMap(l => Lock.checkShared(l, inst, env, releases).map(_ => l))
           }
-          (brandLocks ++ sharedLocks).map {
+          val checked = (brandLocks ++ sharedLocks).map {
             case (_, Right(l))    => out.line(lockLine(root, l)); true
             case (path, Left(rs)) => rs.foreach(r => out.line(s"refused ${shown(root, path)}: $r")); false
           }
+          // a lock that is neither a brand's nor a shared project's: most likely a tenant's name mistyped
+          val stray = strayTenants(root, where).map { name =>
+            out.line(s"refused tenants/$name: neither a brand (no values.json) nor a shared project"); false
+          }
+          checked ++ stray
         }
         val settings = where match
           case Where.Directory(_) => Vector(Installation.load(where).map(_.toVector))
@@ -486,6 +491,18 @@ object Main:
     else
       Files.list(shared).iterator().asScala.toVector.filter(d => Files.exists(d.resolve("manifest.json"))).map(_.getFileName.toString).sorted
         .flatMap(p => where.lock(p).filter(Files.exists(_)).map(p -> _))
+
+  /** The tenants of an installation's directory with a `modules.lock`, no `values.json`, and no project of their name under `shared/`. */
+  def strayTenants(root: Path, where: Where): Vector[String] = where match
+    case Where.Directory(dir) =>
+      val tenants = dir.resolve("tenants")
+      val shared  = sharedTenants(root, where).map(_._1).toSet
+      if !Files.isDirectory(tenants) then Vector.empty
+      else
+        Files.list(tenants).iterator().asScala.toVector
+          .filter(d => Files.exists(d.resolve(Lock.FileName)) && !Files.exists(d.resolve("values.json")))
+          .map(_.getFileName.toString).filterNot(shared).sorted
+    case Where.Local(_, _) => Vector.empty
 
   /** The local installations beside the modules: each overlay with a `settings.env`. */
   def localInstallations(root: Path): Vector[String] =
