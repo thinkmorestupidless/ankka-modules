@@ -409,6 +409,10 @@ is built (written 2026-12-06, T029; 033's files are not edited from here):
   `apply` with nothing of that module changed. Recording after Ready lost the record for good when
   it failed, since a second `apply` finds nothing to change. Audit may therefore hold a record for a
   module whose services did not come up; `status` shows that difference.
+  The exception (Trevor, 2026-12-06): `players` is core's, so when core is applied with no `players`
+  running (a brand's first apply), core's record is made after its services are Ready; a failure
+  there exits 1 with core kept, and nothing after it runs. A failed record stops everything after
+  it, hostnames and the realm included; the next `apply` retries, since the lock still differs.
 
 ## Design finished
 
