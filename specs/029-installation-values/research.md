@@ -315,6 +315,16 @@ fields readiness reads:
   CLAUDE.md's "`erasure` stays not stated until ankka spec 042" is out of date (T028).
 - `platformVersion`: always present.
 
+## Found during implementation
+
+- **SC-004 and the release registry** (2026-12-06, T011): `europe-west1-docker.pkg.dev/eitheror/casino`
+  stays in the module manifests, `release.yml` and `local/`. It is where a release's images are
+  published, the same for every installation, not an installation's account, address or hostname,
+  so SC-004's search excludes it. Making the registry a setting is not this spec's.
+- **Erasure is reported at ankka 0.18.0** (T003): ankka 042 is in 0.18.0, so `GET /installation`
+  reports `erasure: {enabled, keyringInstances}`. R8's consequence (every real-money check refused
+  until 042) no longer holds; T029 corrects it here and in `CLAUDE.md`.
+
 ## Design finished
 
 2026-12-06: analyze reported nothing above LOW (second round). The first round's findings: one HIGH
