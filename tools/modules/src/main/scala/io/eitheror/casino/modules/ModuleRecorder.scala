@@ -87,6 +87,11 @@ final class DeviceRecorder(issuer: String, http: DeviceRecorder.Http, sleep: Lon
 
   private val mapper = ObjectMapper()
   private val tokenUrl = s"$issuer/protocol/openid-connect/token"
+  private val deviceUrl = s"$issuer/protocol/openid-connect/auth/device"
+
+  /** An answer's `error`, when it is JSON that has one. */
+  private def errorOf(text: String): Option[String] =
+    Try(mapper.readTree(text)).toOption.filter(_ != null).map(_.path("error").asText()).filter(_.nonEmpty)
 
   private def post(url: String, form: (String, String)*): Either[String, (Int, com.fasterxml.jackson.databind.JsonNode)] =
     val body = form.map((k, v) => s"${enc(k)}=${enc(v)}").mkString("&")
@@ -96,14 +101,16 @@ final class DeviceRecorder(issuer: String, http: DeviceRecorder.Http, sleep: Lon
 
   def signIn(out: Output): Either[String, ModuleRecorder.Session] =
     for
-      asked <- http(Request("POST", s"$issuer/protocol/openid-connect/auth/device",
+      asked <- http(Request("POST", deviceUrl,
                  Vector("Content-Type" -> "application/x-www-form-urlencoded"), s"client_id=${enc(Realm.CliClient)}&scope=openid"))
       code  <- asked match
                  case (200, text) =>
                    Try(mapper.readTree(text)).toOption.filter(n => n != null && n.isObject).toRight(s"Keycloak answered 200 with no JSON: ${text.take(200)}")
-                 // Keycloak's answer when the realm, or the client in it, is not there
-                 case (404, _) => Left(ModuleRecorder.NoCliClient)
-                 case (401, text) if Try(mapper.readTree(text).path("error").asText()).toOption.contains("invalid_client") => Left(ModuleRecorder.NoCliClient)
+                 // Keycloak's answers when the realm, or the client in it, is not there; any other 404 (a wrong
+                 // CASINO_KEYCLOAK_URL, a proxy's own) is refused as it came, naming the address asked
+                 case (404, text) if errorOf(text).contains("Realm does not exist") => Left(ModuleRecorder.NoCliClient)
+                 case (404, text) => Left(s"Keycloak refused ${Realm.CliClient}'s device code at $deviceUrl (404): ${text.take(200)}")
+                 case (401, text) if errorOf(text).contains("invalid_client") => Left(ModuleRecorder.NoCliClient)
                  case (status, text) => Left(s"Keycloak refused ${Realm.CliClient}'s device code ($status): ${text.take(200)}")
       tokens <- {
         val user    = code.path("user_code").asText()

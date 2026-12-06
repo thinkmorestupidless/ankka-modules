@@ -73,6 +73,15 @@ class ModuleRecorderSuite extends munit.FunSuite:
     assertEquals(ModuleRecorder.NoCliClient, "the operators' realm has no casino-cli client")
   }
 
+  test("a 404 from the device endpoint other than Keycloak's missing realm is refused with its status and body, naming the address") {
+    val proxy = Scripted(Map(device -> Vector(404 -> "<html>Not Found</html>")))
+    assertEquals(recorder(proxy).signIn(Output.Collected()).left.toOption,
+      Some(s"Keycloak refused casino-cli's device code at $device (404): <html>Not Found</html>"))
+    val other = Scripted(Map(device -> Vector(404 -> """{"error":"Unable to find matching target resource method"}""")))
+    assertEquals(recorder(other).signIn(Output.Collected()).left.toOption,
+      Some(s"Keycloak refused casino-cli's device code at $device (404): {\"error\":\"Unable to find matching target resource method\"}"))
+  }
+
   test("a device code answered 200 with no JSON is refused naming the answer, not thrown") {
     val s = Scripted(Map(device -> Vector(200 -> "<html>proxy</html>")))
     assertEquals(recorder(s).signIn(Output.Collected()).left.toOption, Some("Keycloak answered 200 with no JSON: <html>proxy</html>"))
