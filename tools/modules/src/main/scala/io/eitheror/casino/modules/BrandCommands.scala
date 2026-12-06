@@ -52,8 +52,8 @@ object BrandCommands:
 
   /** `values push <slug>`: the non-secret values and the derived keys; refuses a real-money brand on an unfit installation. */
   def push(args: Args, root: Path, slug: String, out: Output, controlPlane: () => ControlPlane, vendor: () => Vendor, env: Map[String, String]): Int =
-    loadInstallation(args, root, out).flatMap { inst =>
-      Main.values(root, slug, out).flatMap(v => mode(args, inst, env).left.map { e => out.err(e); 2 }.map(m => (inst, v, m)))
+    Main.place(args, root, out, env).flatMap { (where, inst) =>
+      Main.values(root, where, slug, out).flatMap(v => mode(args, inst, env).left.map { e => out.err(e); 2 }.map(m => (inst, v, m)))
     } match
       case Left(code) => code
       case Right((inst, v, m)) =>
@@ -88,8 +88,8 @@ object BrandCommands:
     val file = args.flags.get("--secrets")
     if file.isEmpty then { out.err("secrets needs --secrets <file>: <secret>/<KEY>=<value> lines, kept outside the repository"); return 2 }
     (for
-      inst <- loadInstallation(args, root, out)
-      v    <- Main.values(root, slug, out)
+      (where, inst) <- Main.place(args, root, out, env)
+      v    <- Main.values(root, where, slug, out)
       m    <- mode(args, inst, env).left.map { e => out.err(e); 2 }
       supplied <- SecretsFile.load(root.resolve(file.get)).left.map { e => out.err(e); 2 }
     yield (v, m, supplied)) match
@@ -116,8 +116,8 @@ object BrandCommands:
   /** `hostnames <slug>`: each of the values' hostnames through the control plane's hostname routes. */
   def hostnames(args: Args, root: Path, slug: String, out: Output, controlPlane: () => ControlPlane, env: Map[String, String]): Int =
     (for
-      inst <- loadInstallation(args, root, out)
-      v    <- Main.values(root, slug, out)
+      (where, inst) <- Main.place(args, root, out, env)
+      v    <- Main.values(root, where, slug, out)
       m    <- mode(args, inst, env).left.map { e => out.err(e); 2 }
     yield (v, m)) match
       case Left(code) => code
@@ -132,10 +132,10 @@ object BrandCommands:
     }
 
   /** `realm <slug>`: the brand's realm and its operator role in `eitheror`, as `brands apply` step 8 did. */
-  def realm(args: Args, root: Path, slug: String, out: Output, realms: Option[RealmAdmin]): Int =
+  def realm(args: Args, root: Path, slug: String, out: Output, realms: Option[RealmAdmin], env: Map[String, String] = sys.env): Int =
     (for
-      inst <- loadInstallation(args, root, out)
-      v    <- Main.values(root, slug, out)
+      (where, inst) <- Main.place(args, root, out, env)
+      v    <- Main.values(root, where, slug, out)
       supplied <- args.flags.get("--secrets").fold(Right(Map.empty))(f => SecretsFile.load(root.resolve(f))).left.map { e => out.err(e); 2 }
     yield (inst, v, supplied)) match
       case Left(code) => code
@@ -167,8 +167,3 @@ object BrandCommands:
     v.values.get("player-site-base")
       .orElse(inst.flatMap(_.get("PLAYER_SITE_BASE")).map(b => s"https://${v.slug}.$b"))
       .getOrElse(s"https://${v.slug}.invalid")
-
-  def loadInstallation(args: Args, root: Path, out: Output): Either[Int, Option[Installation]] =
-    args.flags.get("--installation") match
-      case None => Right(None)
-      case Some(name) => Installation.load(root, name).map(Some(_)).left.map { e => out.err(e); 2 }

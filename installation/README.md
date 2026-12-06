@@ -21,7 +21,8 @@ for a cloud); this directory holds what sits beside it.
   vendor. An overlay without it (dev-kind today) is local: the tool plays the agent. `ANKKA_VENDOR_URL` in
   the environment has the same effect for one shell. Neither overlay sets it yet; the gke overlay gains
   it when the vendor serves eitheror's GKE installation.
-- `TRUST_TEST_ADDRESS=true` marks an installation for tests (spec 034 FR-012; dev-kind only). The modules
+- `TEST_INSTALLATION=true` marks an installation for tests (spec 029 FR-019, which renamed spec 034 FR-012's
+  `TRUST_TEST_ADDRESS`, now refused; dev-kind only). The modules
   tool derives it to the key `casino-trust-test-address`, which `players` reads as
   `CASINO_TRUST_TEST_IP_HEADER`: there a caller's `x-test-ip` header is taken as its address, so suites and
   scenarios can play a player from anywhere. Two locks keep it from real money: the tool refuses a real-money

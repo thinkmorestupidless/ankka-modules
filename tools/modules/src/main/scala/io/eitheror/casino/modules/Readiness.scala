@@ -137,8 +137,8 @@ object Readiness:
    *  - FR-013: Gigadat signs nothing, so its webhook is admitted by its sender's address. Gigadat is
    *    enabled when `GIGADAT_BASE_URL` is set (the tool cannot see terminals, and none works without
    *    it); then `GIGADAT_WEBHOOK_SOURCE_IPS` must name at least one address and parse.
-   *  - FR-012: an installation marked for tests (`TRUST_TEST_ADDRESS=true`) believes a caller's
-   *    `x-test-ip`, so it runs no real-money brand.
+   *  - FR-012: an installation marked for tests (`TEST_INSTALLATION=true`, spec 029 FR-019) believes a
+   *    caller's `x-test-ip`, so it runs no real-money brand.
    */
   def settingConditions(i: Installation): Vector[Condition] =
     val source = i.source.toString
@@ -152,9 +152,9 @@ object Readiness:
           case Left(bad) => Condition("FR-040", SourceAddresses, Verdict.Failed,
               s"Gigadat enabled (GIGADAT_BASE_URL) and GIGADAT_WEBHOOK_SOURCE_IPS malformed: '$bad' is no address or CIDR", source)
     val test =
-      if i.flag("TRUST_TEST_ADDRESS").contains(true) then
-        Condition("FR-040", TestAddress, Verdict.Failed, "TRUST_TEST_ADDRESS=true: the installation is marked for tests and believes a caller's x-test-ip", source)
-      else Condition("FR-040", TestAddress, Verdict.Met, "TRUST_TEST_ADDRESS not set", source)
+      if i.testMarked then
+        Condition("FR-040", TestAddress, Verdict.Failed, "TEST_INSTALLATION=true: the installation is marked for tests and believes a caller's x-test-ip", source)
+      else Condition("FR-040", TestAddress, Verdict.Met, "TEST_INSTALLATION not set", source)
     Vector(sources, test)
 
   def conditions(facts: Facts): Vector[Condition] =

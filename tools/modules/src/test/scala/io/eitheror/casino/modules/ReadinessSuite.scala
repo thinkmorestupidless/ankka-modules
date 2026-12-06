@@ -96,7 +96,7 @@ class ReadinessSuite extends munit.FunSuite:
     val inst   = fixture("marked-for-tests")
     val refusals = BrandCommands.realMoney(values, "goldvibe", Some(inst), Some(Readiness.fromOverlay(inst)))
     assertEquals(refusals.size, 1, refusals.mkString("\n"))
-    assert(refusals.head.contains("the test address") && refusals.head.contains("TRUST_TEST_ADDRESS"), refusals.head)
+    assert(refusals.head.contains("the test address") && refusals.head.contains("TEST_INSTALLATION"), refusals.head)
   }
 
   test("a real-money brand is refused on an installation enabling Gigadat with no source addresses, naming the setting") {

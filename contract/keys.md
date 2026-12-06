@@ -31,7 +31,7 @@ Named by every brand service of every module, so each module's manifest lists th
 | auth-staff-issuer | core | url | no | | `<issuerBase>/realms/eitheror` | `ANKKA_AUTH_STAFF_ISSUER` |
 | auth-staff-jwks-url | core | url | no | | `<jwksBase>/realms/eitheror/protocol/openid-connect/certs` | `ANKKA_AUTH_STAFF_JWKS_URL` |
 | ingest-url | core | url | no | | the overlay's `INGEST_URL`, else empty | `INGEST_URL` |
-| casino-trust-test-address | core | boolean | no | | the overlay's `TRUST_TEST_ADDRESS`, else `false` (spec 034 R12) | `CASINO_TRUST_TEST_IP_HEADER` |
+| casino-trust-test-address | core | boolean | no | | the installation's `TEST_INSTALLATION`, else `false` (spec 034 R12; spec 029 R10) | `CASINO_TRUST_TEST_IP_HEADER` |
 
 `player-site-base`, `keycloak-issuer-base` and `keycloak-jwks-base` are rendered as
 `PLAYER_SITE_BASE`, `KEYCLOAK_ISSUER_BASE` and `KEYCLOAK_JWKS_BASE` beside the six auth keys

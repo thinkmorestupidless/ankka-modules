@@ -15,7 +15,7 @@ object Main:
     val flags    = Map.newBuilder[String, String]
     val switches = Set.newBuilder[String]
     val command  = Vector.newBuilder[String]
-    val Valued   = Set("--installation", "--organization", "--secrets", "--out", "--modules", "--version", "--channel", "--format", "--values")
+    val Valued   = Set("--installation", Where.DirectoryFlag, "--organization", "--secrets", "--out", "--modules", "--version", "--channel", "--format", "--values")
     var i = 0
     while i < argv.length do
       argv(i) match
@@ -34,36 +34,39 @@ object Main:
   def run(args: Args, root: Path, out: Output, controlPlane: () => ControlPlane, realms: Option[RealmAdmin] = None,
       vendor: () => Vendor = () => PluginVendor.fromEnvironment(), env: Map[String, String] = sys.env): Int =
     args.command match
-      case Vector("render", slug)     => render(args, root, slug, out, vendor)
+      case Vector("render", slug)     => render(args, root, slug, out, vendor, env)
       case Vector("values", "push", slug) => BrandCommands.push(args, root, slug, out, controlPlane, vendor, env)
       case Vector("secrets", slug)    => BrandCommands.secrets(args, root, slug, out, controlPlane, env)
       case Vector("hostnames", slug)  => BrandCommands.hostnames(args, root, slug, out, controlPlane, env)
-      case Vector("realm", slug)      => BrandCommands.realm(args, root, slug, out, realms)
+      case Vector("realm", slug)      => BrandCommands.realm(args, root, slug, out, realms, env)
       case Vector("validate") if args.switches.contains("--all") => validateAll(root, out)
       case Vector("validate", path) if path.endsWith("module.json") => validateModule(root, root.resolve(path), out)
-      case Vector("validate", path) if path.endsWith("values.json") => validateValues(args, root, root.resolve(path), out)
-      case Vector("validate", path)   => validate(args, root, root.resolve(path), out)
+      case Vector("validate", path) if path.endsWith("values.json") => validateValues(args, root, root.resolve(path), out, env)
+      case Vector("validate", path)   => validate(args, root, root.resolve(path), out, env)
       case Vector("apply", slug) if !slug.endsWith(".json") => applyBrand(args, root, slug, out, controlPlane, realms, vendor, env)
-      case Vector("apply", path)      => apply(args, root, root.resolve(path), out, controlPlane)
-      case Vector("status", slug) if !slug.endsWith(".json") && Files.exists(root.resolve(s"brands/$slug/values.json")) =>
+      case Vector("apply", path)      => apply(args, root, root.resolve(path), out, controlPlane, env)
+      // a brand where the place named holds its values (or where it cannot be read, so the brand's form refuses it)
+      case Vector("status", slug) if !slug.endsWith(".json") && Where.from(args, env, root).fold(_ => true, w => Files.exists(w.values(slug))) =>
         statusBrand(args, root, slug, out, controlPlane, realms, env)
-      case Vector("status", which)    => status(args, root, which, out, controlPlane, realms)
+      case Vector("status", which)    => status(args, root, which, out, controlPlane, realms, env)
       case Vector("release", "render", tag) => releaseRender(args, root, tag, out)
       case Vector("schema-sync")      => SchemaSync.run(root, out, vendor)
       case Vector("recordings", "check") => Recordings.check(root, out)
       case Vector("specs", "established") => Established.check(root, out)
       case _ =>
         out.err(
-          """usage: ankka casino validate <module.json | values.json> [--installation <name>] [--real-money]
+          """usage: ankka casino validate <module.json | values.json> [--installation <name> | --installation-dir <dir>] [--real-money]
             |       ankka casino validate --all
-            |       ankka casino render <slug> [--modules a,b] [--channel <c> | --version core=1.2.0,casino=1.1.0] [--installation <name>] [--format json]
-            |       ankka casino values push <slug> [--installation <name> | --organization <tenant>]
-            |       ankka casino secrets <slug> --secrets <file> [--installation <name> | --organization <tenant>]
-            |       ankka casino hostnames <slug> [--installation <name> | --organization <tenant>]
-            |       ankka casino realm <slug> [--installation <name>] [--secrets <file>]
-            |       ankka casino apply <slug> --installation <name> [--modules a,b] [--version m=v,...] [--secrets <file>] [--allow-unbuilt]   (local mode only)
-            |       ankka casino apply shared/<project>/manifest.json --installation <name> [--secrets <file>]
-            |       ankka casino status <slug | shared project> [--installation <name>]
+            |       ankka casino render <slug> [--modules a,b] [--channel <c> | --version core=1.2.0,casino=1.1.0] [--installation <name> | --installation-dir <dir>] [--format json]
+            |       ankka casino values push <slug> [--installation <name> | --installation-dir <dir> | --organization <tenant>]
+            |       ankka casino secrets <slug> --secrets <file> [--installation <name> | --installation-dir <dir> | --organization <tenant>]
+            |       ankka casino hostnames <slug> [--installation <name> | --installation-dir <dir> | --organization <tenant>]
+            |       ankka casino realm <slug> [--installation <name> | --installation-dir <dir>] [--secrets <file>]
+            |       ankka casino apply <slug> (--installation <name> | --installation-dir <dir>) [--modules a,b] [--version m=v,...] [--secrets <file>] [--allow-unbuilt]   (local mode only)
+            |       ankka casino apply shared/<project>/manifest.json (--installation <name> | --installation-dir <dir>) [--secrets <file>]
+            |       ankka casino status <slug | shared project> [--installation <name> | --installation-dir <dir>]
+            |   --installation-dir <dir> (or CASINO_INSTALLATION_DIR): an installation's directory, holding casino/settings.env
+            |   and tenants/<slug>/values.json; without it, installation/overlays/<name>/ and brands/<slug>/ here
             |       ankka casino release render <tag> --out <dir>
             |       ankka casino schema-sync
             |       ankka casino recordings check
@@ -82,18 +85,18 @@ object Main:
   def valuesView(root: Path): Values.View = Values.View(Keys.load(root), io.eitheror.casino.contract.Layout.Services.toSet)
 
   /** One brand's values (spec 021 FR-003); with `--installation` and `--real-money`, the core's requirements too. */
-  private def validateValues(args: Args, root: Path, path: Path, out: Output): Int =
+  private def validateValues(args: Args, root: Path, path: Path, out: Output, env: Map[String, String]): Int =
     Values.load(path, valuesView(root)) match
       case Left(refusals) =>
-        refusals.foreach(r => out.line(s"refused ${root.relativize(path)}: $r")); out.line("calls: 0"); 1
+        refusals.foreach(r => out.line(s"refused ${shown(root, path)}: $r")); out.line("calls: 0"); 1
       case Right(v) =>
-        BrandCommands.loadInstallation(args, root, out) match
+        place(args, root, out, env) match
           case Left(code) => code
-          case Right(inst) =>
+          case Right((_, inst)) =>
             // The core's requirements, from the overlay's settings: validate makes no call (contracts/modules-tool.md).
             val refusals = BrandCommands.realMoney(v, v.slug, inst, inst.map(Readiness.fromOverlay), force = args.switches.contains("--real-money"))
             if refusals.nonEmpty then
-              refusals.foreach(r => out.line(s"refused ${root.relativize(path)}: $r")); out.line("calls: 0"); 1
+              refusals.foreach(r => out.line(s"refused ${shown(root, path)}: $r")); out.line("calls: 0"); 1
             else
               out.line(s"valid values ${v.slug}: ${v.values.size} values, ${v.secrets.size} secrets")
               inst.foreach(i => Readiness.conditions(i).foreach(c => out.line(s"  ${c.line}")))
@@ -109,14 +112,32 @@ object Main:
       refused.foreach((p, rs) => rs.foreach(r => out.line(s"refused ${root.relativize(p)}: $r")))
       Left(1)
 
-  /** `brands/<slug>/values.json`, valid, or the refusals printed. */
-  def values(root: Path, slug: String, out: Output, file: Option[String] = None): Either[Int, Values] =
-    val path = file.map(root.resolve).getOrElse(root.resolve(s"brands/$slug/values.json"))
-    if !Files.exists(path) then { out.err(s"no values for '$slug': $path does not exist"); Left(2) }
+  /**
+   * Where the command reads an installation and its tenants (spec 029 research R1), the installation when one
+   * is named, its settings held to research R9; every refusal printed, before any call.
+   */
+  def place(args: Args, root: Path, out: Output, env: Map[String, String]): Either[Int, (Where, Option[Installation])] =
+    Where.from(args, env, root) match
+      case Left(problem) => out.line(s"refused $problem"); out.line("calls: 0"); Left(1)
+      case Right(where) =>
+        Installation.load(where) match
+          case Left(problem) => out.err(problem); Left(2)
+          case Right(inst) =>
+            val refused = inst.toVector.flatMap(Settings.check)
+            if refused.isEmpty then Right(where -> inst)
+            else { refused.foreach(r => out.line(s"refused $r")); out.line("calls: 0"); Left(1) }
+
+  /** A path as a refusal names it: relative to the repository when it is in it, else as it is. */
+  def shown(root: Path, path: Path): Path = if path.startsWith(root) then root.relativize(path) else path
+
+  /** The brand's values where `where` keeps them (`--values <file>` instead when given), valid, or the refusals printed. */
+  def values(root: Path, where: Where, slug: String, out: Output, file: Option[String] = None): Either[Int, Values] =
+    val path = file.map(root.resolve).getOrElse(where.values(slug))
+    if !Files.exists(path) then { out.line(s"refused no values for '$slug' in $path"); out.line("calls: 0"); Left(1) }
     else
       Values.load(path, valuesView(root)).left.map { rs =>
-        rs.foreach(r => out.line(s"refused ${root.relativize(path)}: $r")); 1
-      }.flatMap(v => if v.slug == slug then Right(v) else { out.line(s"refused ${root.relativize(path)}: brand.slug: '${v.slug}' is not '$slug'"); Left(1) })
+        rs.foreach(r => out.line(s"refused ${shown(root, path)}: $r")); 1
+      }.flatMap(v => if v.slug == slug then Right(v) else { out.line(s"refused ${shown(root, path)}: brand.slug: '${v.slug}' is not '$slug'"); Left(1) })
 
   /**
    * `apply <slug> --installation <name> [--modules a,b] [--version m=v,…]`: local mode only (contracts/modules-tool.md).
@@ -125,14 +146,12 @@ object Main:
    */
   private def applyBrand(args: Args, root: Path, slug: String, out: Output, controlPlane: () => ControlPlane, realms: Option[RealmAdmin],
       vendor: () => Vendor, env: Map[String, String]): Int =
-    val installation = args.flags.get("--installation") match
-      case None => out.err("apply needs --installation <name>: the local installation the brand is applied to"); Left(2)
-      case Some(name) => Installation.load(root, name).left.map { e => out.err(e); 2 }
     val prepared = for
-      inst <- installation
+      (where, named) <- place(args, root, out, env)
+      inst <- named.toRight { out.err("apply needs --installation <name> or --installation-dir <dir>: the installation the brand is applied to"); 2 }
       _    <- LocalApply.local(inst, env).left.map { e => out.line(s"refused $e"); out.line("calls: 0"); 1 }
       ms   <- manifests(root, out)
-      v    <- values(root, slug, out, args.flags.get("--values"))
+      v    <- values(root, where, slug, out, args.flags.get("--values"))
       named = list(args, "--modules")
       order <- BrandRender.ordered(named, ms).left.map { e => out.err(e); 2 }
       vs   <- versions(args, order.map(_.name), vendor).left.map { e => out.err(e); 2 }
@@ -180,13 +199,13 @@ object Main:
    */
   private def statusBrand(args: Args, root: Path, slug: String, out: Output, controlPlane: () => ControlPlane, realms: Option[RealmAdmin],
       env: Map[String, String]): Int =
-    val inst = args.flags.get("--installation").flatMap(Installation.load(root, _).toOption)
     (for
+      (where, inst) <- place(args, root, out, env)
       ms <- manifests(root, out)
-      v  <- values(root, slug, out, args.flags.get("--values"))
-    yield (ms, v)) match
+      v  <- values(root, where, slug, out, args.flags.get("--values"))
+    yield (inst, ms, v)) match
       case Left(code) => code
-      case Right((ms, v)) =>
+      case Right((inst, ms, v)) =>
         val cp      = controlPlane()
         val project = Values.tenantProject(v.slug, args.flags.get("--organization"))
         val running = cp.services(project).map(_.name).toSet
@@ -234,18 +253,17 @@ object Main:
       case (None, None) => Right(Map.empty)
 
   /** `render <slug>`: what the agent would apply, for a person to read before anything runs (FR-005). No call but the vendor's for a channel. */
-  private def render(args: Args, root: Path, slug: String, out: Output, vendor: () => Vendor): Int =
-    val installation = args.flags.get("--installation").map(Installation.load(root, _))
-    installation match
-      case Some(Left(problem)) => out.err(problem); 2
-      case _ =>
+  private def render(args: Args, root: Path, slug: String, out: Output, vendor: () => Vendor, env: Map[String, String]): Int =
+    place(args, root, out, env) match
+      case Left(code) => code
+      case Right((where, installation)) =>
         val result = for
           ms   <- manifests(root, out)
-          v    <- values(root, slug, out)
+          v    <- values(root, where, slug, out)
           keys  = Keys.load(root)
           order <- BrandRender.ordered(list(args, "--modules"), ms).left.map { e => out.err(e); 2 }
           vs   <- versions(args, order.map(_.name), vendor).left.map { e => out.err(e); 2 }
-          plan <- BrandRender.plan(v, keys, ms, list(args, "--modules"), vs, installation.flatMap(_.toOption),
+          plan <- BrandRender.plan(v, keys, ms, list(args, "--modules"), vs, installation,
                     args.flags.get("--organization"), ModuleManifest.ContractView.contractRoutes(root)).left.map { e => out.err(e); 2 }
         yield plan
         result match
@@ -282,18 +300,16 @@ object Main:
     if refused.isEmpty && brands.forall(_._2.isRight) then 0 else 1
 
   /** Validation: schema, rules, and readiness for real money, with no call (FR-010, FR-040). */
-  def checked(args: Args, root: Path, path: Path, out: Output): Either[Int, (Manifest, Option[Installation])] =
+  def checked(args: Args, root: Path, path: Path, out: Output, env: Map[String, String] = sys.env): Either[Int, (Manifest, Option[Installation])] =
     Manifest.load(path) match
       case Left(problems) =>
         problems.foreach(p => out.line(s"refused $p"))
         out.line("calls: 0")
         Left(1)
       case Right(manifest) =>
-        val installation = args.flags.get("--installation").map(Installation.load(root, _))
-        installation match
-          case Some(Left(problem)) => out.err(problem); Left(2)
-          case _ =>
-            val inst = installation.flatMap(_.toOption)
+        place(args, root, out, env) match
+          case Left(code) => Left(code)
+          case Right((_, inst)) =>
             val realMoney = manifest.realMoney || args.switches.contains("--real-money")
             val refusals =
               if !realMoney then Vector.empty
@@ -309,8 +325,8 @@ object Main:
               Left(1)
             else Right(manifest -> inst)
 
-  private def validate(args: Args, root: Path, path: Path, out: Output): Int =
-    checked(args, root, path, out) match
+  private def validate(args: Args, root: Path, path: Path, out: Output, env: Map[String, String]): Int =
+    checked(args, root, path, out, env) match
       case Left(code) => code
       case Right((manifest, inst)) =>
         out.line(s"valid ${kind(manifest)} ${manifest.projectId}: ${manifest.services.size} services, ${manifest.topics.size} topics")
@@ -342,11 +358,11 @@ object Main:
         .sorted
 
   /** `apply shared/<project>/manifest.json`: spec 001's apply, unchanged, for the shared projects. A brand is applied from its values. */
-  private def apply(args: Args, root: Path, path: Path, out: Output, controlPlane: () => ControlPlane): Int =
-    if !args.flags.contains("--installation") then
-      out.err("apply needs --installation <name>: the settings the manifest is checked and rendered against")
+  private def apply(args: Args, root: Path, path: Path, out: Output, controlPlane: () => ControlPlane, env: Map[String, String]): Int =
+    if !args.flags.contains("--installation") && !args.flags.contains(Where.DirectoryFlag) && !env.contains(Where.DirectoryEnv) then
+      out.err("apply needs --installation <name> or --installation-dir <dir>: the settings the manifest is checked and rendered against")
       return 2
-    checked(args, root, path, out) match
+    checked(args, root, path, out, env) match
       case Left(code) => code
       case Right((_: BrandManifest, _)) =>
         out.line(s"refused ${root.relativize(path)}: a brand is applied from its values: apply <slug> --installation <name> [--modules a,b]")
@@ -373,7 +389,8 @@ object Main:
               case None    => 0
 
   /** `status shared/<project>` or `status <manifest>.json`: spec 001's status, for the shared projects and its fixtures. */
-  private def status(args: Args, root: Path, which: String, out: Output, controlPlane: () => ControlPlane, realms: Option[RealmAdmin]): Int =
+  private def status(args: Args, root: Path, which: String, out: Output, controlPlane: () => ControlPlane, realms: Option[RealmAdmin],
+      env: Map[String, String]): Int =
     val candidates =
       if which.endsWith(".json") then Vector(root.resolve(which))
       else Vector(root.resolve("shared").resolve(which).resolve("manifest.json"))
@@ -383,10 +400,12 @@ object Main:
         Manifest.load(path) match
           case Left(problems) => problems.foreach(p => out.line(s"refused $p")); 1
           case Right(manifest) =>
-            val inst = args.flags.get("--installation").flatMap(Installation.load(root, _).toOption)
-            val plan = Render.plan(manifest, inst, brandSlugs(root))
-            Status.lines(plan, controlPlane(), inst.map(Readiness.conditions), realms).foreach(out.line)
-            0
+            place(args, root, out, env) match
+              case Left(code) => code
+              case Right((_, inst)) =>
+                val plan = Render.plan(manifest, inst, brandSlugs(root))
+                Status.lines(plan, controlPlane(), inst.map(Readiness.conditions), realms).foreach(out.line)
+                0
 
 /** Where the tool writes; the tests collect it. */
 trait Output:

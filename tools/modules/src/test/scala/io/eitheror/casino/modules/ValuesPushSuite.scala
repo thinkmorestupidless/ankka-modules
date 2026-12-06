@@ -1,6 +1,7 @@
 package io.eitheror.casino.modules
 
 import scala.collection.mutable
+import scala.jdk.CollectionConverters.*
 
 /** `values push`, `secrets`, `hostnames` and `validate --real-money` (spec 021 T019, contracts/values.md). */
 class ValuesPushSuite extends munit.FunSuite:
@@ -64,8 +65,10 @@ class ValuesPushSuite extends munit.FunSuite:
     assert(out.lines.contains("calls: 0"))
   }
 
-  test("a real-money brand passes validate on the gke overlay") {
-    val (code, out) = run(Seq("validate", "brands/goldvibe/values.json", "--installation", "gke", "--real-money"), InMemoryControlPlane())
+  test("a real-money brand passes validate on a fit installation's directory") {
+    val fit = java.nio.file.Files.readAllLines(Fixtures.root.resolve("tests/fixtures/installations/fit/settings.env")).asScala.toVector
+    val dir = Fixtures.installationDir(settings = fit)
+    val (code, out) = run(Seq("validate", "brands/goldvibe/values.json", "--installation-dir", dir.toString, "--real-money"), InMemoryControlPlane())
     assertEquals(code, 0, out.lines.mkString("\n"))
   }
 
