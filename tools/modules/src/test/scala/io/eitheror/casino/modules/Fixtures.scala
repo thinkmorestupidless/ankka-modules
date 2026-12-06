@@ -34,6 +34,20 @@ object Fixtures:
     tmp.toFile.deleteOnExit()
     tmp
 
+  /**
+   * `applyRoot` holding no values for `slug` under `brands/`: a repository that does not keep that brand,
+   * as a real brand kept only in its installation's directory is not kept beside the modules (spec 029 FR-002).
+   */
+  def withoutBrand(slug: String): Path =
+    val tmp = Files.createTempDirectory("casino-root-")
+    Files.list(applyRoot).iterator().asScala.filterNot(_.getFileName.toString == "brands")
+      .foreach(e => Files.createSymbolicLink(tmp.resolve(e.getFileName.toString), e.toRealPath()))
+    val brands = Files.createDirectory(tmp.resolve("brands"))
+    Files.list(root.resolve("brands")).iterator().asScala.filterNot(_.getFileName.toString == slug)
+      .foreach(e => Files.createSymbolicLink(brands.resolve(e.getFileName.toString), e))
+    tmp.toFile.deleteOnExit()
+    tmp
+
   /** The core's secret keys with test values: players' six (spec 008 T075), as `secrets` would set them. */
   val CoreSecrets: Map[String, String] =
     Seq("realm-admin", "webhook-secret", "realm-secret", "email-token", "lookup-key", "merchant-key").map(k => s"players-$k" -> "test").toMap
