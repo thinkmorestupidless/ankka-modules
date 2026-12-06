@@ -45,6 +45,21 @@ the one above with `INSTALLATION` the local installation's name and the builds t
 and `recorded casino applied …`; `status goldvibe --installation-dir $dir` exits 0; changing the
 lock's casino version makes `status` print `differs casino: …` and exit 1.
 
+`ankka local up` at ankka 0.18.0 runs the services under docker compose with no control plane
+(`cli/.../local/LocalUp.scala`), so `apply` and `status`, which ask one (`ANKKA_URL`), have nothing to
+ask there (review 2026-12-06). §3 needs an installation with a control plane and a base domain: ankka's
+kind install (`kustomization/deploy-local.sh`, base domain `127.0.0.1.sslip.io` by default) or spec 033's
+ephemeral one. There the control plane names an exposed service's `hostname` (`ServiceEndpoint.scala:525`),
+which is where `apply` posts each record.
+
+Recording needs a person to sign in: one in the operators' realm `eitheror` holding `platform_admin`
+(the only role with `modules.record`). Set `CASINO_KEYCLOAK_ADMIN_USERNAME` and `_PASSWORD` so `apply`
+makes the realm and its `casino-cli` before the sign-in (without them, run `just modules realm goldvibe
+--installation-dir $dir` first). No step of the tool creates the person: on the local installation,
+`local/guyanabet/operator-token.sh` makes `ops@guyanabet.test` (run it once the realm exists); on another
+installation the Keycloak administrator makes the first one, and the backoffice invites the rest. On the
+brand's first apply (no `players` running), core is applied and recorded once its services are Ready.
+
 ### Results (T030, 2026-12-06, after `7658a4f2`)
 
 §1, all passing:

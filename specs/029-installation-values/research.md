@@ -142,6 +142,19 @@ The tool's operator token (decision 2026-12-06, from analyze): the realm step ad
 and waits) and keeps the token in memory for the run; nothing is written to disk. The token is the
 person's own sign-in, so the route admits the person (constitution III).
 
+Before the sign-in (review, 2026-12-06): the realm step runs after the modules, so on an installation
+whose operators' realm predates `casino-cli`, or has no operators' realm, nothing had made the client
+before the device code was asked for. `apply` from a lock that changes something now makes the operators'
+realm and `casino-cli` first, with the calls the realm step makes for them (`Realm.ensureOperators`), when
+a Keycloak administrator is available; without one, a realm lacking the client (Keycloak answers the
+device code `401 invalid_client`, or `404` for no realm) is refused before any write: `refused the
+operator's sign-in: the operators' realm has no casino-cli client; run realm <slug> first`. A lock that
+changes nothing signs no one in. The person who signs in holds `platform_admin` in `eitheror`. No step of
+the tool creates them: the realm file holds no user and the backoffice invites only for a signed-in
+operator, so on a new installation the Keycloak administrator makes the first one, once the realm exists
+(`local/guyanabet/operator-token.sh` does it locally). On a brand's first apply, core is applied and then
+recorded once its services are Ready, as decided above.
+
 **Rationale**: reporting and the shared audit read lock moves exactly as they read the agent's
 (spec 021 FR-011); the operator's own sign-in admits the person, not the tool (constitution III).
 
@@ -339,6 +352,14 @@ fields readiness reads:
   before the apply: `applied` when none of its services ran, `moved` from the version they ran. A module
   already at its locked version is not recorded, so a second apply records nothing; a record that
   failed is therefore not retried by applying again (the module is already at its version).
+- **Who reads `platform.modules`** (review, 2026-12-06): in this repository only `audit`, which decodes
+  `change` as any string and stores `module.<change>` (`services/audit/.../stored/Stored.scala:144`); no
+  reader validates a fact against `platform.modules.v1.json`. ankka-vendor (`main`) only produces the
+  topic (`cloud/agent/ModuleFacts.scala`) and reads none of it, so adding `applied` and `moved` to the
+  schema's `change` enum breaks no reader. Its own words (`entitled`, `end-delivered`, `applying`,
+  `unfit`, `removing`, `service <s> …`, `failed at <s>`, `ending …`) are mostly not in the enum: the
+  enum describes the agent's words as spec 021 recorded them, not as ankka-vendor now writes them; a
+  reader that validated against it would refuse the agent's facts, not these two.
 - **The device sign-in's lifetime** (2026-12-06, T023): an apply waits on services for minutes, longer
   than an access token lives, so the session refreshes the token with its refresh token, in memory,
   when it is within 30 seconds of lapsing.
