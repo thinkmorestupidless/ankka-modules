@@ -58,6 +58,36 @@ directory by one new argument.
 Where a vendor serves an installation, nothing here changes how versions move: the entitlement
 and the channel stay the statement, and the tool refuses to apply as it does today.
 
+**Since this spec was first written** (2026-11-10; reconciled with `main` on 2026-12-06, after specs
+030 to 034 merged):
+
+- Spec 034 added two casino settings the real-money check reads: `GIGADAT_WEBHOOK_SOURCE_IPS` (an
+  unsigned payment provider configured with no source addresses refuses a real-money brand, spec 001
+  FR-040 as 034 amends it) and `TRUST_TEST_ADDRESS` (an installation marked for tests believes a
+  caller's test address and refuses a real-money brand). This spec renames the mark
+  `TEST_INSTALLATION` (FR-019). Both are the casino's own; neither is a
+  fact the platform reports.
+- Spec 031 reads the platform's version from `GET /installation`'s `platformVersion`, and from
+  `PLATFORM_VERSION` in the settings when the control plane is not asked
+  (`Runtimes.platform`). That line restates a platform fact.
+- Every service runs on ankka 0.18.0 (spec 031); `gke`'s settings pin `PLATFORM_VERSION=0.18.0` and
+  `dev-kind`'s `0.16.3`.
+- Spec 033 (designed, not built) runs the integration suites on a short-lived test installation
+  whose directory is a template a run fills and names with `--installation-dir`. It asks of this
+  spec: a test installation's lock may name a build of the run, not only a release; and the shared
+  manifests' other installation-specific values (`OPERATOR_CONSOLE_URL`, the programme's addresses,
+  the simulator's `SIMULATOR_BRANDS`) become settings, as FR-014 does for the issuer.
+
+## Clarifications
+
+### Session 2026-12-06
+
+- Q: Spec 034's test mark (`TRUST_TEST_ADDRESS`) and the one spec 033 asks for (`TEST_INSTALLATION`): how many, and named what? → A: One, `TEST_INSTALLATION`, replacing `TRUST_TEST_ADDRESS`: it believes a caller's test address, refuses a real-money brand, and admits a run's build in a version lock (FR-019).
+- Q: `PLATFORM_VERSION` restates the version `GET /installation` reports; what happens to it? → A: Withdrawn. The runtime check reads only the control plane; with none asked, `render` and `validate` say the check was not made, and `apply` always asks (FR-020).
+- Q: On a real installation with no vendor, which organisation and project does applying a brand create? → A: The brand's slug, in one organisation per installation that its settings name (FR-021).
+- Q: Do the five proposed terms (installation's directory, installation's settings, version lock, example brand, dependency range) stand? → A: Accepted as written.
+- Q: Does `gke`'s Cloud Armor attachment become a component here or stay the installation's own? → A: The installation's own; it leaves with the `gke` overlay (FR-002).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - A real brand is applied from the installation's directory (Priority: P1)
@@ -114,6 +144,7 @@ with no call made.
 - added `features/brands/installations.feature`: a module running in a brand and absent from its version lock is reported and is not removed by applying
 - added `features/brands/installations.feature`: a version lock on an installation the vendor serves is refused naming the vendor
 - added `features/brands/installations.feature`: a shared project is applied at the version its own version lock names
+- added `features/brands/installations.feature`: a version lock naming a build rather than a release is admitted only on an installation marked for tests
 
 ---
 
@@ -135,9 +166,11 @@ the fact and the control plane as its source.
 
 **Acceptance Scenarios**:
 
-- added `features/brands/installations.feature`: whether an installation is fit for real money is read from what the installation reports and never from its settings
+- added `features/brands/installations.feature`: a fact the installation reports about itself is read from the installation and never from its settings
 - added `features/brands/installations.feature`: an installation's settings restating a fact the installation reports are refused naming the entry
 - changed `features/brands/manifest.feature`: a brand marked for real money is refused on an installation that is not fit for it
+- changed `features/brands/manifest.feature`: an installation whose settings enable an unsigned payment provider with no source addresses is refused a brand marked for real money
+- added `features/brands/installations.feature`: a brand rendered without asking the installation says whether the installation can run its modules was not checked
 
 ---
 
@@ -186,8 +219,9 @@ the original.
   as the casino's Keycloak in production mode and its route, with the hostname supplied by the
   overlay); the local installation `installation/overlays/dev-kind`; one example brand,
   `brands/goldvibe`; and the realm templates `brands/_realm`. It MUST hold no other installation's
-  overlay or settings and no other brand's values: `installation/overlays/gke` leaves. *Decision
-  2026-11-10.*
+  overlay or settings and no other brand's values: `installation/overlays/gke` leaves, with its
+  Cloud Armor attachment, which stays that installation's own and is not made a component.
+  *Decision 2026-11-10; the Cloud Armor attachment, clarification 2026-12-06.*
 - **FR-003**: The components MUST be consumable by an overlay in another repository at a release
   of this one, and a release MUST NOT change a component's meaning without saying so in its notes;
   an installation's overlay names the release it was written against. *Decision 2026-11-10.*
@@ -248,16 +282,22 @@ the original.
 - **FR-014**: A shared project on an installation with a directory MUST take its services' version
   from its lock and the casino's realm address from the installation's settings
   (`KEYCLOAK_ISSUER_BASE`), not from the version and `keycloak.issuerBase` written in
-  `shared/<project>/manifest.json`, which describe the local installation. *Established from the
-  shared manifests, which carry `:0.1.0` and the local cluster's issuer; amends spec 001's shared
-  manifest.*
+  `shared/<project>/manifest.json`, which describe the local installation. Every other value a
+  shared manifest writes that is an installation's address (`OPERATOR_CONSOLE_URL`, the programme's
+  addresses, the simulator's `SIMULATOR_BRANDS`) MUST be a `setting:` reference to a line of the
+  installation's settings, so no shared manifest names one installation. *Established from the
+  shared manifests, which carry `:0.1.0`, the local cluster's issuer and the local addresses;
+  amends spec 001's shared manifest; the second sentence is asked by spec 033 (its research R10).*
 
 **Facts stated once**
 
 - **FR-015**: Whether an installation is fit for real money (spec 001 FR-035 to FR-038, FR-040;
-  the core manifest's `requires[]`, spec 021 R6) MUST be decided from what the control plane
-  reports at `GET /installation` and from nothing else; a fact it does not report is unmet, naming
-  the control plane as the source. The mapping of `settings.env` lines to those facts is
+  the core manifest's `requires[]`, spec 021 R6) MUST be decided, for every fact the platform
+  reports about itself, from what the control plane reports at `GET /installation` and from nothing
+  else; a fact it does not report is unmet, naming the control plane as the source. The casino's
+  own conditions (the edge protection, spec 001 FR-034; an unsigned payment provider's source
+  addresses, spec 034, and the test mark, FR-019) are read from the installation's settings, and a refusal
+  names the settings as where it was read. The mapping of `settings.env` lines to those facts is
   withdrawn. *Amends spec 021 R6 and FR-010; established from `Readiness.fromOverlay`, which maps
   `BACKUP_POINT_IN_TIME`, `BACKUP_OFF_CLUSTER_COPY_REQUIRED`, `ERASURE_ENABLED`,
   `ERASURE_KEYRING_REPLICAS`, `BROKER_REPLICAS`, `TOPIC_COPIES`, `BROKER_MIN_IN_SYNC` and
@@ -265,9 +305,11 @@ the original.
   erasure, the broker and retention.*
 - **FR-016**: An installation's `settings.env` MUST hold only settings that are the casino's own:
   the installation's name, the casino's Keycloak addresses, the player site's base, the payment
-  providers' addresses and the gateway's public address for them, the edge protection in front of
-  the gateway, and `VENDOR_URL`. A line that states a fact the control plane reports (FR-015's
-  eight) or one the platform's own overlay sets and nothing here reads (`CLOUD_PROVIDER`,
+  providers' addresses and the gateway's public address for them, an unsigned payment provider's
+  source addresses (`GIGADAT_WEBHOOK_SOURCE_IPS`), the edge protection in front of the gateway, the
+  test mark (`TEST_INSTALLATION`, FR-019), the addresses FR-014 makes settings, the organisation its
+  brands' projects are made in (`ORGANIZATION`, FR-021), and `VENDOR_URL`. A line that states a
+  fact the control plane reports (FR-015's eight, and `PLATFORM_VERSION`, FR-020) or one the platform's own overlay sets and nothing here reads (`CLOUD_PROVIDER`,
   `CLOUD_ACCOUNT`, `CLOUD_LOCATION`, `SECRET_BACKEND`, `OBJECT_STORE`, `OTLP_ENDPOINT`) MUST be
   refused by `validate`, naming the line and where the fact is stated. *Decision 2026-11-10.*
 - **FR-017**: `validate <values> --real-money` MUST say, for each requirement, the fact, what was
@@ -277,6 +319,27 @@ the original.
 - **FR-018**: The local installation `dev-kind` never takes real money (its overlay says so) and
   its `settings.env` is held to FR-016 like any other. *Decision 2026-11-10.*
 
+**Tests, the platform's version and where a brand's project is**
+
+- **FR-019**: An installation's settings MAY mark it for tests with `TEST_INSTALLATION=true`; the
+  mark replaces `TRUST_TEST_ADDRESS` (spec 034), which `validate` MUST refuse naming its new name.
+  An installation so marked: believes a caller's test address (spec 034 FR-012, unchanged but for
+  the name); refuses every brand marked for real money, naming the mark, before any fact is read;
+  and admits, in a version lock, a build of a test run (`0.0.0-t<run id>-<attempt>`) where FR-007
+  and FR-008 otherwise admit only a release. On an installation not marked, a lock naming a build
+  MUST be refused naming the build and the mark. *Clarification 2026-12-06; amends spec 034 FR-012
+  and this spec's FR-007 and FR-008; asked by spec 033 (its research R9).*
+- **FR-020**: The platform's version that the runtime check (spec 031) compares a module's runtimes
+  with MUST be read only from `GET /installation`. Where no control plane is asked (`render` and
+  `validate` run with none), the check MUST be reported as not made, naming why, and MUST NOT
+  refuse; `apply` asks the control plane and refuses as spec 031 does when the version is not
+  reported. `PLATFORM_VERSION` leaves every settings file. *Clarification 2026-12-06; amends spec
+  031's `Runtimes.platform`, which falls back to the settings.*
+- **FR-021**: On an installation with a directory and no vendor, applying a brand MUST create or use
+  the project named by the brand's slug, and a shared project the project named by its name, in the
+  one organisation the installation's settings name (`ORGANIZATION`); `--organization`, when also
+  given, MUST equal it. Without a directory the tool behaves as today. *Clarification 2026-12-06.*
+
 ### Key Entities
 
 - **Installation's directory**: a directory outside this repository, one per installation, holding
@@ -285,7 +348,8 @@ the original.
   by the brand's slug or the shared project's name.
 - **Values** (spec 021 FR-003): unchanged in shape; kept per installation.
 - **Version lock**: per tenant, the modules it runs and the released version of each.
-- **Settings**: the casino's own settings of one installation; no platform fact.
+- **Settings**: the casino's own settings of one installation; no platform fact. Includes the test
+  mark and the organisation its tenants' projects are made in.
 - **Component**: a piece of kustomize configuration in this repository that an installation's
   overlay composes, the same for every installation.
 
@@ -319,10 +383,12 @@ the original.
   is the plan's choice. Because one tag releases every module (decision 0055), a lock whose
   modules are all at one version needs one checkout.
 - The lock is a small JSON file written by a person; no command writes it.
-- ankka's `GET /installation` reports backups, erasure, the broker and retention at the release
-  the installations pin (0.16). The tool's names for the retention fact differ from ankka's
-  (`topics.longestRetention` against `retention.longest` and `retention.unbounded`); the plan
-  reconciles them.
+- ankka's `GET /installation` reports backups and the platform's version at the release the
+  services are built on (0.18.0, spec 031); ankka 057, in flight, adds the broker and retention;
+  erasure is reported from ankka spec 042. Until a fact is reported it is unmet, so a real-money
+  brand is refused on every installation until 042: the same as today through the vendor. The
+  tool's names for the retention fact differ from ankka's (`topics.longestRetention` against
+  `retention.longest` and `retention.unbounded`); the plan reconciles them with what 057 reports.
 - Edge protection (spec 001 FR-034) is not a fact the control plane reports; it stays a setting of
   the installation until the platform reports it.
 - The vendor's path is untouched: `values push` through a vendor still sends the tenant's values
@@ -347,11 +413,5 @@ the original.
 
 ## Open Questions
 
-- [NEEDS CLARIFICATION: the tenant project id. With a vendor it is `<organization>-vendor`;
-  locally it is the slug (spec 021's values contract). On a real installation with no vendor, is a
-  brand's project its slug in one organisation shared by the brands, or one organisation per
-  brand? The lock and the values do not depend on the answer, but `apply` creates the project and
-  `--organization` names where.]
-- Whether `installation/overlays/gke`'s Cloud Armor attachment becomes a component here or stays
-  the installation's own: it attaches to a GKE Ingress backend, and the gateway's service on the
-  first real installation is not one.
+None. The tenant's project (FR-021) and the Cloud Armor attachment (FR-002) were settled on
+2026-12-06.

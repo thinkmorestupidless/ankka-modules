@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain — one remains, for `/speckit-clarify`: the tenant project id and organisation of a brand on a real installation with no vendor (Open Questions)
+- [x] No [NEEDS CLARIFICATION] markers remain — the tenant's project was settled by clarification on 2026-12-06 (FR-021)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -32,7 +32,7 @@
 ## Notes
 
 - Every requirement names what established it: the tool's present behaviour (`Installation.load`, `Main.values`, `Readiness.fromOverlay`, read 2026-11-10), the requirement it amends, or a decision of 2026-11-10.
-- `just features`: 0 findings in 1213 scenarios and 25 specs (2026-11-10).
+- `just features`: 0 findings in 1213 scenarios and 25 specs (2026-11-10); 0 findings in 1760 scenarios and 31 specs after the reconciliation with `main` and clarification (2026-12-06).
 - The new scenarios in `features/brands/installations.feature` and the changed outline in `features/brands/manifest.feature` are not yet bound; the modules tool's bound suite fails on them until the spec is built.
-- Five glossary terms are proposed for `/speckit-clarify`: installation's directory, installation's settings, version lock, example brand, dependency range.
-- The texts of specs 001 and 021 are amended by the tasks, not by this specification.
+- Five glossary terms were proposed and accepted on 2026-12-06: installation's directory, installation's settings, version lock, example brand, dependency range.
+- The texts of specs 001, 021, 031 and 034 are amended by the tasks, not by this specification.

@@ -2,8 +2,9 @@ Feature: An installation's values live with the installation
   What a module is lives with the modules. What an installation is, what each brand on it is, and
   which version of each module a brand runs there live in the installation's directory, outside
   the modules' own repository: the installation's settings, and for each brand its values and its
-  version lock. A local installation and one example brand stay beside the modules. Whether an
-  installation is fit for real money is read from what the installation reports about itself.
+  version lock. A local installation and one example brand stay beside the modules. Of what makes
+  an installation fit for real money, a fact the installation reports about itself is read from
+  the installation, and the casino's own conditions from the installation's settings.
 
   Background:
     Given an installation's directory holding the installation's settings, and the values and version lock of brand "goldvibe"
@@ -73,13 +74,30 @@ Feature: An installation's values live with the installation
     Then the shared payments runs at version "0.3.0"
     And its sign-in address is the one the installation's settings name
 
-  Scenario: whether an installation is fit for real money is read from what the installation reports and never from its settings
+  Scenario: a fact the installation reports about itself is read from the installation and never from its settings
     Given an installation that reports every condition for real money
     And the values of brand "goldvibe" mark it for real money
     When the modules tool validates the values of brand "goldvibe" naming the installation's directory
-    Then the brand is fit, and each condition names the installation as where it was read
+    Then the brand is fit, and each condition the installation reports names the installation as where it was read
 
   Scenario: an installation's settings restating a fact the installation reports are refused naming the entry
     Given the installation's settings state the number of copies of its facts the installation keeps
     When the modules tool validates the values of brand "goldvibe" naming the installation's directory
     Then the installation's settings are refused, naming the entry and where that fact is read
+
+  Scenario Outline: a version lock naming a build rather than a release is admitted only on an installation marked for tests
+    Given an installation <marked>
+    And the version lock of brand "goldvibe" names the module "casino" at a build of a test run
+    When the modules tool validates the values of brand "goldvibe" naming the installation's directory
+    Then the version lock is <outcome>
+
+    Examples:
+      | marked               | outcome                                         |
+      | marked for tests     | admitted                                        |
+      | not marked for tests | refused, naming the build and the test mark     |
+
+  Scenario: a brand rendered without asking the installation says whether the installation can run its modules was not checked
+    Given the installation's settings state no platform version
+    When the modules tool renders brand "goldvibe" naming the installation's directory without asking the installation
+    Then what brand "goldvibe" would run is shown
+    And whether the installation can run its modules is reported as not checked, because the installation was not asked
