@@ -63,6 +63,52 @@ object Fixtures:
     tmp.toFile.deleteOnExit()
     tmp
 
+  /** Runs git in `dir` as the tool would, but with an identity and no signing or hooks of the machine's. */
+  def git(dir: Path, args: String*): String =
+    val p = ProcessBuilder((Seq("git", "-C", dir.toString, "-c", "user.name=casino", "-c", "user.email=casino@example.invalid",
+      "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-c", "core.hooksPath=/dev/null") ++ args).asJava).redirectErrorStream(true).start()
+    val text = String(p.getInputStream.readAllBytes())
+    if p.waitFor() != 0 then throw AssertionError(s"git ${args.mkString(" ")}: $text")
+    text
+
+  /**
+   * A repository with releases (spec 029 research R3, T002): `modules/` copied from `root` and committed once
+   * per tag, in order, each tag `v<version>` holding `root`'s manifests with that tag's `changes` applied (a
+   * path under the repository to a rewrite of its text); the working tree then holds `root`'s own manifests
+   * again. Everything else links to `applyRoot`.
+   */
+  def taggedRoot(tags: Vector[(String, Map[String, String => String])]): Path =
+    val tmp = Files.createTempDirectory("casino-released-")
+    Files.list(applyRoot).iterator().asScala.filterNot(e => Set("modules", ".git").contains(e.getFileName.toString))
+      .foreach(e => Files.createSymbolicLink(tmp.resolve(e.getFileName.toString), e.toRealPath()))
+    def copyModules(): Unit =
+      Files.walk(root.resolve("modules")).iterator().asScala.foreach { from =>
+        val to = tmp.resolve(root.relativize(from).toString)
+        if Files.isDirectory(from) then Files.createDirectories(to)
+        else Files.copy(from, to, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+      }
+    git(tmp, "init", "-q", "-b", "main")
+    tags.foreach { (tag, changes) =>
+      copyModules()
+      changes.foreach((file, change) => Files.writeString(tmp.resolve(file), change(Files.readString(tmp.resolve(file)))))
+      git(tmp, "add", "modules")
+      git(tmp, "commit", "-q", "--allow-empty", "-m", tag)
+      git(tmp, "tag", tag)
+    }
+    copyModules()
+    tmp.toFile.deleteOnExit()
+    tmp
+
+  /**
+   * The releases the lock's suites read: `v0.3.0` as the tree is; `v0.4.0` with core described differently, so a
+   * test can tell which tag was read; `v0.5.0` with casino needing core `>=0.5.0 <1.0.0`.
+   */
+  lazy val released: Path = taggedRoot(Vector(
+    "v0.3.0" -> Map.empty,
+    "v0.4.0" -> Map("modules/core/module.json" -> ((t: String) => t.replaceFirst("\"description\": \"[^\"]*\"", "\"description\": \"core at 0.4.0\""))),
+    "v0.5.0" -> Map("modules/casino/module.json" -> ((t: String) => t.replace("\">=0.3.0 <1.0.0\"", "\">=0.5.0 <1.0.0\"")))
+  ))
+
   /** The core's secret keys with test values: players' six (spec 008 T075), as `secrets` would set them. */
   val CoreSecrets: Map[String, String] =
     Seq("realm-admin", "webhook-secret", "realm-secret", "email-token", "lookup-key", "merchant-key").map(k => s"players-$k" -> "test").toMap
