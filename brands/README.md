@@ -82,3 +82,8 @@ anything otherwise, and the tool checks the same facts first:
 ```bash
 just modules validate <dir>/tenants/<slug>/values.json --installation-dir <dir> --real-money
 ```
+
+The check reads the installation's facts from its control plane's `GET /installation` (`ANKKA_URL`, or
+`ankka login`'s), never from its settings; one it cannot reach leaves every fact unmet, naming it. An
+installation marked for tests (`TEST_INSTALLATION=true`) is refused first, with no call. The brand's
+versions are its `tenants/<slug>/modules.lock`, applied with `just modules apply <slug> --installation-dir <dir>`.

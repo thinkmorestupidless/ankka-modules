@@ -53,10 +53,14 @@ does*); moving an overlay's `ref` is a reviewed change in the installation's rep
   payment provider's source addresses, the edge protection in front of the gateway, the test mark, the
   organisation its brands' projects are made in (`ORGANIZATION`, required in an installation's directory)
   and `VENDOR_URL`. kustomize renders them into the `casino-installation` ConfigMap. The modules tool
-  refuses, naming the line, one the platform's own overlay sets and nothing here reads (`CLOUD_PROVIDER`,
-  `CLOUD_ACCOUNT`, `CLOUD_LOCATION`, `SECRET_BACKEND`, `OBJECT_STORE`, `OTLP_ENDPOINT`), and
-  `TRUST_TEST_ADDRESS`, renamed. Whether an installation is fit for a brand that takes real money (spec 001
-  FR-034 to FR-039) is checked against the vendor's installation fact names (spec 021 research R6).
+  refuses, naming the line, one stating a fact the control plane reports at `GET /installation`
+  (`BACKUP_POINT_IN_TIME`, `BACKUP_OFF_CLUSTER_COPY_REQUIRED`, `ERASURE_ENABLED`, `ERASURE_KEYRING_REPLICAS`,
+  `BROKER_REPLICAS`, `TOPIC_COPIES`, `BROKER_MIN_IN_SYNC`, `TOPIC_LONGEST_RETENTION`, `PLATFORM_VERSION`), one
+  the platform's own overlay sets and nothing here reads (`CLOUD_PROVIDER`, `CLOUD_ACCOUNT`, `CLOUD_LOCATION`,
+  `SECRET_BACKEND`, `OBJECT_STORE`, `OTLP_ENDPOINT`), and `TRUST_TEST_ADDRESS`, renamed. Whether an
+  installation is fit for a brand that takes real money (spec 001 FR-035 to FR-038) is decided from what its
+  control plane reports at `GET /installation` alone, by the vendor's installation fact names (spec 021
+  research R6; spec 029 FR-015), and the platform's version for the runtime check likewise (FR-020).
 - `VENDOR_URL` in the settings marks an installation whose brands ankka-vendor serves: there the vendor's
   agent applies modules from entitlements and `ankka casino apply <slug>` refuses, naming the vendor. Settings
   without it (dev-kind) are local: the tool plays the agent. `ANKKA_VENDOR_URL` in the environment has the
@@ -66,8 +70,9 @@ does*); moving an overlay's `ref` is a reviewed change in the installation's rep
   tool derives it to the key `casino-trust-test-address`, which `players` reads as
   `CASINO_TRUST_TEST_IP_HEADER`: there a caller's `x-test-ip` header is taken as its address, so suites and
   scenarios can play a player from anywhere. Two locks keep it from real money: the tool refuses a real-money
-  brand on an installation marked for tests, naming the test address, and `players` refuses to start with it
-  and `CASINO_REAL_MONEY` both true. Unset or anything but `true` is not marked.
+  brand on an installation marked for tests, naming the mark, before any fact is read, and `players` refuses to start with it
+  and `CASINO_REAL_MONEY` both true. Unset or anything but `true` is not marked. Only a marked installation
+  runs a test run's build (`0.0.0-t<run>-<attempt>`) named in a version lock.
 - `GIGADAT_WEBHOOK_SOURCE_IPS` is the list of addresses Gigadat's webhook is sent from (spec 034 FR-013):
   comma-separated CIDRs or bare addresses, IPv4 or IPv6, read by psp-gateway through
   `setting:GIGADAT_WEBHOOK_SOURCE_IPS` in `shared/payments/manifest.json`. Gigadat signs nothing, so its

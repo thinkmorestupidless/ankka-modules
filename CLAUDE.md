@@ -57,7 +57,7 @@ packs under `tl/`, the Go handlers, and `specs/` (its own spec-kit history, numb
 | 023 | brand | the predictions module: `markets` and `exchange` on ankka-predictions' libraries (built) | Scala |
 | 026 | shared `games` | provider: eitheror's own game provider, ST8's protocol, on the `provider-core` library it shares with 020 (amends 001, 003, 009, 020) | Scala |
 | 027 | brand | the player SDK (`sdk/player`) and the reference player site, the module `player-site` (web-hosted; amends 002, 003, 008, 021) | TypeScript |
-| 029 | all | an installation's values live with the installation: the overlay, settings, a tenant's values and its version lock are read from the installation's directory; facts stated once (amends 001, 021) | — |
+| 029 | all | an installation's values live with the installation: its settings, a tenant's values and its version lock (`modules.lock`) read from the installation's directory (`--installation-dir`); `apply` brings a tenant to its lock and records each module moved on `platform.modules` through players' `modules.record` route; the platform's facts and version only from `GET /installation`; one test mark, `TEST_INSTALLATION` (amends 001, 021, 031, 034) | Scala |
 | 030 | brand (the `backoffice` module) | the backoffice, one per brand: every operator capability of the original, reworked from its use; calls the owning services as the signed-in operator; permissions, and roles as bags of them kept by the brand (amends the constitution) | TypeScript (web), Scala (sign-in, preferences) |
 | 031 | all | every service on ankka 0.18.0; the player routes of nine services described, kept (`openapi.player.json`) and held; the SDK's route tables and shapes generated from them (amends 001, 027) | Scala, TypeScript |
 | 032 | all | per-brand realm roles: a role holds in one brand, named `<role>@<slug>` (`contract.access.BrandRoles`); a brand's giving is recorded by merchant and put in force by its `BrandRolesApplier`; applying a brand carries old roles over (amends 001, 013, 016, 019, 023, 030) | Scala, TypeScript |
@@ -111,16 +111,35 @@ packs under `tl/`, the Go handlers, and `specs/` (its own spec-kit history, numb
 - The module model (spec 021, decision 0055): a brand project runs `core` and the modules its
   entitlement at ankka-vendor names. Each module is one manifest, `modules/<module>/module.json`, in
   the vendor's format (the schema is vendored in `tools/modules/src/main/resources/`); a brand
-  supplies only its values, `brands/<slug>/values.json`; the vendor's agent applies modules in the
-  brand's project. Local mode (`just modules apply … --installation dev-kind`) plays the agent where
-  there is no vendor. One `v*` tag publishes every module and moves no channel; a person moves
+  supplies only its values, `brands/<slug>/values.json` for the local installation's brands (goldvibe,
+  guyanabet) and `<dir>/tenants/<slug>/values.json` in a real installation's directory (spec 029); the
+  vendor's agent applies modules in the brand's project. Local mode (`just modules apply … --installation
+  dev-kind`) plays the agent where there is no vendor. One `v*` tag publishes every module and moves no channel; a person moves
   the channel (`modules/README.md`). `just modules render <slug>` shows what a brand would run.
 - A brand's values and the modules' manifests, and `shared/<project>/manifest.json` for the shared
-  projects, are how anything is deployed; `installation/overlays/<name>/settings.env` (or the control
-  plane's `GET /installation`) is what decides whether a brand may take real money. The tool agrees
-  with the vendor's agent and is as strict: a fact the installation does not report is unmet. ankka
-  057 (in flight) reports `broker` and `retention`; `erasure` stays "not stated" until ankka spec
-  042, so a real-money brand cannot be applied through the vendor until then.
+  projects, are how anything is deployed. A real installation is a directory outside this repository
+  (spec 029, `installation/README.md`), named with `--installation-dir <dir>` or
+  `CASINO_INSTALLATION_DIR`: `casino/settings.env`, and per tenant `tenants/<name>/values.json` and
+  `modules.lock`, the version lock (`{"modules":{"core":"0.3.0",…}}` for a brand, `{"version":"0.3.0"}`
+  for a shared project). On a directory `apply` requires the lock and applies exactly its modules at
+  its versions (each release's manifest read from its tag `v<version>`; a build `0.0.0-t<run>-<attempt>`
+  only where `TEST_INSTALLATION=true`); `status` prints `differs`, `missing` and `unlocked` lines and
+  exits 1 on any. Before its first write, `apply` from a lock signs the person in by device code
+  through the operators' realm's public client `casino-cli` (token in memory only) and, after each
+  module moved, posts it to players' `POST /v1/casino/brands/<slug>/modules/changes` (permission
+  `modules.record`, `platform_admin` only), which publishes it on `platform.modules`; it prints
+  `recorded <m> applied|moved …` or `failed recording <m>: …` (exit 1, the module kept). Tests that
+  apply from a lock pass `recorder = Some(InMemoryRecorder(cp))` to `Main.run`.
+- Whether a brand may take real money is decided from the control plane's `GET /installation` alone
+  (spec 029 FR-015; ankka 0.18.0 reports backups, `broker`, `retention` and `erasure`), and the
+  platform's version for the runtime check likewise (FR-020: `render` and `validate` say it was not
+  checked); a fact not reported is unmet, so the tool is as strict as the vendor's agent. The
+  settings hold only the casino's own: `validate` refuses a line restating a reported fact (the eight
+  of FR-015 and `PLATFORM_VERSION`), one the platform's own overlay sets, and `TRUST_TEST_ADDRESS`,
+  renamed `TEST_INSTALLATION`. A real-money brand on an installation marked for tests is refused
+  before any fact is read. The tool's suites use `InMemoryControlPlane`, which reports platform
+  0.18.0 by default; the fixtures under `tests/fixtures/installations/` hold settings and, beside
+  them, what each reports (`installation.json`).
 - The player SDK (spec 027) is TypeScript in the npm workspace at the root (`npm ci`):
   `sdk/player/` (its `README.md` says what a site builder does) and `services/player-site/`, the
   reference site, a web-hosted service built from the root (`Dockerfile.dockerignore` admits only

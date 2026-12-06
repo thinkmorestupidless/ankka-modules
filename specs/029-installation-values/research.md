@@ -161,8 +161,10 @@ the settings and name the settings file. `EDGE_PROTECTION` stays a setting the t
 today (spec 001 FR-034 is met by the installation's overlay, not checked by the tool); this spec
 adds no check for it.
 
-**Consequence**: until ankka 042 reports erasure, every real-money check is refused naming FR-036
-the erasure of personal data, as the vendor's agent already refuses it (CLAUDE.md).
+**Consequence**: ~~until ankka 042 reports erasure, every real-money check is refused naming FR-036
+the erasure of personal data, as the vendor's agent already refuses it (CLAUDE.md).~~ Corrected
+2026-12-06 (T003): ankka 042 is in 0.18.0, which reports `erasure: {enabled, keyringInstances}`, so an
+installation with erasure on meets FR-036 from its control plane; nothing is refused for erasure alone.
 
 ## R9. The installation's settings: what is refused
 
@@ -323,7 +325,7 @@ fields readiness reads:
   so SC-004's search excludes it. Making the registry a setting is not this spec's.
 - **Erasure is reported at ankka 0.18.0** (T003): ankka 042 is in 0.18.0, so `GET /installation`
   reports `erasure: {enabled, keyringInstances}`. R8's consequence (every real-money check refused
-  until 042) no longer holds; T029 corrects it here and in `CLAUDE.md`.
+  until 042) no longer holds; corrected in R8 and in `CLAUDE.md` (T028).
 - **The change words on `platform.modules`** (2026-12-06, T022): `data-model.md` says nothing in the
   contract changes, but `ModuleChange.Changes`, which the topic's published schema gives as the enum of
   `change`, held only the agent's six words. `applied` and `moved` are added to it, and `players` to the
@@ -343,6 +345,24 @@ fields readiness reads:
   lists it under configuration, as every permission of the contract, but `players` refuses putting a
   permission into a role to an operator who does not hold it (`giver_lacks`), so only `platform_admin` can
   put it in a brand's role; `brand_admin`'s bag is every permission less this one.
+- **Ranges and builds** (2026-12-06, T015; Trevor confirmed): a dependency locked at a build
+  (`0.0.0-t<run>-<attempt>`) is not compared with a range. A build carries the working tree's manifests,
+  whose ranges name releases a build is not; the test installation that runs it is where it is checked.
+- **The retention notes read the control plane** (2026-12-06, T025): the topics' `retention below intent`
+  notes read `TOPIC_LONGEST_RETENTION`, which leaves the settings. They now read the retention
+  `GET /installation` reports (`Installation.reported`, set by `apply` and `status` once they ask the
+  control plane); `render` and `validate`, which ask none, print no such note.
+- **The test mark's condition** (2026-12-06, T025, T027): the condition is named `the test installation`
+  and its refusal is `real-money: FR-040 the test installation: TEST_INSTALLATION=true (from <settings>)`,
+  as `contracts/modules-tool.md` words it. `features/brands/manifest.feature`'s "it is refused, naming the
+  test address" is bound to that refusal: the mark is what makes the installation believe a test address.
+- **`validate` makes one call for real money** (2026-12-06, T025): a real-money check asks
+  `GET /installation` and prints `calls: 1`; on an installation marked for tests it is refused first and
+  prints `calls: 0`. A brand not taking real money is validated with no call, its casino conditions from the
+  settings and a note that the platform's facts were not read.
+- **The in-memory control plane reports a platform** (2026-12-06, T026): `InMemoryControlPlane` answers
+  `GET /installation` with `{"platformVersion":"0.18.0"}` by default, so the suites that apply need no
+  fixture root; `Fixtures.applyRoot` and `withPlatform` are gone.
 
 ## Design finished
 

@@ -26,7 +26,8 @@ with `just modules apply shared/<project>/manifest.json --installation <name>` (
 Every apply, of a brand or a shared project, is refused before anything is deployed when the
 installation's platform cannot run a runtime the manifests name: a platform runs its own minor
 version and the one below (spec 031). The platform's version is `GET /installation`'s
-`platformVersion`, else the overlay's `PLATFORM_VERSION`; `dev-kind` states 0.16.3 until it is rebuilt.
+`platformVersion` and nothing else (spec 029 FR-020): no settings file states it, and `render` and
+`validate`, which ask no control plane, say the runtimes were not checked.
 
 ## The backoffice
 
