@@ -13,7 +13,8 @@ class PublishedSuite extends munit.FunSuite:
     assertEquals(tree.path("version").asInt, 1)
     assertEquals(tree.path("permissions").size, OperatorPermissions.All.size)
     assertEquals(tree.path("defaults").size, OperatorPermissions.DefaultRoles.size)
-    assertEquals(tree.path("defaults").path("brand_admin").size, OperatorPermissions.All.size)
+    // spec 029: every permission but modules.record, which is platform_admin's alone
+    assertEquals(tree.path("defaults").path("brand_admin").size, OperatorPermissions.All.size - 1)
   }
 
   test("the committed files are what the contract writes") {
