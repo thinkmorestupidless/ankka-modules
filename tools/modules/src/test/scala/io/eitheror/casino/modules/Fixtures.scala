@@ -46,3 +46,33 @@ object Fixtures:
   def brand(name: String): BrandManifest = load(name).asInstanceOf[BrandManifest]
 
   def devKind: Installation = Installation.load(root, "dev-kind").fold(e => throw AssertionError(e), identity)
+
+  /** goldvibe's values as this repository keeps them (the example brand). */
+  def goldvibeValues: String = Files.readString(root.resolve("brands/goldvibe/values.json"))
+
+  /** Lines no installation's settings may hold (spec 029 research R9), and the test mark, which a fixture sets itself. */
+  private val NotCarried = Settings.Facts.keySet ++ Settings.Overlay ++ Set("PLATFORM_VERSION", "TRUST_TEST_ADDRESS", "TEST_INSTALLATION")
+
+  /**
+   * dev-kind's settings as an installation's directory would hold them (spec 029 quickstart §2): named
+   * `example`, made in the organisation `eitheror`, with no line research R9 refuses and not marked for tests.
+   */
+  def exampleSettings: Vector[String] =
+    Files.readAllLines(root.resolve("installation/overlays/dev-kind/settings.env")).asScala.toVector
+      .filterNot(l => NotCarried.contains(l.trim.takeWhile(_ != '=')))
+      .map(l => if l.trim.startsWith("INSTALLATION=") then "INSTALLATION=example" else l) :+ "ORGANIZATION=eitheror"
+
+  /**
+   * An installation's directory (spec 029 data-model.md) in a temporary directory: `casino/settings.env`
+   * holding `settings`, and per tenant `tenants/<slug>/values.json` and, where `locks` names it,
+   * `tenants/<name>/modules.lock`.
+   */
+  def installationDir(settings: Vector[String] = exampleSettings, tenants: Map[String, String] = Map("goldvibe" -> goldvibeValues),
+      locks: Map[String, String] = Map.empty): Path =
+    val dir = Files.createTempDirectory("casino-installation-")
+    Files.createDirectories(dir.resolve("casino"))
+    Files.write(dir.resolve("casino/settings.env"), settings.asJava)
+    tenants.foreach((slug, values) => Files.writeString(Files.createDirectories(dir.resolve(s"tenants/$slug")).resolve("values.json"), values))
+    locks.foreach((name, lock) => Files.writeString(Files.createDirectories(dir.resolve(s"tenants/$name")).resolve("modules.lock"), lock))
+    dir.toFile.deleteOnExit()
+    dir

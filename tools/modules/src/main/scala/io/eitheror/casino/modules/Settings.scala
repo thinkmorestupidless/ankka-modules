@@ -1,0 +1,43 @@
+package io.eitheror.casino.modules
+
+import java.nio.file.Path
+
+/**
+ * What an installation's settings may hold (spec 029 FR-016, research R9): the casino's own settings and
+ * nothing the platform states. A line restating a platform fact, or one the platform's own overlay sets
+ * and nothing here reads, is refused naming the line and where the fact is stated. Every other line is
+ * accepted: the payment providers' addresses are many and grow, and an unknown line is read by nothing.
+ */
+object Settings:
+
+  /** One refused line of a settings file. */
+  final case class Refusal(source: Path, key: String, reason: String):
+    override def toString: String = s"$source: $key: $reason"
+
+  /**
+   * The eight facts the control plane reports at `GET /installation` (spec 029 FR-015), by the line
+   * that restated each and the fact's name there. Refused from T025 on, when readiness stops reading them.
+   */
+  val Facts: Map[String, String] = Map(
+    "BACKUP_POINT_IN_TIME"             -> "backups.target",
+    "BACKUP_OFF_CLUSTER_COPY_REQUIRED" -> "backups.copyRequired",
+    "ERASURE_ENABLED"                  -> "erasure.enabled",
+    "ERASURE_KEYRING_REPLICAS"         -> "erasure.keyringInstances",
+    "BROKER_REPLICAS"                  -> "broker.nodes",
+    "TOPIC_COPIES"                     -> "broker.defaultCopies",
+    "BROKER_MIN_IN_SYNC"               -> "broker.minInSync",
+    "TOPIC_LONGEST_RETENTION"          -> "retention.longest"
+  )
+
+  /** Set by the platform's own overlay and read by nothing here. */
+  val Overlay: Vector[String] = Vector("CLOUD_PROVIDER", "CLOUD_ACCOUNT", "CLOUD_LOCATION", "SECRET_BACKEND", "OBJECT_STORE", "OTLP_ENDPOINT")
+
+  /** The test mark's name before spec 029 (spec 034 FR-012). */
+  val OldTestMark = "TRUST_TEST_ADDRESS"
+
+  /** Every line `installation`'s settings may not hold, in one order: the overlay's, then the old test mark. */
+  def check(installation: Installation): Vector[Refusal] =
+    val present = installation.settings.keySet
+    def refused(key: String, reason: String) = Option.when(present.contains(key))(Refusal(installation.source, key, reason))
+    Overlay.flatMap(refused(_, "set by the platform's own overlay and read by nothing here")) ++
+      refused(OldTestMark, "renamed TEST_INSTALLATION (spec 029 FR-019)")
