@@ -219,7 +219,9 @@ the original.
   as the casino's Keycloak in production mode and its route, with the hostname supplied by the
   overlay); the local installation `installation/overlays/dev-kind`; one example brand,
   `brands/goldvibe`; and the realm templates `brands/_realm`. It MUST hold no other installation's
-  overlay or settings and no other brand's values: `installation/overlays/gke` leaves, with its
+  overlay or settings and no brand's values but the local installation's brands (`goldvibe`, the
+  example, and `guyanabet`, spec 027's reference-site brand, both on `dev-kind` and never taking real
+  money): `installation/overlays/gke` leaves, with its
   Cloud Armor attachment, which stays that installation's own and is not made a component.
   *Decision 2026-11-10; the Cloud Armor attachment, clarification 2026-12-06.*
 - **FR-003**: The components MUST be consumable by an overlay in another repository at a release
@@ -273,7 +275,10 @@ the original.
   the lock.*
 - **FR-012**: Every module applied or moved from a lock MUST be a fact on the brand's
   `platform.modules` topic naming the version and the actor, as the agent's are (spec 021 FR-011),
-  so the audit holds what ran when whether or not a vendor decided it. *Restates spec 021 FR-011.*
+  so the audit holds what ran when whether or not a vendor decided it. The tool records it through
+  an operator route of the brand's `players`, as the operator who applied it, which publishes the
+  fact; a failure to record fails the apply without undoing the module. *Restates spec 021 FR-011;
+  how it is recorded, decision 2026-12-06 (research R7).*
 - **FR-013**: On an installation a vendor serves (`VENDOR_URL` in its settings, or
   `ANKKA_VENDOR_URL`), nothing changes: the entitlement and its channel or pin decide versions,
   the agent applies, `apply` is refused naming the vendor, and a `modules.lock` in that tenant's
@@ -383,12 +388,12 @@ the original.
   is the plan's choice. Because one tag releases every module (decision 0055), a lock whose
   modules are all at one version needs one checkout.
 - The lock is a small JSON file written by a person; no command writes it.
-- ankka's `GET /installation` reports backups and the platform's version at the release the
-  services are built on (0.18.0, spec 031); ankka 057, in flight, adds the broker and retention;
-  erasure is reported from ankka spec 042. Until a fact is reported it is unmet, so a real-money
+- ankka's `GET /installation` reports backups, the platform's version, the broker and retention at
+  the release the services are built on (0.18.0, spec 031; the broker and retention since ankka
+  057, released in 0.14.0); erasure is reported from ankka spec 042. Until a fact is reported it is unmet, so a real-money
   brand is refused on every installation until 042: the same as today through the vendor. The
   tool's names for the retention fact differ from ankka's (`topics.longestRetention` against
-  `retention.longest` and `retention.unbounded`); the plan reconciles them with what 057 reports.
+  `retention.longest` and `retention.unbounded`); the plan reconciles them with what 057 reports (research R8).
 - Edge protection (spec 001 FR-034) is not a fact the control plane reports; it stays a setting of
   the installation until the platform reports it.
 - The vendor's path is untouched: `values push` through a vendor still sends the tenant's values

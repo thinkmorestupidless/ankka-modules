@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eitheror.io/casino/modules-lock.v1.json",
+  "title": "A tenant's version lock (spec 029)",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["modules"],
+      "properties": {
+        "modules": {
+          "type": "object",
+          "required": ["core"],
+          "minProperties": 1,
+          "additionalProperties": { "$ref": "#/$defs/version" }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": { "version": { "$ref": "#/$defs/version" } }
+    }
+  ],
+  "$defs": {
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$|^0\\.0\\.0-t[0-9]+-[0-9]+$"
+    }
+  }
+}
