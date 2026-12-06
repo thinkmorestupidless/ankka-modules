@@ -87,6 +87,13 @@ the settings; one test mark; the platform's version from the control plane only.
 - [X] T029 [P] `specs/033-ephemeral-installation` is on another branch: write, under *For spec 033* in `research.md`, what 033's plan must change now that 029 is built (`TEST_INSTALLATION` exists; builds are admitted in a lock; R13's settings names; `ORGANIZATION` required on a directory); do not edit 033's files
 - [X] T030 Run quickstart §1 and §2 end to end and record the results in `quickstart.md`; `just test`, `just features`, `just service players test` and `just backoffice-test` (the permission list) pass; §3 on `ankka local up` when it is up, else say it was not run
 
+### Notes
+
+- **Follow-up (Trevor), after the build**: `specs/029-installation-values/handover/gke/` holds the `gke`
+  installation's hostnames and `casino-edge-policy` until a person moves it to `ankka-deployments`. Delete
+  the folder in the same change that adds it there (review 2026-12-06); until then it is FR-004's one
+  exception (spec.md).
+
 ## Dependencies
 
 - Setup → Foundational (T004–T007) → the stories. US1 before US2 (the lock is read through `Where`);

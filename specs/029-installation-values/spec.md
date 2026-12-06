@@ -230,7 +230,9 @@ the original.
 - **FR-004**: No file in this repository MUST name a real installation's cloud account, address,
   hostname or payment provider address, and no file in an installation's directory MUST hold a
   secret's value. *Restates spec 021's values contract for secrets; decision 2026-11-10 for the
-  rest.*
+  rest.* The one exception, until a person moves it to `ankka-deployments`: the handover folder
+  `specs/029-installation-values/handover/gke/`, which is deleted in the change that adds it there
+  (review 2026-12-06; tasks.md, *Notes*). SC-004's search leaves out `specs/` for it.
 
 **How the tool finds them**
 

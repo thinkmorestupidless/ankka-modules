@@ -1,15 +1,20 @@
 # Handover: the `gke` installation's casino overlay
 
-Spec 029 (FR-002, research R14) takes `installation/overlays/gke` out of ankka-casino: an installation's
+Spec 029 (FR-002, research R14) takes `installation/overlays/gke` out of ankka-modules (`ankka-casino` until
+2026-10-21; its GitHub repository, which the overlay's ref names, is still `thinkmorestupidless/ankka-casino`): an installation's
 overlay, settings and tenants live in the installation's own directory, in practice
-`ankka-deployments/clusters/<installation>/`. Nothing is committed to `ankka-deployments` from ankka-casino;
+`ankka-deployments/clusters/<installation>/`. Nothing is committed to `ankka-deployments` from ankka-modules;
 a person moves these files.
+
+This folder names the installation's hostnames and `casino-edge-policy`, which no file in ankka-modules
+may (FR-004). It stays here only until the move: delete `specs/029-installation-values/handover/gke/` in
+the same change that adds these files to `ankka-deployments`.
 
 ## Where each file goes
 
 | File here | Goes to | What it is |
 |---|---|---|
-| `kustomization.yaml` | `ankka-deployments/clusters/gke/casino/kustomization.yaml` | the installation's overlay over ankka-casino's `installation/base`, at the release it was written against (`?ref=v0.3.0`) |
+| `kustomization.yaml` | `ankka-deployments/clusters/gke/casino/kustomization.yaml` | the installation's overlay over ankka-modules's `installation/base`, at the release it was written against (`?ref=v0.3.0`) |
 | `cloud-armor.yaml` | `ankka-deployments/clusters/gke/casino/cloud-armor.yaml` | the Cloud Armor attachment to the gateway's service: the installation's own, not a component (clarification 2026-12-06) |
 | `settings.env` | `ankka-deployments/clusters/gke/casino/settings.env` | the casino's own settings (FR-016), without the lines research R9 refuses |
 
@@ -27,5 +32,5 @@ Each brand on the installation then gets `ankka-deployments/clusters/gke/tenants
   be set in the platform's own overlay; `CLOUD_PROVIDER`, `CLOUD_ACCOUNT`, `CLOUD_LOCATION`,
   `SECRET_BACKEND`, `OBJECT_STORE` and `OTLP_ENDPOINT` are the platform's own overlay's. Check that overlay
   carries them before removing anything there.
-- Check the directory with ankka-casino at that release:
+- Check the directory with ankka-modules at that release:
   `ankka casino validate --all --installation-dir ankka-deployments/clusters/gke`.
