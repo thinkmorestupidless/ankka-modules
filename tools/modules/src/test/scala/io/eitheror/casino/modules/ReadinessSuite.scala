@@ -15,10 +15,6 @@ class ReadinessSuite extends munit.FunSuite:
     assert(Readiness.fit(Readiness.conditions(fixture("fit"))))
   }
 
-  test("the gke overlay as written is fit") {
-    assert(Readiness.fit(Readiness.conditions(Installation.load(Fixtures.root, "gke").toOption.get)))
-  }
-
   test("dev-kind fails every condition") {
     val conditions = Readiness.conditions(Fixtures.devKind)
     // spec 034: Gigadat at the stub with no source addresses, and marked for tests

@@ -35,9 +35,14 @@ object Settings:
   /** The test mark's name before spec 029 (spec 034 FR-012). */
   val OldTestMark = "TRUST_TEST_ADDRESS"
 
-  /** Every line `installation`'s settings may not hold, in one order: the overlay's, then the old test mark. */
-  def check(installation: Installation): Vector[Refusal] =
+  /**
+   * Every line `installation`'s settings may not hold, in one order: the overlay's, then the old test mark;
+   * and on an installation's directory, `ORGANIZATION` when it is missing (FR-021).
+   */
+  def check(installation: Installation, onDirectory: Boolean = false): Vector[Refusal] =
     val present = installation.settings.keySet
     def refused(key: String, reason: String) = Option.when(present.contains(key))(Refusal(installation.source, key, reason))
     Overlay.flatMap(refused(_, "set by the platform's own overlay and read by nothing here")) ++
-      refused(OldTestMark, "renamed TEST_INSTALLATION (spec 029 FR-019)")
+      refused(OldTestMark, "renamed TEST_INSTALLATION (spec 029 FR-019)") ++
+      Option.when(onDirectory && installation.organization.isEmpty)(
+        Refusal(installation.source, "ORGANIZATION", "an installation's directory needs the organisation its projects are made in"))

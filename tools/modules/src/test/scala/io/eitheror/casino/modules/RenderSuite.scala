@@ -309,3 +309,22 @@ class RenderSuite extends munit.FunSuite:
     assert(wire.contains("\"hosting\":\"web\""), wire)
     assertEquals(readFromString[ServiceDescriptor](wire).service.hosting, "web")
   }
+
+  test("SC-005 (spec 029): render naming an installation's directory equals render of the same files beside the modules") {
+    val settings = Fixtures.exampleSettings
+    val dir = Fixtures.installationDir(settings = settings)
+    val local = Fixtures.localRoot(settings, Map("goldvibe" -> Fixtures.goldvibeValues))
+    def render(root: java.nio.file.Path, where: String*): (Int, Vector[String]) =
+      val out = Output.Collected()
+      val code = Main.run(Main.parse(Seq("render", "goldvibe", "--modules", "casino,engagement", "--version", "core=0.3.0,casino=0.3.0,engagement=0.3.0") ++ where),
+        root, out, () => InMemoryControlPlane(), env = Map.empty)
+      (code, out.lines.toVector ++ out.errors)
+    val fromDir   = render(Fixtures.root, "--installation-dir", dir.toString)
+    val fromLocal = render(local, "--installation", "example")
+    assertEquals(fromDir._1, 0, fromDir._2.mkString("\n"))
+    assertEquals(fromDir, fromLocal)
+    val jsonDir   = render(Fixtures.root, "--installation-dir", dir.toString, "--format", "json")
+    val jsonLocal = render(local, "--installation", "example", "--format", "json")
+    assertEquals(jsonDir, jsonLocal)
+  }
+

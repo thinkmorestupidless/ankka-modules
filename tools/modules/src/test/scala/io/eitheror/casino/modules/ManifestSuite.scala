@@ -63,15 +63,17 @@ class ManifestSuite extends munit.FunSuite:
     urls.foreach(u => assertEquals(gateway.env.get(u), Some(s"setting:$u"), u))
     assertEquals(gateway.env.get("PUBLIC_URL"), Some("setting:PSP_GATEWAY_PUBLIC_URL"))
     assert(gateway.env.contains("PROVIDER_TIMEOUT") && gateway.env.contains("REDRIVE_INTERVAL"))
-    // dev-kind names every one at psp-stub; gke names none, so a production installation refuses by name
+    // dev-kind names every one at psp-stub; a production installation's settings name none until an operator
+    // sets each from its contract, so the gateway refuses by name
     // spec 034 FR-013: Gigadat's source addresses are empty on dev-kind, which turns the check off
     val devKind = Render.settingUses(manifest, Some(Fixtures.devKind)).filter(u => u.service == "psp-gateway" && u.setting != "GIGADAT_WEBHOOK_SOURCE_IPS")
     assert(devKind.forall(_.value.isDefined), devKind.filter(_.value.isEmpty).map(_.setting).mkString(", "))
-    val gke = Installation.load(Fixtures.root, "gke").fold(e => throw AssertionError(e), identity)
-    val onGke = Render.settingUses(manifest, Some(gke)).filter(u => urls.contains(u.setting))
-    assertEquals(onGke.size, 11)
-    assert(onGke.forall(_.value.isEmpty), onGke.filter(_.value.isDefined).map(_.setting).mkString(", "))
-    assert(Render.settingUses(manifest, Some(gke)).exists(u => u.setting == "PSP_GATEWAY_PUBLIC_URL" && u.value.isDefined))
+    val production = Installation("production", urls.map(_ -> "").toMap + ("PSP_GATEWAY_PUBLIC_URL" -> "https://psp-gateway-payments.example.test"),
+      java.nio.file.Path.of("casino/settings.env"))
+    val onProduction = Render.settingUses(manifest, Some(production)).filter(u => urls.contains(u.setting))
+    assertEquals(onProduction.size, 11)
+    assert(onProduction.forall(_.value.isEmpty), onProduction.filter(_.value.isDefined).map(_.setting).mkString(", "))
+    assert(Render.settingUses(manifest, Some(production)).exists(u => u.setting == "PSP_GATEWAY_PUBLIC_URL" && u.value.isDefined))
   }
 
   test("the tools project holds the game provider simulator and nothing else (spec 020)") {

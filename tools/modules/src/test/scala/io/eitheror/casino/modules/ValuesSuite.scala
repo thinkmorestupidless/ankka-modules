@@ -76,8 +76,8 @@ class ValuesSuite extends munit.FunSuite:
   test("an installation marked for tests is derived to casino-trust-test-address, and any other is not (spec 034 FR-012)") {
     val v = goldvibe.toOption.get
     assertEquals(Values.derived(v, "goldvibe", Some(Fixtures.devKind)).get("casino-trust-test-address"), Some("true"))
-    val gke = Installation.load(Fixtures.root, "gke").toOption
-    assertEquals(Values.derived(v, "goldvibe", gke).get("casino-trust-test-address"), Some("false"))
+    val fit = Installation.fromFile("fit", Fixtures.root.resolve("tests/fixtures/installations/fit/settings.env")).toOption
+    assertEquals(Values.derived(v, "goldvibe", fit).get("casino-trust-test-address"), Some("false"))
     assertEquals(Values.derived(v, "goldvibe", None).get("casino-trust-test-address"), Some("false"))
   }
 

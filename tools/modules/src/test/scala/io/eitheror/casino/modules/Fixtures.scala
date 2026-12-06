@@ -48,6 +48,21 @@ object Fixtures:
     tmp.toFile.deleteOnExit()
     tmp
 
+  /**
+   * `root` with the given files beside the modules instead of its own: `installation/overlays/<INSTALLATION>/settings.env`
+   * holding `settings`, and `brands/<slug>/values.json` per tenant (spec 029 SC-005: the same files in the repository).
+   */
+  def localRoot(settings: Vector[String], tenants: Map[String, String]): Path =
+    val tmp = Files.createTempDirectory("casino-root-")
+    Files.list(root).iterator().asScala.filterNot(e => Set("installation", "brands").contains(e.getFileName.toString))
+      .foreach(e => Files.createSymbolicLink(tmp.resolve(e.getFileName.toString), e))
+    val name = settings.find(_.trim.startsWith("INSTALLATION=")).map(_.trim.stripPrefix("INSTALLATION=")).getOrElse("example")
+    Files.write(Files.createDirectories(tmp.resolve(s"installation/overlays/$name")).resolve("settings.env"), settings.asJava)
+    tenants.foreach((slug, values) => Files.writeString(Files.createDirectories(tmp.resolve(s"brands/$slug")).resolve("values.json"), values))
+    Files.createSymbolicLink(tmp.resolve("brands/_realm"), root.resolve("brands/_realm"))
+    tmp.toFile.deleteOnExit()
+    tmp
+
   /** The core's secret keys with test values: players' six (spec 008 T075), as `secrets` would set them. */
   val CoreSecrets: Map[String, String] =
     Seq("realm-admin", "webhook-secret", "realm-secret", "email-token", "lookup-key", "merchant-key").map(k => s"players-$k" -> "test").toMap

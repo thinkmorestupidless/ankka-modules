@@ -14,7 +14,8 @@ entitled to and this tool supplies the values; without one (local mode) the tool
 ```bash
 just modules validate --all                                        # every manifest and values file, no call
 just modules validate modules/casino/module.json                   # one manifest: the vendor's schema, then the contract
-just modules validate brands/goldvibe/values.json --installation gke --real-money
+just modules validate --all --installation-dir <dir>                # an installation's directory: its settings and every tenant
+just modules validate <dir>/tenants/<slug>/values.json --installation-dir <dir> --real-money
 just modules render goldvibe --modules casino --version core=0.3.0,casino=0.3.0
 just modules values push goldvibe --organization <tenant>          # through the vendor; locally --installation dev-kind
 just modules secrets goldvibe --installation dev-kind --secrets ~/casino-secrets.env

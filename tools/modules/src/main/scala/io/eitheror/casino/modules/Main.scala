@@ -39,7 +39,7 @@ object Main:
       case Vector("secrets", slug)    => BrandCommands.secrets(args, root, slug, out, controlPlane, env)
       case Vector("hostnames", slug)  => BrandCommands.hostnames(args, root, slug, out, controlPlane, env)
       case Vector("realm", slug)      => BrandCommands.realm(args, root, slug, out, realms, env)
-      case Vector("validate") if args.switches.contains("--all") => validateAll(root, out)
+      case Vector("validate") if args.switches.contains("--all") => validateAll(args, root, out, env)
       case Vector("validate", path) if path.endsWith("module.json") => validateModule(root, root.resolve(path), out)
       case Vector("validate", path) if path.endsWith("values.json") => validateValues(args, root, root.resolve(path), out, env)
       case Vector("validate", path)   => validate(args, root, root.resolve(path), out, env)
@@ -123,9 +123,22 @@ object Main:
         Installation.load(where) match
           case Left(problem) => out.err(problem); Left(2)
           case Right(inst) =>
-            val refused = inst.toVector.flatMap(Settings.check)
-            if refused.isEmpty then Right(where -> inst)
-            else { refused.foreach(r => out.line(s"refused $r")); out.line("calls: 0"); Left(1) }
+            val onDirectory = where.isInstanceOf[Where.Directory]
+            val refused = inst.toVector.flatMap(Settings.check(_, onDirectory))
+            // FR-021: on a directory with no vendor, --organization names the settings' ORGANIZATION or nothing
+            val organization = for
+              i      <- inst if onDirectory && LocalApply.local(i, env).isRight
+              named  <- args.flags.get("--organization")
+              stated <- i.organization if stated != named
+            yield s"--organization $named is not $stated, which ${i.source} names"
+            if refused.isEmpty && organization.isEmpty then Right(where -> inst)
+            else
+              refused.foreach(r => out.line(s"refused ${settingsRefusal(root, r)}"))
+              organization.foreach(o => out.line(s"refused $o"))
+              out.line("calls: 0"); Left(1)
+
+  /** A refused line of a settings file, its path as a refusal names it. */
+  def settingsRefusal(root: Path, r: Settings.Refusal): String = s"${shown(root, r.source)}: ${r.key}: ${r.reason}"
 
   /** A path as a refusal names it: relative to the repository when it is in it, else as it is. */
   def shown(root: Path, path: Path): Path = if path.startsWith(root) then root.relativize(path) else path
@@ -155,7 +168,8 @@ object Main:
       named = list(args, "--modules")
       order <- BrandRender.ordered(named, ms).left.map { e => out.err(e); 2 }
       vs   <- versions(args, order.map(_.name), vendor).left.map { e => out.err(e); 2 }
-      organization = args.flags.get("--organization").orElse(env.get("ANKKA_ORGANIZATION")).getOrElse("eitheror")
+      organization = where.project(slug, inst).map(_._1)
+        .getOrElse(args.flags.get("--organization").orElse(env.get("ANKKA_ORGANIZATION")).getOrElse("eitheror"))
       keys  = Keys.load(root)
       plan <- BrandRender.plan(v, keys, ms, named, vs, Some(inst), routes = ModuleManifest.ContractView.contractRoutes(root)).left.map { e => out.err(e); 2 }
       _    <- LocalApply.unbuilt(plan, keys) match
@@ -203,16 +217,18 @@ object Main:
       (where, inst) <- place(args, root, out, env)
       ms <- manifests(root, out)
       v  <- values(root, where, slug, out, args.flags.get("--values"))
-    yield (inst, ms, v)) match
+    yield (where, inst, ms, v)) match
       case Left(code) => code
-      case Right((inst, ms, v)) =>
+      case Right((where, inst, ms, v)) =>
         val cp      = controlPlane()
-        val project = Values.tenantProject(v.slug, args.flags.get("--organization"))
+        // on a directory, the slug in the settings' organisation (FR-021); else the vendor's tenant project when --organization names one
+        val tenant  = if where.isInstanceOf[Where.Directory] then None else args.flags.get("--organization")
+        val project = Values.tenantProject(v.slug, tenant)
         val running = cp.services(project).map(_.name).toSet
         val named = list(args, "--modules") match
           case Vector() => ms.filter(m => m.name != "core" && m.services.exists(s => running.contains(s.name))).map(_.name)
           case listed   => listed
-        BrandRender.plan(v, Keys.load(root), ms, named, Map.empty, inst, args.flags.get("--organization"), ModuleManifest.ContractView.contractRoutes(root)) match
+        BrandRender.plan(v, Keys.load(root), ms, named, Map.empty, inst, tenant, ModuleManifest.ContractView.contractRoutes(root)) match
           case Left(e) => out.err(e); 2
           case Right(plan) =>
             val facts = BrandCommands.facts(inst, Some(cp))
@@ -263,8 +279,10 @@ object Main:
           keys  = Keys.load(root)
           order <- BrandRender.ordered(list(args, "--modules"), ms).left.map { e => out.err(e); 2 }
           vs   <- versions(args, order.map(_.name), vendor).left.map { e => out.err(e); 2 }
+          // on a directory the project is the slug (FR-021); else the vendor's tenant project when --organization names one
+          tenant = if where.isInstanceOf[Where.Directory] then None else args.flags.get("--organization")
           plan <- BrandRender.plan(v, keys, ms, list(args, "--modules"), vs, installation,
-                    args.flags.get("--organization"), ModuleManifest.ContractView.contractRoutes(root)).left.map { e => out.err(e); 2 }
+                    tenant, ModuleManifest.ContractView.contractRoutes(root)).left.map { e => out.err(e); 2 }
         yield plan
         result match
           case Left(code) => code
@@ -285,19 +303,47 @@ object Main:
           case Right(files) =>
             files.foreach(f => out.line(s"rendered ${f.getFileName.toString.stripSuffix(".json")} $version ${root.relativize(f)}")); 0
 
-  /** Every manifest under modules/ and every values file under brands/: the CI's check. */
-  private def validateAll(root: Path, out: Output): Int =
-    val (valid, refused) = ModuleManifest.validateTree(root, ModuleManifest.ContractView.fromTree(root))
-    valid.foreach(m => out.line(s"valid module ${m.name} (${m.kind}): ${m.services.size} services, ${m.topics.size} topics"))
-    refused.foreach((p, rs) => rs.foreach(r => out.line(s"refused ${root.relativize(p)}: $r")))
-    val view = valuesView(root)
-    val brands = brandSlugs(root).map(s => s -> Values.load(root.resolve(s"brands/$s/values.json"), view))
-    brands.foreach {
-      case (_, Right(v)) => out.line(s"valid values ${v.slug}")
-      case (s, Left(rs)) => rs.foreach(r => out.line(s"refused brands/$s/values.json: $r"))
-    }
-    out.line("calls: 0")
-    if refused.isEmpty && brands.forall(_._2.isRight) then 0 else 1
+  /**
+   * Every manifest under modules/, and every brand's values and the installation's settings where they are
+   * kept: beside the modules, `brands/` and each local overlay's settings (the CI's check); with an
+   * installation's directory, every tenant under it and its settings, so the installation's repository can
+   * run it as its own check (spec 029 FR-006).
+   */
+  private def validateAll(args: Args, root: Path, out: Output, env: Map[String, String]): Int =
+    Where.from(args, env, root) match
+      case Left(problem) => out.line(s"refused $problem"); out.line("calls: 0"); 1
+      case Right(where) =>
+        val (valid, refused) = ModuleManifest.validateTree(root, ModuleManifest.ContractView.fromTree(root))
+        valid.foreach(m => out.line(s"valid module ${m.name} (${m.kind}): ${m.services.size} services, ${m.topics.size} topics"))
+        refused.foreach((p, rs) => rs.foreach(r => out.line(s"refused ${root.relativize(p)}: $r")))
+        val view = valuesView(root)
+        val brands = where.tenants.map { s =>
+          val path = where.values(s)
+          path -> Values.load(path, view).flatMap(v => if v.slug == s then Right(v) else Left(Vector(ModuleManifest.Refusal("brand.slug", s"'${v.slug}' is not '$s'"))))
+        }
+        brands.foreach {
+          case (_, Right(v))    => out.line(s"valid values ${v.slug}")
+          case (path, Left(rs)) => rs.foreach(r => out.line(s"refused ${shown(root, path)}: $r"))
+        }
+        val settings = where match
+          case Where.Directory(_) => Vector(Installation.load(where).map(_.toVector))
+          case Where.Local(_, _)  => localInstallations(root).map(n => Installation.load(root, n).map(Vector(_)))
+        val settingsOk = settings.map {
+          case Left(problem) => out.line(s"refused $problem"); false
+          case Right(insts) => insts.forall { i =>
+            Settings.check(i, where.isInstanceOf[Where.Directory]) match
+              case Vector() => out.line(s"valid settings ${shown(root, i.source)}"); true
+              case rs       => rs.foreach(r => out.line(s"refused ${settingsRefusal(root, r)}")); false
+          }
+        }
+        out.line("calls: 0")
+        if refused.isEmpty && brands.forall(_._2.isRight) && settingsOk.forall(identity) then 0 else 1
+
+  /** The local installations beside the modules: each overlay with a `settings.env`. */
+  def localInstallations(root: Path): Vector[String] =
+    val dir = root.resolve("installation").resolve("overlays")
+    if !Files.isDirectory(dir) then Vector.empty
+    else Files.list(dir).iterator().asScala.toVector.filter(d => Files.exists(d.resolve("settings.env"))).map(_.getFileName.toString).sorted
 
   /** Validation: schema, rules, and readiness for real money, with no call (FR-010, FR-040). */
   def checked(args: Args, root: Path, path: Path, out: Output, env: Map[String, String] = sys.env): Either[Int, (Manifest, Option[Installation])] =

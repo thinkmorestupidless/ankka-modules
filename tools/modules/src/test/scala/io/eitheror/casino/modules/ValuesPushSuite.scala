@@ -67,7 +67,7 @@ class ValuesPushSuite extends munit.FunSuite:
 
   test("a real-money brand passes validate on a fit installation's directory") {
     val fit = java.nio.file.Files.readAllLines(Fixtures.root.resolve("tests/fixtures/installations/fit/settings.env")).asScala.toVector
-    val dir = Fixtures.installationDir(settings = fit)
+    val dir = Fixtures.installationDir(settings = fit :+ "ORGANIZATION=eitheror")
     val (code, out) = run(Seq("validate", "brands/goldvibe/values.json", "--installation-dir", dir.toString, "--real-money"), InMemoryControlPlane())
     assertEquals(code, 0, out.lines.mkString("\n"))
   }
@@ -75,7 +75,7 @@ class ValuesPushSuite extends munit.FunSuite:
   test("values push reads the facts from GET /installation when the control plane answers, and refuses on what it reports") {
     val cp = withProject("goldvibe")
     cp.installationJson = Some("""{"platformVersion":"0.11.0","backups":{"backupTarget":"object-store","copyRequired":true,"sharesFailureDomain":false}}""")
-    val facts = BrandCommands.facts(Installation.load(Fixtures.root, "gke").toOption, Some(cp)).get
+    val facts = BrandCommands.facts(Installation.fromFile("fit", Fixtures.root.resolve("tests/fixtures/installations/fit/settings.env")).toOption, Some(cp)).get
     assertEquals(facts.source, "GET /installation")
     assertEquals(facts.get("backups.target"), Some("object-store"))
     // ankka does not report erasure, broker or topics yet: unmet until it does, though the overlay says otherwise.

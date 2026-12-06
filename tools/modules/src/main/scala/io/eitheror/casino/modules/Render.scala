@@ -32,7 +32,8 @@ object Render:
 
   /**
    * `setting:<KEY>` in a manifest's env is the installation's setting of that name (`settings.env`), so one
-   * manifest serves every installation: a provider's base URL is psp-stub's on dev-kind and nothing on gke.
+   * manifest serves every installation: a provider's base URL is psp-stub's on dev-kind, and nothing on a
+   * production installation until an operator sets it.
    * A setting the installation lacks, or leaves empty, is left out of the descriptor, and the service
    * refuses by name until an operator sets it (spec 005 FR-020).
    */

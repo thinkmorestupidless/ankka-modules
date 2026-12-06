@@ -90,3 +90,147 @@ class WhereSuite extends munit.FunSuite:
     val d = Fixtures.installationDir(settings = Vector("ORGANIZATION=eitheror"))
     assertEquals(Installation.load(Where.Directory(d)), Left(s"${d.resolve("casino/settings.env")}: INSTALLATION: an installation's settings name the installation"))
   }
+
+  // ── the commands that name a brand, on a directory (spec 029 FR-005, FR-006; T009) ──────────────
+
+  private def run(root: Path, argv: String*): (Int, Output.Collected) =
+    val out = Output.Collected()
+    (Main.run(Main.parse(argv), root, out, () => InMemoryControlPlane(), env = Map.empty), out)
+
+  private val Versions = Seq("--modules", "casino", "--version", "core=0.3.0,casino=0.3.0")
+
+  private def zone(z: String): String =
+    Fixtures.goldvibeValues.replace("\"reporting-zone\": \"Africa/Johannesburg\"", s"\"reporting-zone\": \"$z\"")
+
+  test("render reads the brand's values from the directory, and two directories render their own") {
+    val a = Fixtures.installationDir(tenants = Map("goldvibe" -> zone("America/Sao_Paulo")))
+    val b = Fixtures.installationDir(tenants = Map("goldvibe" -> zone("Europe/Malta")))
+    val (ca, outA) = run(root, Seq("render", "goldvibe", "--installation-dir", a.toString, "--format", "json") ++ Versions*)
+    val (cb, outB) = run(root, Seq("render", "goldvibe", "--installation-dir", b.toString, "--format", "json") ++ Versions*)
+    assertEquals((ca, cb), (0, 0), (outA.lines ++ outA.errors ++ outB.lines ++ outB.errors).mkString("\n"))
+    assert(outA.lines.mkString.contains("America/Sao_Paulo") && !outA.lines.mkString.contains("Africa/Johannesburg"), outA.lines.mkString)
+    assert(outB.lines.mkString.contains("Europe/Malta"), outB.lines.mkString)
+  }
+
+  test("a brand the directory does not hold is refused naming the path looked at, though the repository keeps it") {
+    val d = Fixtures.installationDir(tenants = Map.empty)
+    val (code, out) = run(root, Seq("render", "goldvibe", "--installation-dir", d.toString) ++ Versions*)
+    assertEquals(code, 1)
+    assertEquals(out.lines.toVector, Vector(s"refused no values for 'goldvibe' in ${d.resolve("tenants/goldvibe/values.json")}", "calls: 0"))
+  }
+
+  test("values under tenants/<slug>/ naming another slug are refused") {
+    val d = Fixtures.installationDir(tenants = Map("spinvibe" -> Fixtures.goldvibeValues))
+    val (code, out) = run(root, Seq("render", "spinvibe", "--installation-dir", d.toString) ++ Versions*)
+    assertEquals(code, 1)
+    assert(out.lines.exists(l => l.contains("tenants/spinvibe/values.json") && l.contains("brand.slug")), out.lines.mkString("\n"))
+  }
+
+  test("validate <values> on a directory holds the directory's settings to research R9") {
+    val d = Fixtures.installationDir(settings = Fixtures.exampleSettings :+ "CLOUD_ACCOUNT=somewhere")
+    val (code, out) = run(root, "validate", d.resolve("tenants/goldvibe/values.json").toString, "--installation-dir", d.toString)
+    assertEquals(code, 1)
+    assert(out.lines.contains(s"refused ${d.resolve("casino/settings.env")}: CLOUD_ACCOUNT: set by the platform's own overlay and read by nothing here"), out.lines.mkString("\n"))
+  }
+
+  test("validate --all on a directory validates every tenant there and its settings, and not the repository's brands") {
+    val d = Fixtures.installationDir(tenants = Map("goldvibe" -> Fixtures.goldvibeValues,
+      "spinvibe" -> Fixtures.goldvibeValues.replace("\"goldvibe\"", "\"spinvibe\"")))
+    val (code, out) = run(root, "validate", "--all", "--installation-dir", d.toString)
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assert(out.lines.contains("valid values goldvibe") && out.lines.contains("valid values spinvibe"), out.lines.mkString("\n"))
+    assert(!out.lines.contains("valid values guyanabet"), out.lines.mkString("\n"))
+    assert(out.lines.contains(s"valid settings ${d.resolve("casino/settings.env")}"), out.lines.mkString("\n"))
+    assert(out.lines.exists(_.startsWith("valid module core")), out.lines.mkString("\n"))
+  }
+
+  test("validate --all on a directory refuses a tenant's bad values and the settings' refused lines") {
+    val d = Fixtures.installationDir(settings = Fixtures.exampleSettings :+ "TRUST_TEST_ADDRESS=true",
+      tenants = Map("spinvibe" -> Fixtures.goldvibeValues))
+    val (code, out) = run(root, "validate", "--all", "--installation-dir", d.toString)
+    assertEquals(code, 1)
+    assert(out.lines.exists(l => l.startsWith(s"refused ${d.resolve("tenants/spinvibe/values.json")}") && l.contains("brand.slug")), out.lines.mkString("\n"))
+    assert(out.lines.contains(s"refused ${d.resolve("casino/settings.env")}: TRUST_TEST_ADDRESS: renamed TEST_INSTALLATION (spec 029 FR-019)"), out.lines.mkString("\n"))
+  }
+
+  test("validate --all with no directory validates the repository's brands and dev-kind's settings") {
+    val (code, out) = run(root, "validate", "--all")
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assert(out.lines.contains("valid values goldvibe") && out.lines.contains("valid values guyanabet"), out.lines.mkString("\n"))
+    assert(out.lines.contains("valid settings installation/overlays/dev-kind/settings.env"), out.lines.mkString("\n"))
+  }
+
+  // ── the project on an installation's directory (spec 029 FR-021, research R12; T010) ────────────
+
+  private def withOrganization(org: Option[String]): Vector[String] =
+    Fixtures.exampleSettings.filterNot(_.startsWith("ORGANIZATION=")) ++ org.map(o => s"ORGANIZATION=$o")
+
+  test("on a directory, a brand's project is its slug in the organisation the settings name") {
+    val d = Fixtures.installationDir(settings = withOrganization(Some("acme")))
+    val inst = Installation.load(Where.Directory(d)).toOption.flatten.get
+    assertEquals(Where.Directory(d).project("goldvibe", inst), Some("acme" -> "goldvibe"))
+    assertEquals(Where.Local(root, Some("dev-kind")).project("goldvibe", Fixtures.devKind), None)
+  }
+
+  test("a directory's settings naming no ORGANIZATION are refused; a local installation's are not") {
+    val inst = Installation("example", Map("INSTALLATION" -> "example"), Path.of("/x/casino/settings.env"))
+    assertEquals(Settings.check(inst, onDirectory = true).map(_.toString),
+      Vector("/x/casino/settings.env: ORGANIZATION: an installation's directory needs the organisation its projects are made in"))
+    assertEquals(Settings.check(inst, onDirectory = false), Vector.empty)
+  }
+
+  private def applying(d: Path, cp: InMemoryControlPlane, extra: String*): (Int, Output.Collected) =
+    val out = Output.Collected()
+    val argv = Seq("apply", "goldvibe", "--installation-dir", d.toString, "--allow-unbuilt") ++ Versions ++ extra
+    (Main.run(Main.parse(argv), Fixtures.applyRoot, out, () => cp, Some(InMemoryRealms()), env = Map.empty), out)
+
+  private def reporting = InMemoryControlPlane(hasGrants = true, installationJson = Some("""{"platformVersion":"0.18.0"}"""))
+
+  test("apply on a directory with no ORGANIZATION is refused before any call") {
+    val d = Fixtures.installationDir(settings = withOrganization(None))
+    val cp = reporting
+    val (code, out) = applying(d, cp)
+    assertEquals(code, 1)
+    assert(out.lines.contains(s"refused ${d.resolve("casino/settings.env")}: ORGANIZATION: an installation's directory needs the organisation its projects are made in"),
+      out.lines.mkString("\n"))
+    assertEquals(cp.calls, Vector.empty)
+  }
+
+  test("apply on a directory refuses an --organization other than the settings' ORGANIZATION") {
+    val d = Fixtures.installationDir(settings = withOrganization(Some("acme")))
+    val cp = reporting
+    val (code, out) = applying(d, cp, "--organization", "eitheror")
+    assertEquals(code, 1)
+    assert(out.lines.contains(s"refused --organization eitheror is not acme, which ${d.resolve("casino/settings.env")} names"), out.lines.mkString("\n"))
+    assertEquals(cp.calls, Vector.empty)
+  }
+
+  test("apply on a directory makes the brand's project, its slug, in the settings' ORGANIZATION") {
+    val d = Fixtures.installationDir(settings = withOrganization(Some("acme")))
+    val cp = reporting
+    cp.createProject("goldvibe", "goldvibe", "acme")
+    cp.setSecret("goldvibe", "tenant-values", Fixtures.CoreSecrets + ("st8-api-key" -> "test"))
+    cp.deleteProject("goldvibe"); cp.tombstones.clear()
+    val (code, out) = applying(d, cp, "--organization", "acme")
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assertEquals(cp.projects.get("goldvibe").map(_.organizationId), Some("acme"))
+    assertEquals(cp.projects.keySet.toSet, Set("goldvibe"))
+  }
+
+  test("values push, hostnames and status on a directory use the slug's project, whatever --organization says when it agrees") {
+    val d = Fixtures.installationDir(settings = withOrganization(Some("acme")))
+    val cp = reporting
+    cp.createProject("goldvibe", "goldvibe", "acme")
+    def run(argv: String*): (Int, Output.Collected) =
+      val out = Output.Collected()
+      (Main.run(Main.parse(argv), root, out, () => cp, Some(InMemoryRealms()), env = Map.empty), out)
+    val (push, pushed) = run("values", "push", "goldvibe", "--installation-dir", d.toString, "--organization", "acme")
+    assertEquals(push, 0, pushed.lines.mkString("\n"))
+    assert(pushed.lines.exists(_.startsWith("changed secret tenant-values of goldvibe set")), pushed.lines.mkString("\n"))
+    val (status, shown) = run("status", "goldvibe", "--installation-dir", d.toString, "--organization", "acme")
+    assertEquals(status, 0, shown.lines.mkString("\n"))
+    assert(shown.lines.headOption.exists(_.startsWith("goldvibe (")), shown.lines.mkString("\n"))
+    val (refused, out) = run("hostnames", "goldvibe", "--installation-dir", d.toString, "--organization", "other")
+    assertEquals(refused, 1, out.lines.mkString("\n"))
+  }
+

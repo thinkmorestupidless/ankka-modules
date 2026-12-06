@@ -39,6 +39,15 @@ enum Where:
     if !Files.isDirectory(under) then Vector.empty
     else Files.list(under).iterator().asScala.toVector.filter(d => Files.exists(d.resolve("values.json"))).map(_.getFileName.toString).sorted
 
+  /**
+   * On an installation's directory, the organisation a tenant's project is made in and the project: the
+   * settings' `ORGANIZATION` and the tenant's name (FR-021, research R12). Beside the modules, none: the
+   * tool behaves as before (the slug, in `--organization`, `ANKKA_ORGANIZATION` or `eitheror`).
+   */
+  def project(tenant: String, installation: Installation): Option[(String, String)] = this match
+    case Local(_, _)  => None
+    case Directory(_) => installation.organization.map(_ -> tenant)
+
   /** How the place is named in a refusal. */
   def describe: String = this match
     case Local(_, Some(n)) => s"installation/overlays/$n"
