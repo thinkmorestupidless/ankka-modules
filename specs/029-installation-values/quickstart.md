@@ -1,5 +1,9 @@
 # Quickstart: an installation's values live with the installation
 
+**Before every `just` or `sbt` run of this branch**: `export CASINO_VERSION=0.2.0-029-SNAPSHOT`. Other
+worktrees publish the contract as `0.2.0-SNAPSHOT` over each other in `~/.ivy2`; this branch publishes
+and resolves its own.
+
 How to see spec 029 work. Everything below runs on this machine with the in-memory control plane
 or `ankka local up`; nothing needs a real installation.
 

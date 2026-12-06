@@ -243,6 +243,78 @@ nothing here is ported, so no ankka-port recording is replayed and no parity tes
   CLAUDE.md said; the spec's Assumptions are corrected.
 - `brands/guyanabet` stays (R14); FR-002 is reworded.
 
+## Checks the build makes
+
+### The baseline (T001, 2026-12-06, at `87b74a1e`)
+
+Every `just` and `sbt` run of this branch exports `CASINO_VERSION=0.2.0-029-SNAPSHOT` (other worktrees
+publish `0.2.0-SNAPSHOT` over each other). Before any change:
+
+- `just features`: 0 findings in 1760 scenarios and 31 specs.
+- `just test`: the contract's build 360 passed, 17 ignored; the second build 36 passed; the modules tool
+  226, 223 passed, 27 ignored, **3 failed**, all in `ManifestFeatures`: the two rows of the changed
+  outline "a brand marked for real money is refused on an installation that is not fit for it" (its
+  "that reports it …" steps) and "an installation whose settings enable an unsigned payment provider
+  with no source addresses is refused a brand marked for real money". These are this spec's changed
+  scenarios of `features/brands/manifest.feature`, unbound until T027. Because sbt fails, `just test`
+  stops before its last two steps; run alone, `scripts/describe-diff.test.sh` is ok and `go test ./...`
+  in `tests/` passes (8 packages). `features/brands/installations.feature` is named by no suite yet, so
+  its scenarios do not fail until `InstallationFeatures` binds it (T008).
+
+### A release's manifest from its tag (T002, research R3)
+
+In a temporary repository with tags `v0.3.0` and `v0.4.0` (different `modules/core/module.json` at
+each), run from a JVM process (`ProcessBuilder`, as the tool will) and from the shell, git 2.54:
+
+```text
+git -C <root> show refs/tags/v0.3.0:modules/core/module.json   exit 0, the file at v0.3.0
+git -C <root> show refs/tags/v0.4.0:modules/core/module.json   exit 0, the file at v0.4.0
+git -C <root> show refs/tags/v0.5.0:modules/core/module.json   exit 128, stderr "fatal: invalid object name 'refs/tags/v0.5.0'."
+git -C <root> show refs/tags/v0.3.0:modules/nope/module.json   exit 128, stderr "fatal: path 'modules/nope/module.json' does not exist in 'refs/tags/v0.3.0'"
+```
+
+The tool names the tag as `refs/tags/v<version>`, not `v<version>`, so a branch of that name is never
+read as a release. The mapping: exit 0 → the manifest; `invalid object name` → `'<v>' is not a release
+(no tag v<v>)`; `does not exist in` → the module is not in that release, refused as `no manifest
+describes module '<m>'` at that version; any other non-zero exit → refused with git's stderr. The
+command is run with `-C <root>`, so it needs no working directory of its own.
+
+### `GET /installation` at ankka 0.18.0 (T003, research R8)
+
+No installation was started. Read from ankka at tag `v0.18.0` (read only):
+`controlplane/src/main/scala/.../api/InstallationEndpoint.scala` (what is reported),
+`controlplane-api/src/main/scala/.../api/descriptors.scala` (`Installation`, `InstallationBroker`,
+`InstallationRetention`, `InstallationErasure`), `.../api/backups.scala` (`InstallationStatus`),
+`docs/reference/control-plane-api.md` (the wire, "absent rather than guessed": `None` and defaults are
+left out) and `specs/057-tenancy-and-replication-seams/contracts/control-plane.md`. The reply, the
+fields readiness reads:
+
+```json
+{
+  "platformVersion": "0.18.0",
+  "backups": { "backupTarget": "object-store", "retentionDays": 30, "copyRequired": true,
+               "sharesFailureDomain": false, "encryption": "…" },
+  "broker": { "nodes": 3, "defaultCopies": 3, "minInSync": 2 },
+  "retention": { "unbounded": true },
+  "erasure": { "enabled": true, "keyringInstances": 2 }
+}
+```
+
+- `broker`: always present; `nodes` absent when `ANKKA_BROKER_NODES` is unset ("not stated");
+  `defaultCopies` and `minInSync` always present. As 057's contract.
+- `retention`: always present; `{ "unbounded": true }` with `longest` absent, or `{ "longest": "30d" }`
+  with `unbounded` absent (its default, `false`, is not written). 057's example writes
+  `"longest": null`; the meaning is the same and R8's reading (`unbounded: true` → `unbounded`, else
+  `longest`) holds for both. No difference that stops T021.
+- `erasure`: **differs from R8 and 057**. ankka 042 is in 0.18.0 (its T025): the endpoint always
+  reports `erasure: {enabled, keyringInstances}` from `ANKKA_ERASURE` (`on`/`off`, default off) and
+  `ANKKA_KEYRING_INSTANCES` (default 2), "never left unstated". So erasure is a reported fact at 0.18,
+  and R8's consequence ("every real-money check is refused naming FR-036 until ankka 042") no longer
+  holds: an installation with `ANKKA_ERASURE=on` meets FR-036 from the control plane. `fromControlPlane`
+  already reads `erasure.enabled` and `erasure.keyringInstances`, so the code needs no change for it;
+  CLAUDE.md's "`erasure` stays not stated until ankka spec 042" is out of date (T028).
+- `platformVersion`: always present.
+
 ## Design finished
 
 2026-12-06: analyze reported nothing above LOW (second round). The first round's findings: one HIGH

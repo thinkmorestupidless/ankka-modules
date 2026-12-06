@@ -18,9 +18,9 @@ notes ("amended by spec 029, 2026-12-06").
 
 ## Phase 1: Setup
 
-- [ ] T001 Set `CASINO_VERSION=0.2.0-029-SNAPSHOT` for every `just` run of this branch and note it at the top of `specs/029-installation-values/quickstart.md`; run `just test` and `just features` once to record the baseline counts in `research.md` under *Checks the build makes*
-- [ ] T002 [P] Check research R3 against git: in a temporary repository with tags `v0.3.0` and `v0.4.0`, `git show v0.3.0:modules/core/module.json` from a process the tool starts, and the failure text for a missing tag; record the command and its failure mapping in `research.md` (*Checks the build makes*)
-- [ ] T003 [P] Check research R8 against ankka 0.18: read `GET /installation` on `ankka local up` (or ankka's `contracts/control-plane.md` of spec 057 and the 0.18 control plane's source if no installation is up) and record the exact JSON in `research.md`; if `retention` or `broker` differ from 057's contract, stop and ask the person before T021
+- [X] T001 Set `CASINO_VERSION=0.2.0-029-SNAPSHOT` for every `just` run of this branch and note it at the top of `specs/029-installation-values/quickstart.md`; run `just test` and `just features` once to record the baseline counts in `research.md` under *Checks the build makes*
+- [X] T002 [P] Check research R3 against git: in a temporary repository with tags `v0.3.0` and `v0.4.0`, `git show v0.3.0:modules/core/module.json` from a process the tool starts, and the failure text for a missing tag; record the command and its failure mapping in `research.md` (*Checks the build makes*)
+- [X] T003 [P] Check research R8 against ankka 0.18: read `GET /installation` on `ankka local up` (or ankka's `contracts/control-plane.md` of spec 057 and the 0.18 control plane's source if no installation is up) and record the exact JSON in `research.md`; if `retention` or `broker` differ from 057's contract, stop and ask the person before T021
 
 ## Phase 2: Foundational (where things are read from; blocks every story)
 
