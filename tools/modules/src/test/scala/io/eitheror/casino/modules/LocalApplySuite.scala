@@ -228,9 +228,13 @@ class LocalApplySuite extends munit.FunSuite:
 
   /** `apply` from the directory's lock, the operator signed in and each module recorded through `recorder` (spec 029 R7). */
   private def applyRecorded(dir: java.nio.file.Path, cp: InMemoryControlPlane, recorder: InMemoryRecorder, more: String*): (Int, Output.Collected) =
+    applyRecordedWith(dir, cp, recorder, InMemoryRealms(), more*)
+
+  private def applyRecordedWith(dir: java.nio.file.Path, cp: InMemoryControlPlane, recorder: InMemoryRecorder, realms: InMemoryRealms,
+      more: String*): (Int, Output.Collected) =
     val out  = Output.Collected()
     val code = Main.run(Main.parse(Seq("apply", "goldvibe", "--installation-dir", dir.toString, "--allow-unbuilt") ++ more), Fixtures.released, out,
-      () => cp, Some(InMemoryRealms()), () => fail("no vendor in local mode"), Map.empty, Some(recorder))
+      () => cp, Some(realms), () => fail("no vendor in local mode"), Map.empty, Some(recorder))
     (code, out)
 
   private def reported = InMemoryControlPlane(hasGrants = true, installationJson = Some("""{"platformVersion":"0.18.0"}"""))
@@ -277,7 +281,12 @@ class LocalApplySuite extends munit.FunSuite:
 
   private def casinoServices = ModuleManifest.load(Fixtures.released.resolve("modules/casino/module.json")).toOption.get.services.map(_.name)
 
-  test("apply from a lock signs the operator in before its first write and records each module once, in order, after its services") {
+  private def coreServices = ModuleManifest.load(Fixtures.released.resolve("modules/core/module.json")).toOption.get.services.map(_.name)
+
+  private def puts(writes: Vector[String], services: Vector[String]): Vector[String] =
+    writes.filter(w => services.exists(s => w == s"PUT /services/goldvibe/$s"))
+
+  test("apply from a lock signs the operator in before its first write and records each module once, in order, before its services; core with no players running after its services") {
     val cp       = readyForCasino()
     val before   = cp.writes.size
     val recorder = InMemoryRecorder(cp)
@@ -286,15 +295,34 @@ class LocalApplySuite extends munit.FunSuite:
     assertEquals(recorder.signedInAfter, Vector(before), "signed in once, before the first write")
     assertEquals(recorder.recorded.map(r => (r.slug, r.record.module, r.record.change, r.record.version)),
       Vector(("goldvibe", "core", "applied", "0.3.0"), ("goldvibe", "casino", "applied", "0.3.0")))
-    // core's record follows its services, before any of casino's
+    // a fresh project has no players to record to: core's record follows its services, before any of casino's
     val coreAt = recorder.recorded.head.writesBefore
     assert(cp.writes.take(coreAt).contains("PUT /services/goldvibe/players"))
-    assert(!cp.writes.take(coreAt).exists(w => casinoServices.exists(s => w == s"PUT /services/goldvibe/$s")))
-    assert(casinoServices.forall(s => cp.writes.take(recorder.recorded(1).writesBefore).contains(s"PUT /services/goldvibe/$s")))
+    assertEquals(puts(cp.writes.take(coreAt), casinoServices), Vector.empty)
+    // casino's record comes before its first service is written
+    val casinoAt = recorder.recorded(1).writesBefore
+    assertEquals(puts(cp.writes.take(casinoAt), casinoServices), Vector.empty, "casino recorded before its services")
+    assert(casinoServices.forall(s => cp.writes.drop(casinoAt).contains(s"PUT /services/goldvibe/$s")))
     // players' own address, the exposed service's, and the operator's token, never a service's
     assert(recorder.recorded.forall(r => r.players == "https://players-goldvibe.ankka.test" && r.token == InMemoryRecorder.Token))
     val records = out.lines.filter(_.startsWith("recorded "))
     assertEquals(records.toVector, Vector("recorded core applied 0.3.0 (platform.modules)", "recorded casino applied 0.3.0 (platform.modules)"))
+  }
+
+  test("core moved by the lock is recorded to the running players before any of core's services is written") {
+    val cp  = readyForCasino()
+    val dir = directory(Some("""{"modules":{"core":"0.3.0","casino":"0.3.0"}}"""))
+    assertEquals(applyRecorded(dir, cp, InMemoryRecorder(cp))._1, 0)
+    java.nio.file.Files.writeString(dir.resolve("tenants/goldvibe/modules.lock"), """{"modules":{"core":"0.4.0","casino":"0.3.0"}}""")
+    val before   = cp.writes.size
+    val recorder = InMemoryRecorder(cp)
+    val (code, out) = applyRecorded(dir, cp, recorder)
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assertEquals(recorder.recorded.map(r => (r.record.module, r.record.change, r.record.from, r.record.version)), Vector(("core", "moved", Some("0.3.0"), "0.4.0")))
+    val coreAt = recorder.recorded.head.writesBefore
+    assertEquals(puts(cp.writes.slice(before, coreAt), coreServices), Vector.empty, "core recorded before its services")
+    assert(puts(cp.writes.drop(coreAt), coreServices).nonEmpty, out.lines.mkString("\n"))
+    assertEquals(recorder.recorded.head.players, "https://players-goldvibe.ankka.test")
   }
 
   test("a module moved by the lock is recorded as moved from the version it ran; an unchanged one is not recorded") {
@@ -309,15 +337,31 @@ class LocalApplySuite extends munit.FunSuite:
     assert(out.lines.contains("recorded casino moved 0.3.0 -> 0.4.0 (platform.modules)"), out.lines.mkString("\n"))
   }
 
-  test("a refused record fails the exit naming the module and players' answer, and the module stays applied") {
+  test("a refused record fails the exit naming the module and players' answer: the module is not written and nothing after it runs") {
     val cp       = readyForCasino()
+    val realms   = InMemoryRealms()
     val recorder = InMemoryRecorder(cp, refuse = Map("casino" -> "players answered 403: forbidden"))
-    val (code, out) = applyRecorded(directory(Some("""{"modules":{"core":"0.3.0","casino":"0.3.0"}}""")), cp, recorder)
+    val (code, out) = applyRecordedWith(directory(Some("""{"modules":{"core":"0.3.0","casino":"0.3.0"}}""")), cp, recorder, realms)
     assertEquals(code, 1, out.lines.mkString("\n"))
     assert(out.lines.contains("recorded core applied 0.3.0 (platform.modules)"), out.lines.mkString("\n"))
     assert(out.lines.contains("failed recording casino: players answered 403: forbidden"), out.lines.mkString("\n"))
-    assert(casinoServices.forall(s => cp.services("goldvibe").exists(_.name == s)), "casino is not undone")
-    assert(!cp.writes.exists(_.startsWith("DELETE ")))
+    assertEquals(puts(cp.writes, casinoServices), Vector.empty, "casino's services are not written")
+    assert(coreServices.forall(s => cp.services("goldvibe").exists(_.name == s)), "core, applied before it, stays")
+    assert(!cp.writes.exists(w => w.startsWith("DELETE ") || w.contains("/hostnames/")), cp.writes.mkString("\n"))
+    assertEquals(realms.calls, Vector.empty, "no realm step")
+  }
+
+  test("a refused first record of core (no players before it) fails the exit with core kept, and nothing after it runs") {
+    val cp       = readyForCasino()
+    val realms   = InMemoryRealms()
+    val recorder = InMemoryRecorder(cp, refuse = Map("core" -> "players answered 503: starting"))
+    val (code, out) = applyRecordedWith(directory(Some("""{"modules":{"core":"0.3.0","casino":"0.3.0"}}""")), cp, recorder, realms)
+    assertEquals(code, 1, out.lines.mkString("\n"))
+    assert(out.lines.contains("failed recording core: players answered 503: starting"), out.lines.mkString("\n"))
+    assert(coreServices.forall(s => cp.services("goldvibe").exists(_.name == s)), "core is kept")
+    assertEquals(puts(cp.writes, casinoServices), Vector.empty, "casino is not written")
+    assert(!cp.writes.exists(w => w.startsWith("DELETE ") || w.contains("/hostnames/")), cp.writes.mkString("\n"))
+    assertEquals(realms.calls, Vector.empty, "no realm step")
   }
 
   test("an operator who cannot be signed in refuses the apply before any write") {

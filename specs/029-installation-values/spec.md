@@ -277,8 +277,10 @@ the original.
   `platform.modules` topic naming the version and the actor, as the agent's are (spec 021 FR-011),
   so the audit holds what ran when whether or not a vendor decided it. The tool records it through
   an operator route of the brand's `players`, as the operator who applied it, which publishes the
-  fact; a failure to record fails the apply without undoing the module. *Restates spec 021 FR-011;
-  how it is recorded, decision 2026-12-06 (research R7).*
+  fact. A module is recorded before any of its services is written, but core when no `players` is
+  running, which is recorded once its services are Ready; a failure to record fails the apply and
+  stops it there, undoing nothing already written. *Restates spec 021 FR-011; how it is recorded,
+  decision 2026-12-06 (research R7).*
 - **FR-013**: On an installation a vendor serves (`VENDOR_URL` in its settings, or
   `ANKKA_VENDOR_URL`), nothing changes: the entitlement and its channel or pin decide versions,
   the agent applies, `apply` is refused naming the vendor, and a `modules.lock` in that tenant's

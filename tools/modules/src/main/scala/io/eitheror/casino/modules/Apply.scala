@@ -8,7 +8,7 @@ import scala.collection.mutable
 /** `records`: from a version lock, each module's `recorded …` or `failed recording …` line (spec 029 R7). */
 final case class ApplyResult(changes: Vector[String], notes: Vector[String], failure: Option[String], records: Vector[String] = Vector.empty):
   def ok: Boolean = failure.isEmpty
-  /** A module applied whose record failed: the apply's exit is 1, the module stays (spec 029 FR-012). */
+  /** A record failed: the apply stopped there with exit 1, nothing undone (spec 029 FR-012, research R7). */
   def unrecorded: Boolean = records.exists(_.startsWith("failed recording "))
 
 /**

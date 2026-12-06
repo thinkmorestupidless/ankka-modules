@@ -13,10 +13,11 @@ import scala.util.Try
 /**
  * Each module `apply` moves from a version lock, recorded on the brand's `platform.modules` (spec 029
  * FR-012, research R7): before its first write the tool signs the person in through the operators'
- * realm's public client `casino-cli` by device code, and after each module's services are Ready it calls
+ * realm's public client `casino-cli` by device code, and before writing each module's services it calls
  * the brand's `players` (`POST …/modules/changes`, contracts/modules-route.md) with that sign-in, so the
- * fact names the person, never a service identity (constitution III). The token is kept in memory for the
- * run and written nowhere.
+ * fact names the person, never a service identity (constitution III). Core with no `players` running is
+ * recorded once its services are Ready; a core it moves is recorded to the `players` still running. A
+ * failed record stops the apply there. The token is kept in memory for the run and written nowhere.
  */
 trait ModuleRecorder:
   /** Signs the person in (the address and the code printed, then waiting): the run's session, or why not. */

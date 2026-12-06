@@ -97,7 +97,7 @@ tools/modules/src/main/scala/io/eitheror/casino/modules/
 ├── Values.scala         casino-trust-test-address from TEST_INSTALLATION
 ├── Main.scala           --installation-dir; every brand command through Where; render/apply/status from the lock
 ├── BrandCommands.scala  the same; validate --real-money asks the control plane (FR-017)
-├── LocalApply.scala     the unlocked note (R5); the record after each module (R7)
+├── LocalApply.scala     the unlocked note (R5); the record before each module, core on a fresh project after (R7)
 ├── LockStatus.scala     new: the comparison (R6)
 └── ModuleRecorder.scala new: calls players' route as the signed-in operator (R7)
 tools/modules/src/main/resources/modules-lock.v1.json   the lock's schema (contracts/lock.schema.json)

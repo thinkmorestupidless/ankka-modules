@@ -125,10 +125,11 @@ packs under `tl/`, the Go handlers, and `specs/` (its own spec-kit history, numb
   its versions (each release's manifest read from its tag `v<version>`; a build `0.0.0-t<run>-<attempt>`
   only where `TEST_INSTALLATION=true`); `status` prints `differs`, `missing` and `unlocked` lines and
   exits 1 on any. Before its first write, `apply` from a lock signs the person in by device code
-  through the operators' realm's public client `casino-cli` (token in memory only) and, after each
-  module moved, posts it to players' `POST /v1/casino/brands/<slug>/modules/changes` (permission
-  `modules.record`, `platform_admin` only), which publishes it on `platform.modules`; it prints
-  `recorded <m> applied|moved …` or `failed recording <m>: …` (exit 1, the module kept). Tests that
+  through the operators' realm's public client `casino-cli` (token in memory only) and, before writing
+  each module it moves, posts it to players' `POST /v1/casino/brands/<slug>/modules/changes` (permission
+  `modules.record`, `platform_admin` only), which publishes it on `platform.modules` (core with no
+  `players` running is posted once its services are Ready); it prints `recorded <m> applied|moved …` or
+  `failed recording <m>: …` (exit 1; the apply stops there, nothing undone). Tests that
   apply from a lock pass `recorder = Some(InMemoryRecorder(cp))` to `Main.run`.
 - Whether a brand may take real money is decided from the control plane's `GET /installation` alone
   (spec 029 FR-015; ankka 0.18.0 reports backups, `broker`, `retention` and `erasure`), and the

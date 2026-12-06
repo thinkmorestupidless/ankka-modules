@@ -56,9 +56,11 @@ found before the first call, one line each.
   device code at the casino's Keycloak (`CASINO_KEYCLOAK_URL`, else the values' issuer base), operators'
   realm, public client `casino-cli`; it prints the address and the code and waits. The token is kept in
   memory for the run and refreshed there; nothing is written to disk.
-- **players**: after each module's services are Ready, `apply` from a lock posts the change to the
+- **players**: before writing each module's services, `apply` from a lock posts the change to the
   brand's `POST /v1/casino/brands/<slug>/modules/changes` as the signed-in person (permission
-  `modules.record`, held by `platform_admin` alone), which publishes it on `platform.modules`.
+  `modules.record`, held by `platform_admin` alone), which publishes it on `platform.modules`. Core
+  with no `players` running yet (a brand's first apply) is posted once its services are Ready; a core
+  the lock moves is posted to the `players` still running.
 - **Secrets**: `--secrets <file>` holds `<secret>/<KEY>=<value>` lines, kept outside the repository. A
   secret key of `contract/keys.md` is filled into the project secret `tenant-values` from the line its
   row names; each secret the values declare is set as it is. Straight to the brand's project.
@@ -110,7 +112,9 @@ absent or outside its range (a dependency locked at a build is not compared with
 requires the lock, notes a running module the lock does not name (`note module <m> is running and absent from
 the lock: not removed`) and never removes it, and prints per module moved `recorded <m> applied <v>` or
 `recorded <m> moved <a> -> <b>` (`(platform.modules)`), or `failed recording <m>: …`, which makes the exit 1
-and keeps the module. A module already at its locked version is not recorded. `render` from a lock with
+and stops the apply there: the module is not written (core on a brand's first apply is, being recorded
+after it), nor any after it, nor the hostnames or the realm; what was written stays. The next `apply`
+records and applies each module not written, as the lock still differs from it. A module already at its locked version is not recorded. `render` from a lock with
 `ANKKA_URL` set says what would change in the project.
 
 The settings hold only the casino's own: `validate` (and every command that reads them) refuses a line

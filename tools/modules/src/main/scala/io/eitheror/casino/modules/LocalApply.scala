@@ -26,8 +26,9 @@ object LocalApply:
       /** spec 030 D3: the brand's backoffice address and its client's secret, when the brand has one. */
       backoffice: Option[(String, Option[String])] = None,
       /**
-       * spec 029 R7: called with the control plane, the project and the module once its services are Ready (or
-       * not waited for): its `recorded …` line, `failed recording …`, or nothing for a module the lock does not change.
+       * spec 029 R7: called with the control plane, the project and the module before any of its services is written
+       * (core with no `players` running: once its services are Ready, or not waited for): its `recorded …` line,
+       * `failed recording …`, which stops the apply there, or nothing for a module the lock does not change.
        */
       record: (ControlPlane, String, String) => Option[Either[String, String]] = (_, _, _) => None
   )
@@ -84,6 +85,8 @@ object LocalApply:
     val changes = mutable.ArrayBuffer.empty[String]
     val notes   = mutable.ArrayBuffer.empty[String]
     val records = mutable.ArrayBuffer.empty[String]
+    // a failed record stops the apply there: no later module, no hostnames, no realm; its line says why
+    var unrecorded = false
     def step[A](name: String)(body: => A): Either[String, A] =
       try Right(body)
       catch case e: ControlPlaneError => Left(s"$name: ${e.message}")
@@ -108,28 +111,41 @@ object LocalApply:
           acc.flatMap { _ =>
             val missing = m.configuration.filterNot(present)
             val waiting = m.dependencies.filter(held.contains)
-            if missing.nonEmpty || waiting.nonEmpty then
+            if unrecorded then Right(())
+            else if missing.nonEmpty || waiting.nonEmpty then
               held += m.name
               notes += s"module ${m.name} held: ${if missing.nonEmpty then s"missing ${missing.mkString(", ")}: set it with values push or secrets" else s"its dependency ${waiting.mkString(", ")} is held"}"
               Right(())
-            else module(project, m, cp, options, changes, notes).map { _ =>
-              // recorded after its services are Ready; a failure to record fails the exit, never the module
-              options.record(cp, project, m.name).foreach(r => records += r.merge)
-            }
+            else
+              // spec 029 R7: recorded before it is applied; core with no players running has nowhere to be recorded
+              // until its services are Ready. A failed record stops everything after it; what is written stays written.
+              def recorded(): Boolean =
+                options.record(cp, project, m.name).foreach { r =>
+                  records += r.merge
+                  unrecorded = r.isLeft
+                }
+                !unrecorded
+              if m.name == Core && ModuleRecorder.playersAt(cp, project).isLeft then
+                module(project, m, cp, options, changes, notes).map(_ => recorded())
+              else if recorded() then module(project, m, cp, options, changes, notes)
+              else Right(())
           }
         }
       }
-      _ <- step("hostnames")(BrandCommands.addHostnames(values, project, cp, new Output:
+      _ <- if unrecorded then Right(()) else step("hostnames")(BrandCommands.addHostnames(values, project, cp, new Output:
         def line(text: String) = if text.startsWith("changed ") then changes += text.stripPrefix("changed ") else notes += text.stripPrefix("note ")
         def err(text: String)  = notes += text
       ))
-      _ <- step("realm") {
+      _ <- if unrecorded then Right(()) else step("realm") {
         options.realm match
           case Some((admin, json)) => changes ++= Realm.ensure(admin, values.slug, json(), options.operatorsRealm(), options.backoffice)
           case None => notes += s"realm casino-${values.slug} not checked: no Keycloak administrator (CASINO_KEYCLOAK_ADMIN_USERNAME, _PASSWORD)"
       }
     yield ()
     ApplyResult(changes.toVector, notes.toVector, result.left.toOption, records.toVector)
+
+  /** The module that brings the brand's `players` (spec 029 R7): on a fresh project nothing can be recorded before it is Ready. */
+  private val Core = "core"
 
   /** One module: topics, its services in order each waited for, exposure, grants (spec 001's diffing, per module). */
   private def module(project: String, m: ModulePlan, cp: ControlPlane, options: Options, changes: mutable.ArrayBuffer[String], notes: mutable.ArrayBuffer[String]): Either[String, Unit] =

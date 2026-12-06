@@ -132,8 +132,9 @@ holding a new permission `modules.record` (held by `platform_admin` in the role 
 one module change in `contract.facts.ModuleChange`'s fields less the time (module, change, version,
 channel absent, actor); `players` publishes it on the brand's `platform.modules` keyed by the
 module, as the agent's are, and answers `202`. `apply` calls it once per module applied or moved,
-after the module's services are Ready; a failure to record is reported (`failed recording <m>`) and
-fails the apply's exit code without undoing the module.
+before writing any of the module's services (core with no `players` running: after core's services
+are Ready); a failure to record is reported (`failed recording <m>`), makes the exit 1 and stops the
+apply there, undoing nothing already written (decision 2026-12-06, *Found during implementation*).
 
 The tool's operator token (decision 2026-12-06, from analyze): the realm step adds a public client
 `casino-cli` to the operators' realm, admitting only the device-code grant. Before its first write,
