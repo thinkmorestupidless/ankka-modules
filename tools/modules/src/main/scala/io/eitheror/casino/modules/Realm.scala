@@ -197,6 +197,51 @@ object Realm:
 
   private val jsonMapper = ObjectMapper()
 
+  /**
+   * The public client the modules tool signs an operator in with, by device code (spec 029 research R7):
+   * `apply` from a version lock records each module through `players` as that operator. No other grant:
+   * no redirect, no password, no service account. Its tokens carry the casino's audience and the
+   * operator's realm roles, as the backoffice's do.
+   */
+  val CliClient = "casino-cli"
+
+  /** The fields that make [[CliClient]] admit the device-code grant and no other, as `brands/_realm/eitheror-operators.json` sets them. */
+  private val CliGrants: Vector[(String, Boolean)] = Vector(
+    "enabled" -> true, "publicClient" -> true, "standardFlowEnabled" -> false, "implicitFlowEnabled" -> false,
+    "directAccessGrantsEnabled" -> false, "serviceAccountsEnabled" -> false)
+  private val DeviceGrant = "oauth2.device.authorization.grant.enabled"
+
+  /** [[CliClient]] as the operators' realm file holds it. */
+  def cliClient(operators: String): String =
+    jsonMapper.readTree(operators).path("clients").elements().asScala.find(_.path("clientId").asText() == CliClient)
+      .map(jsonMapper.writeValueAsString).getOrElse(throw IllegalStateException(s"brands/_realm/eitheror-operators.json has no client $CliClient"))
+
+  /**
+   * Makes [[CliClient]] in an operators' realm that lacks it, from the file; brings one that admits another
+   * grant to the device-code grant only, naming each field changed. One line per change.
+   */
+  private def ensureCli(admin: RealmAdmin, operators: String): Vector[String] =
+    admin.client(OperatorsRealm, CliClient) match
+      case None =>
+        admin.createClient(OperatorsRealm, cliClient(operators))
+        Vector(s"client $CliClient added to realm $OperatorsRealm")
+      case Some(existing) =>
+        val now     = jsonMapper.readTree(existing)
+        val patch   = jsonMapper.createObjectNode().put("clientId", CliClient)
+        val changed = mutable.ArrayBuffer.empty[String]
+        CliGrants.foreach { (field, wanted) =>
+          if now.path(field).asBoolean(!wanted) != wanted then
+            patch.put(field, wanted): Unit
+            changed += field
+        }
+        if now.path("attributes").path(DeviceGrant).asText() != "true" then
+          patch.putObject("attributes").put(DeviceGrant, "true"): Unit
+          changed += DeviceGrant
+        if changed.isEmpty then Vector.empty
+        else
+          admin.updateClient(OperatorsRealm, CliClient, jsonMapper.writeValueAsString(patch))
+          Vector(s"client $CliClient in realm $OperatorsRealm updated: ${changed.mkString(", ")}")
+
   /** The client fields that follow the brand's address, and the attribute among them. */
   private val AddressFields    = Vector("rootUrl", "baseUrl", "redirectUris", "webOrigins")
   private val LogoutAttribute  = "post.logout.redirect.uris"
@@ -336,6 +381,8 @@ object Realm:
         made += s"realm $OperatorsRealm created"
     }
     if operatorsExisted then made ++= protect(admin, OperatorsRealm)
+    // spec 029 R7: the tool's own sign-in, in an operators' realm imported before it (one imported now holds it)
+    if operatorsExisted then operators.foreach(json => made ++= ensureCli(admin, json))
     if !admin.realmExists(realm) then
       admin.importRealm(realmJson)
       made += s"realm $realm created"
@@ -493,8 +540,11 @@ final class InMemoryRealms extends RealmAdmin:
   def realmExists(realm: String) = { log += s"GET /realms/$realm"; realms.contains(realm) }
   def importRealm(json: String) =
     log += "POST /realms"
-    val name = mapper.readTree(json).get("realm").asText()
+    val tree = mapper.readTree(json)
+    val name = tree.get("realm").asText()
     realms(name) = json
+    // as Keycloak's import: the realm's clients are made with it
+    tree.path("clients").elements().asScala.foreach(c => clients((name, c.path("clientId").asText())) = mapper.writeValueAsString(c))
   def roleExists(realm: String, role: String) = { log += s"GET /realms/$realm/roles/$role"; roles.get(realm).exists(_.contains(role)) }
   def createRole(realm: String, role: String, description: String) =
     log += s"POST /realms/$realm/roles"

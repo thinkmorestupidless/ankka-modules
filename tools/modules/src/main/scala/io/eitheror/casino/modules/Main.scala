@@ -32,7 +32,8 @@ object Main:
 
   /** Everything but the process: the tests call this with an in-memory control plane. */
   def run(args: Args, root: Path, out: Output, controlPlane: () => ControlPlane, realms: Option[RealmAdmin] = None,
-      vendor: () => Vendor = () => PluginVendor.fromEnvironment(), env: Map[String, String] = sys.env): Int =
+      vendor: () => Vendor = () => PluginVendor.fromEnvironment(), env: Map[String, String] = sys.env,
+      recorder: Option[ModuleRecorder] = None): Int =
     args.command match
       case Vector("render", slug)     => render(args, root, slug, out, controlPlane, vendor, env)
       case Vector("values", "push", slug) => BrandCommands.push(args, root, slug, out, controlPlane, vendor, env)
@@ -46,7 +47,7 @@ object Main:
       // `apply shared/<project>` names the shared project's manifest (spec 029 contracts/modules-tool.md)
       case Vector("apply", shared) if shared.startsWith("shared/") && !shared.endsWith(".json") =>
         apply(args, root, root.resolve(shared).resolve("manifest.json"), out, controlPlane, env)
-      case Vector("apply", slug) if !slug.endsWith(".json") => applyBrand(args, root, slug, out, controlPlane, realms, vendor, env)
+      case Vector("apply", slug) if !slug.endsWith(".json") => applyBrand(args, root, slug, out, controlPlane, realms, vendor, env, recorder)
       case Vector("apply", path)      => apply(args, root, root.resolve(path), out, controlPlane, env)
       // a brand where the place named holds its values (or where it cannot be read, so the brand's form refuses it)
       case Vector("status", slug) if !slug.endsWith(".json") && Where.from(args, env, root).fold(_ => true, w => Files.exists(w.values(slug))) =>
@@ -196,7 +197,7 @@ object Main:
    * a real-money brand the core's requirements against `GET /installation`, else the overlay.
    */
   private def applyBrand(args: Args, root: Path, slug: String, out: Output, controlPlane: () => ControlPlane, realms: Option[RealmAdmin],
-      vendor: () => Vendor, env: Map[String, String]): Int =
+      vendor: () => Vendor, env: Map[String, String], recorder: Option[ModuleRecorder]): Int =
     val prepared = for
       (where, named) <- place(args, root, out, env)
       inst <- named.toRight { out.err("apply needs --installation <name> or --installation-dir <dir>: the installation the brand is applied to"); 2 }
@@ -243,17 +244,29 @@ object Main:
             LocalApply.unlocked(l, tree, cp.services(plan.project).map(_.name).toSet)
               .foreach(m => out.line(s"note module $m is running and absent from the lock: not removed"))
           }
+          // spec 029 R7: from a lock, the person signed in by device code before the first write; what the lock
+          // changes read now, before anything moves
+          val recording = lock.map { l =>
+            val records = ModuleRecorder.records(l, tree, cp.services(plan.project))
+            recorder.getOrElse(ModuleRecorder.fromEnvironment(v.issuerBase, env)).signIn(out).map(ModuleRecorder.recording(_, records, v.slug))
+          }
+          recording match
+            case Some(Left(why)) =>
+              out.line(s"refused the operator's sign-in: $why")
+              return 1
+            case _ => ()
           val admin = realms.orElse(KeycloakAdmin.fromEnvironment(v.issuerBase).toOption)
           val realm = admin.map(a => a -> (() => Realm.withPlayers(Realm.render(Realm.template(root), v.slug, BrandCommands.frontend(v, Some(inst))),
             BrandCommands.playersUrl(v, Some(inst)), supplied.getOrElse(s"${v.slug}-players", Map.empty))))
           val result = LocalApply.run(plan, v, Some(inst), cp, LocalApply.Options(organization, realm, () => Some(Realm.operators(root)), unwaited = unbuilt,
-            backoffice = BrandCommands.backoffice(v, supplied)))
+            backoffice = BrandCommands.backoffice(v, supplied), record = recording.flatMap(_.toOption).getOrElse((_, _, _) => None)))
           result.changes.foreach(c => out.line(s"changed $c"))
           result.notes.foreach(n => out.line(s"note $n"))
+          result.records.foreach(out.line)
           out.line(s"changes: ${result.changes.size}")
           result.failure match
             case Some(f) => out.line(s"failed $f"); 1
-            case None    => 0
+            case None    => if result.unrecorded then 1 else 0
 
   /**
    * `status <slug>`: the installation's fitness for real money, then each module (`--modules`, else every

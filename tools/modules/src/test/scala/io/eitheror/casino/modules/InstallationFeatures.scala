@@ -16,7 +16,6 @@ class InstallationFeatures extends GherkinSuite("features/brands/installations.f
 
   /** Scenarios a later task of spec 029 binds; each leaves this list when its task is built. */
   override protected def ranElsewhere: Map[String, String] = Vector(
-    "applying a brand brings it to the modules and versions its version lock names" -> "T023",
     "a fact the installation reports about itself is read from the installation and never from its settings" -> "T027",
     "an installation's settings restating a fact the installation reports are refused naming the entry" -> "T027",
     "a brand rendered without asking the installation says whether the installation can run its modules was not checked" -> "T026"
@@ -50,9 +49,13 @@ class InstallationFeatures extends GherkinSuite("features/brands/installations.f
     val dir = Fixtures.installationDir(settings = Settings, tenants = Map("goldvibe" -> values(zone)), locks = Map("goldvibe" -> Lock))
     Installed(dir, InMemoryControlPlane(hasGrants = true, installationJson = Some(Reported)))
 
+  /** What the last run recorded on the brand's `platform.modules` through players, as the operator signed in (T023). */
+  private var recorder = InMemoryRecorder()
+
   private def run(cp: InMemoryControlPlane, args: String*): Int =
     out = Output.Collected()
-    code = Main.run(Main.parse(args), root, out, () => cp, Some(InMemoryRealms()), env = Map.empty)
+    recorder = InMemoryRecorder(cp)
+    code = Main.run(Main.parse(args), root, out, () => cp, Some(InMemoryRealms()), env = Map.empty, recorder = Some(recorder))
     code
 
   /** The brand's project with its secret keys set, as `secrets` leaves it before the first apply. */
@@ -184,6 +187,13 @@ class InstallationFeatures extends GherkinSuite("features/brands/installations.f
       assertEquals(code, 0, out.lines.mkString("\n"))
       assertEquals(runningAt(first.cp, slug, a), Set(av))
       assertEquals(runningAt(first.cp, slug, b), Set(bv))
+  }
+
+  Then("each module applied is a fact on the brand's platform topic naming its version") { () =>
+    val locked = mapper.readTree(Files.readString(lockOf("goldvibe"))).path("modules").properties().iterator().asScala.toVector
+      .map(e => e.getKey -> e.getValue.asText())
+    assertEquals(recorder.recorded.map(r => (r.slug, r.record.module, r.record.version)), locked.map((m, v) => ("goldvibe", m, v)))
+    locked.foreach((m, v) => assert(out.lines.contains(s"recorded $m applied $v (platform.modules)"), out.lines.mkString("\n")))
   }
 
   Then("the module {string} is applied before the module {string}") { (a: String, b: String) =>

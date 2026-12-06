@@ -241,7 +241,11 @@ operator's page changes and no player data was readable from the console.
 - **FR-011**: Every change to a brand's module entity MUST be a fact on the brand's
   `platform.modules` topic, a new topic of the contract: module, change, version, channel, actor
   as the vendor's principal or the agent, time; `reporting`, where enabled, and the shared `audit`
-  read it as they read `platform.audit`.
+  read it as they read `platform.audit`. A module applied or moved from a brand's version lock, on
+  an installation with no vendor, is the same fact, `applied` or `moved`, with no channel and the
+  operator who applied it as actor: the modules tool records it through `players`' operator route
+  `POST …/modules/changes`, signed in as that operator by device code through `casino-cli`, and
+  `players` publishes it (spec 029 FR-012, research R7; amended by spec 029, 2026-12-06).
 
 **Who sees and who enables (extends spec 001 FR-020)**
 

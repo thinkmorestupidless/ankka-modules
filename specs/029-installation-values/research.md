@@ -324,6 +324,25 @@ fields readiness reads:
 - **Erasure is reported at ankka 0.18.0** (T003): ankka 042 is in 0.18.0, so `GET /installation`
   reports `erasure: {enabled, keyringInstances}`. R8's consequence (every real-money check refused
   until 042) no longer holds; T029 corrects it here and in `CLAUDE.md`.
+- **The change words on `platform.modules`** (2026-12-06, T022): `data-model.md` says nothing in the
+  contract changes, but `ModuleChange.Changes`, which the topic's published schema gives as the enum of
+  `change`, held only the agent's six words. `applied` and `moved` are added to it, and `players` to the
+  topic's producers, so a lock's record conforms to the schema; `audit` reads any word (`module.<change>`).
+- **`players` publishes through an entity** (2026-12-06, T022): in ankka only a consumer produces to a
+  topic, so the route persists each change as an event of `ModuleRecords` (keyed by the module) and
+  `ModuleChangesPublisher` publishes it, `ce-id` `module/<m>/<seq>`. The plan's "stores nothing new"
+  holds only for state: the journal keeps the history the topic repeats.
+- **What is recorded** (2026-12-06, T023): a module the lock changes, read from the services running
+  before the apply: `applied` when none of its services ran, `moved` from the version they ran. A module
+  already at its locked version is not recorded, so a second apply records nothing; a record that
+  failed is therefore not retried by applying again (the module is already at its version).
+- **The device sign-in's lifetime** (2026-12-06, T023): an apply waits on services for minutes, longer
+  than an access token lives, so the session refreshes the token with its refresh token, in memory,
+  when it is within 30 seconds of lapsing.
+- **`modules.record` and a brand's own roles** (2026-12-06, T021): no default role carries it. The backoffice
+  lists it under configuration, as every permission of the contract, but `players` refuses putting a
+  permission into a role to an operator who does not hold it (`giver_lacks`), so only `platform_admin` can
+  put it in a brand's role; `brand_admin`'s bag is every permission less this one.
 
 ## Design finished
 

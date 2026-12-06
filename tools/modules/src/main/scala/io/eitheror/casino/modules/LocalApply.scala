@@ -24,7 +24,12 @@ object LocalApply:
       /** Services applied only because of `--allow-unbuilt`: they have no image of this tree, so none is waited for. */
       unwaited: Set[String] = Set.empty,
       /** spec 030 D3: the brand's backoffice address and its client's secret, when the brand has one. */
-      backoffice: Option[(String, Option[String])] = None
+      backoffice: Option[(String, Option[String])] = None,
+      /**
+       * spec 029 R7: called with the control plane, the project and the module once its services are Ready (or
+       * not waited for): its `recorded …` line, `failed recording …`, or nothing for a module the lock does not change.
+       */
+      record: (ControlPlane, String, String) => Option[Either[String, String]] = (_, _, _) => None
   )
 
   /** How a wait that did not fail ended: the service Ready, or paused by someone, which no wait outlasts. */
@@ -78,6 +83,7 @@ object LocalApply:
   def run(plan: BrandPlan, values: Values, installation: Option[Installation], cp: ControlPlane, options: Options): ApplyResult =
     val changes = mutable.ArrayBuffer.empty[String]
     val notes   = mutable.ArrayBuffer.empty[String]
+    val records = mutable.ArrayBuffer.empty[String]
     def step[A](name: String)(body: => A): Either[String, A] =
       try Right(body)
       catch case e: ControlPlaneError => Left(s"$name: ${e.message}")
@@ -106,7 +112,10 @@ object LocalApply:
               held += m.name
               notes += s"module ${m.name} held: ${if missing.nonEmpty then s"missing ${missing.mkString(", ")}: set it with values push or secrets" else s"its dependency ${waiting.mkString(", ")} is held"}"
               Right(())
-            else module(project, m, cp, options, changes, notes)
+            else module(project, m, cp, options, changes, notes).map { _ =>
+              // recorded after its services are Ready; a failure to record fails the exit, never the module
+              options.record(cp, project, m.name).foreach(r => records += r.merge)
+            }
           }
         }
       }
@@ -120,7 +129,7 @@ object LocalApply:
           case None => notes += s"realm casino-${values.slug} not checked: no Keycloak administrator (CASINO_KEYCLOAK_ADMIN_USERNAME, _PASSWORD)"
       }
     yield ()
-    ApplyResult(changes.toVector, notes.toVector, result.left.toOption)
+    ApplyResult(changes.toVector, notes.toVector, result.left.toOption, records.toVector)
 
   /** One module: topics, its services in order each waited for, exposure, grants (spec 001's diffing, per module). */
   private def module(project: String, m: ModulePlan, cp: ControlPlane, options: Options, changes: mutable.ArrayBuffer[String], notes: mutable.ArrayBuffer[String]): Either[String, Unit] =

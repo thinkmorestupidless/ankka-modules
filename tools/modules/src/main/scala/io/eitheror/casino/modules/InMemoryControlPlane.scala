@@ -93,7 +93,9 @@ final class InMemoryControlPlane(val hasGrants: Boolean = false, var installatio
 
   private def status(project: String, name: String): ServiceStatus =
     ServiceStatus(name, project, lifecycles.getOrElse((project, name), ServiceLifecycle.Ready), generations((project, name)).size.toLong, servicesBy(project)(name).last.service.image, 1, 1,
-      exposed = exposed.contains(project -> name))
+      exposed = exposed.contains(project -> name),
+      // the platform-derived address of an exposed service, as a control plane with a base domain gives it
+      hostname = Option.when(exposed.contains(project -> name))(s"https://$name-$project.ankka.test"))
 
   def services(project: String) =
     log += s"GET /services/$project"

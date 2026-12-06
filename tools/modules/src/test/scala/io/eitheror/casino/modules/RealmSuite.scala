@@ -141,6 +141,61 @@ class RealmSuite extends GherkinSuite("features/brands/access.feature"):
     assert(!realms.calls.exists(_.startsWith("PUT /realms/")))
   }
 
+  // ── the modules tool's own sign-in: casino-cli (spec 029 research R7) ──────
+
+  private def cli(json: String): JsonNode =
+    scala.jdk.CollectionConverters.IteratorHasAsScala(mapper.readTree(json).path("clients").elements()).asScala
+      .find(_.path("clientId").asText() == "casino-cli").getOrElse(fail("no client casino-cli"))
+
+  /** A public client admitting the device-code grant and no other, its tokens carrying the casino's audience and the realm's roles. */
+  private def deviceOnly(c: JsonNode): Unit =
+    assert(c.path("enabled").asBoolean(false), "enabled")
+    assert(c.path("publicClient").asBoolean(false), "publicClient")
+    for f <- Vector("standardFlowEnabled", "directAccessGrantsEnabled", "implicitFlowEnabled", "serviceAccountsEnabled") do
+      assert(!c.path(f).asBoolean(true), f)
+    assertEquals(c.path("attributes").path("oauth2.device.authorization.grant.enabled").asText(), "true")
+    val scopes = scala.jdk.CollectionConverters.IteratorHasAsScala(c.path("defaultClientScopes").elements()).asScala.map(_.asText).toSet
+    assert(Set("roles", "eitheror-casino-audience").subsetOf(scopes), scopes)
+
+  /** The operators' realm as an installation imported it before spec 029: the file less `casino-cli`. */
+  private def withoutCli(json: String): String =
+    val node    = mapper.readTree(json).asInstanceOf[ObjectNode]
+    val clients = node.withArray("clients")
+    val at      = (0 until clients.size).find(i => clients.get(i).path("clientId").asText() == "casino-cli")
+    at.foreach(clients.remove(_): Unit)
+    mapper.writeValueAsString(node)
+
+  test("the operators' realm file carries casino-cli: public, the device-code grant only") {
+    deviceOnly(cli(Realm.operators(root)))
+  }
+
+  test("an operators' realm made before casino-cli is given it once, admitting the device-code grant only") {
+    val realms = InMemoryRealms()
+    realms.importRealm(withoutCli(Realm.operators(root)))
+    assert(ensure(realms).contains("client casino-cli added to realm eitheror"))
+    deviceOnly(mapper.readTree(realms.clients("eitheror" -> "casino-cli")))
+    assert(!ensure(realms).exists(_.contains("casino-cli")), "a second run changes nothing")
+  }
+
+  test("a casino-cli admitting another grant is brought to the device-code grant only, naming each field") {
+    val realms = InMemoryRealms()
+    val node = mapper.readTree(Realm.operators(root)).asInstanceOf[ObjectNode]
+    scala.jdk.CollectionConverters.IteratorHasAsScala(node.withArray("clients").elements()).asScala
+      .collect { case c: ObjectNode if c.path("clientId").asText() == "casino-cli" => c }
+      .foreach(_.put("directAccessGrantsEnabled", true).put("standardFlowEnabled", true): Unit)
+    realms.importRealm(mapper.writeValueAsString(node))
+    val made = ensure(realms).filter(_.contains("casino-cli"))
+    assertEquals(made, Vector("client casino-cli in realm eitheror updated: standardFlowEnabled, directAccessGrantsEnabled"))
+    deviceOnly(mapper.readTree(realms.clients("eitheror" -> "casino-cli")))
+  }
+
+  test("an operators' realm imported in this run already holds casino-cli: no client call") {
+    val realms = InMemoryRealms()
+    val made = ensure(realms)
+    assert(!made.exists(_.contains("casino-cli")), made.mkString("\n"))
+    assert(!realms.calls.contains("POST /realms/eitheror/clients"), realms.calls.mkString("\n"))
+  }
+
   // ── features/brands/access.feature ────────────────────────────────────────
 
   private var realms   = InMemoryRealms()

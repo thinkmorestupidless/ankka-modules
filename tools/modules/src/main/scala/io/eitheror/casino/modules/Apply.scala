@@ -5,8 +5,11 @@ import com.thinkmorestupidless.ankka.core.Contract
 import scala.collection.mutable
 
 /** What an apply did: a line per change, notes for the status, and the step it stopped at. */
-final case class ApplyResult(changes: Vector[String], notes: Vector[String], failure: Option[String]):
+/** `records`: from a version lock, each module's `recorded …` or `failed recording …` line (spec 029 R7). */
+final case class ApplyResult(changes: Vector[String], notes: Vector[String], failure: Option[String], records: Vector[String] = Vector.empty):
   def ok: Boolean = failure.isEmpty
+  /** A module applied whose record failed: the apply's exit is 1, the module stays (spec 029 FR-012). */
+  def unrecorded: Boolean = records.exists(_.startsWith("failed recording "))
 
 /**
  * Makes the installation hold what the plan says, in order: project, topics, secrets, services,

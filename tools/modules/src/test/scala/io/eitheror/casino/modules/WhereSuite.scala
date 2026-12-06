@@ -201,7 +201,7 @@ class WhereSuite extends munit.FunSuite:
     Files.writeString(d.resolve("tenants/goldvibe/modules.lock"), """{"modules":{"core":"0.3.0","casino":"0.3.0"}}""")
     val out = Output.Collected()
     val argv = Seq("apply", "goldvibe", "--installation-dir", d.toString, "--allow-unbuilt") ++ extra
-    (Main.run(Main.parse(argv), Fixtures.released, out, () => cp, Some(InMemoryRealms()), env = Map.empty), out)
+    (Main.run(Main.parse(argv), Fixtures.released, out, () => cp, Some(InMemoryRealms()), env = Map.empty, recorder = Some(InMemoryRecorder(cp))), out)
 
   private def reporting = InMemoryControlPlane(hasGrants = true, installationJson = Some("""{"platformVersion":"0.18.0"}"""))
 
