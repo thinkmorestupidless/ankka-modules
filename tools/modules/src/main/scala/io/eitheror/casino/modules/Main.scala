@@ -34,7 +34,7 @@ object Main:
   def run(args: Args, root: Path, out: Output, controlPlane: () => ControlPlane, realms: Option[RealmAdmin] = None,
       vendor: () => Vendor = () => PluginVendor.fromEnvironment(), env: Map[String, String] = sys.env): Int =
     args.command match
-      case Vector("render", slug)     => render(args, root, slug, out, vendor, env)
+      case Vector("render", slug)     => render(args, root, slug, out, controlPlane, vendor, env)
       case Vector("values", "push", slug) => BrandCommands.push(args, root, slug, out, controlPlane, vendor, env)
       case Vector("secrets", slug)    => BrandCommands.secrets(args, root, slug, out, controlPlane, env)
       case Vector("hostnames", slug)  => BrandCommands.hostnames(args, root, slug, out, controlPlane, env)
@@ -92,15 +92,20 @@ object Main:
       case Right(v) =>
         place(args, root, out, env) match
           case Left(code) => code
-          case Right((_, inst)) =>
+          case Right((where, inst)) =>
             // The core's requirements, from the overlay's settings: validate makes no call (contracts/modules-tool.md).
             val refusals = BrandCommands.realMoney(v, v.slug, inst, inst.map(Readiness.fromOverlay), force = args.switches.contains("--real-money"))
             if refusals.nonEmpty then
               refusals.foreach(r => out.line(s"refused ${shown(root, path)}: $r")); out.line("calls: 0"); 1
             else
-              out.line(s"valid values ${v.slug}: ${v.values.size} values, ${v.secrets.size} secrets")
-              inst.foreach(i => Readiness.conditions(i).foreach(c => out.line(s"  ${c.line}")))
-              out.line("calls: 0"); 0
+              // the brand's lock on an installation's directory, when it has one (spec 029 FR-013, research R4)
+              locked(root, where, inst, v.slug, out, env, decided(args)) match
+                case Left(code) => code
+                case Right(lock) =>
+                  out.line(s"valid values ${v.slug}: ${v.values.size} values, ${v.secrets.size} secrets")
+                  lock.foreach((l, _) => out.line(lockLine(root, l)))
+                  inst.foreach(i => Readiness.conditions(i).foreach(c => out.line(s"  ${c.line}")))
+                  out.line("calls: 0"); 0
 
   // ── the brand's values and the modules (spec 021) ──────────────────────────
 
@@ -152,6 +157,35 @@ object Main:
         rs.foreach(r => out.line(s"refused ${shown(root, path)}: $r")); 1
       }.flatMap(v => if v.slug == slug then Right(v) else { out.line(s"refused ${shown(root, path)}: brand.slug: '${v.slug}' is not '$slug'"); Left(1) })
 
+  /** The arguments given that a version lock decides instead (spec 029 FR-008). */
+  def decided(args: Args): Set[String] = Lock.Decided.filter(args.flags.contains).toSet
+
+  /**
+   * The tenant's version lock where `where` keeps one (spec 029 FR-007, research R4), read and checked against
+   * the manifests it names before any call, with those manifests at its versions: none beside the modules, and
+   * none on an installation's directory without a lock unless `required`. Every refusal printed.
+   */
+  def locked(root: Path, where: Where, inst: Option[Installation], slug: String, out: Output, env: Map[String, String],
+      beside: Set[String], required: Boolean = false): Either[Int, Option[(Lock, Vector[ModuleManifest])]] =
+    (where.lock(slug), inst) match
+      case (None, _) | (_, None) => Right(None)
+      case (Some(path), Some(i)) =>
+        if !Files.exists(path) then
+          if !required then Right(None)
+          else
+            out.line(s"refused no version lock for '$slug' in $path: a brand on an installation's directory is applied from its lock")
+            out.line("calls: 0"); Left(1)
+        else
+          def refuse(rs: Vector[String]) = { rs.foreach(r => out.line(s"refused ${shown(root, path)}: $r")); out.line("calls: 0"); 1 }
+          for
+            lock <- Lock.load(path).left.map(refuse)
+            tree <- manifests(root, out)
+            ms   <- Lock.check(lock, tree, i, env, Lock.GitReleases(root), beside).left.map(refuse)
+          yield Some(lock -> ms)
+
+  /** The `lock …` line: where the lock is and what it names. */
+  def lockLine(root: Path, lock: Lock): String = s"lock ${shown(root, lock.path)}: ${lock.summary}"
+
   /**
    * `apply <slug> --installation <name> [--modules a,b] [--version m=v,…]`: local mode only (contracts/modules-tool.md).
    * Every refusal is found before the first write: the installation's vendor, the manifests, the values, and for
@@ -165,13 +199,18 @@ object Main:
       _    <- LocalApply.local(inst, env).left.map { e => out.line(s"refused $e"); out.line("calls: 0"); 1 }
       ms   <- manifests(root, out)
       v    <- values(root, where, slug, out, args.flags.get("--values"))
-      named = list(args, "--modules")
-      order <- BrandRender.ordered(named, ms).left.map { e => out.err(e); 2 }
-      vs   <- versions(args, order.map(_.name), vendor).left.map { e => out.err(e); 2 }
+      // on an installation's directory the lock decides the modules and their versions (spec 029 FR-008)
+      lock <- locked(root, where, Some(inst), slug, out, env, decided(args), required = where.isInstanceOf[Where.Directory])
+      (named, from, vs) <- lock match
+        case Some((l, at)) => Right((l.modules.keys.toVector, at, l.modules.map((m, v) => m -> v.text).toMap))
+        case None =>
+          val named = list(args, "--modules")
+          BrandRender.ordered(named, ms).left.map { e => out.err(e); 2 }
+            .flatMap(order => versions(args, order.map(_.name), vendor).left.map { e => out.err(e); 2 }).map(vs => (named, ms, vs))
       organization = where.project(slug, inst).map(_._1)
         .getOrElse(args.flags.get("--organization").orElse(env.get("ANKKA_ORGANIZATION")).getOrElse("eitheror"))
       keys  = Keys.load(root)
-      plan <- BrandRender.plan(v, keys, ms, named, vs, Some(inst), routes = ModuleManifest.ContractView.contractRoutes(root)).left.map { e => out.err(e); 2 }
+      plan <- BrandRender.plan(v, keys, from, named, vs, Some(inst), routes = ModuleManifest.ContractView.contractRoutes(root)).left.map { e => out.err(e); 2 }
       _    <- LocalApply.unbuilt(plan, keys) match
         case unbuilt if unbuilt.isEmpty || args.switches.contains("--allow-unbuilt") => Right(())
         case unbuilt =>
@@ -180,10 +219,10 @@ object Main:
           out.line("calls: 0")
           Left(1)
       supplied <- args.flags.get("--secrets").fold(Right(Map.empty))(f => SecretsFile.load(root.resolve(f))).left.map { e => out.err(e); 2 }
-    yield (inst, v, plan, organization, supplied, LocalApply.unbuilt(plan, keys).map(_._2).toSet)
+    yield (inst, v, plan, organization, supplied, LocalApply.unbuilt(plan, keys).map(_._2).toSet, lock.map(_._1), ms)
     prepared match
       case Left(code) => code
-      case Right((inst, v, plan, organization, supplied, unbuilt)) =>
+      case Right((inst, v, plan, organization, supplied, unbuilt, lock, tree)) =>
         val cp = controlPlane()
         val refusals = BrandCommands.realMoney(v, plan.project, Some(inst), BrandCommands.facts(Some(inst), Some(cp)))
         // Held modules too: they are applied once their keys are set, on the same platform.
@@ -194,6 +233,12 @@ object Main:
         else if runtimes.nonEmpty then
           runtimes.foreach(out.line); out.line("calls: 0"); 1
         else
+          lock.foreach { l =>
+            out.line(lockLine(root, l))
+            // spec 029 FR-009: a module running and absent from the lock is reported, never removed
+            LocalApply.unlocked(l, tree, cp.services(plan.project).map(_.name).toSet)
+              .foreach(m => out.line(s"note module $m is running and absent from the lock: not removed"))
+          }
           val admin = realms.orElse(KeycloakAdmin.fromEnvironment(v.issuerBase).toOption)
           val realm = admin.map(a => a -> (() => Realm.withPlayers(Realm.render(Realm.template(root), v.slug, BrandCommands.frontend(v, Some(inst))),
             BrandCommands.playersUrl(v, Some(inst)), supplied.getOrElse(s"${v.slug}-players", Map.empty))))
@@ -217,9 +262,10 @@ object Main:
       (where, inst) <- place(args, root, out, env)
       ms <- manifests(root, out)
       v  <- values(root, where, slug, out, args.flags.get("--values"))
-    yield (where, inst, ms, v)) match
+      lock <- locked(root, where, inst, slug, out, env, Set.empty)
+    yield (where, inst, ms, v, lock.map(_._1))) match
       case Left(code) => code
-      case Right((where, inst, ms, v)) =>
+      case Right((where, inst, ms, v, lock)) =>
         val cp      = controlPlane()
         // on a directory, the slug in the settings' organisation (FR-021); else the vendor's tenant project when --organization names one
         val tenant  = if where.isInstanceOf[Where.Directory] then None else args.flags.get("--organization")
@@ -241,14 +287,21 @@ object Main:
               case None => out.line("real money: n/a (no installation named)")
             if inst.exists(i => LocalApply.local(i, env).isLeft) then
               out.line("modules: the module entity is the vendor's agent's (GET /vendor/modules); the control plane's view follows")
-            if cp.project(project).isEmpty then { out.line("project: absent"); return 0 }
+            // spec 029 FR-010: what the project runs against the lock, after the status's own lines
+            def againstLock(): Int = lock.fold(0) { l =>
+              out.line(lockLine(root, l))
+              val differences = LockStatus.brand(l, ms, cp.services(project).map(s => s.name -> s.image).toMap)
+              differences.foreach(out.line)
+              if differences.nonEmpty then 1 else 0
+            }
+            if cp.project(project).isEmpty then { out.line("project: absent"); return againstLock() }
             plan.inOrder.foreach { m =>
               out.line(s"module ${m.name}${if m.missing.nonEmpty then s" held: missing ${m.missing.mkString(", ")}" else ""}")
               val legacy = Plan(project, v.name, m.topics, m.services, m.exposed, Vector.empty, m.grantsMade, m.grantsReceived, None)
               Status.body(legacy, cp).foreach(l => out.line(s"  $l"))
             }
             Status.realmLines(Some(s"casino-${v.slug}"), project, realms).foreach(out.line)
-            0
+            againstLock()
 
   def list(args: Args, flag: String): Vector[String] =
     args.flags.get(flag).toVector.flatMap(_.split(',').map(_.trim).filter(_.nonEmpty))
@@ -268,27 +321,46 @@ object Main:
         found.collectFirst { case Left(e) => e }.toLeft(found.collect { case Right(p) => p }.toMap)
       case (None, None) => Right(Map.empty)
 
-  /** `render <slug>`: what the agent would apply, for a person to read before anything runs (FR-005). No call but the vendor's for a channel. */
-  private def render(args: Args, root: Path, slug: String, out: Output, vendor: () => Vendor, env: Map[String, String]): Int =
+  /**
+   * `render <slug>`: what the agent would apply, for a person to read before anything runs (FR-005). No call but
+   * the vendor's for a channel. From a version lock (spec 029 FR-011): its modules at its versions, the `lock …`
+   * line, and, when a control plane is named (`ANKKA_URL`), what would change in the project, from the reads
+   * `status` makes.
+   */
+  private def render(args: Args, root: Path, slug: String, out: Output, controlPlane: () => ControlPlane, vendor: () => Vendor,
+      env: Map[String, String]): Int =
     place(args, root, out, env) match
       case Left(code) => code
       case Right((where, installation)) =>
         val result = for
           ms   <- manifests(root, out)
           v    <- values(root, where, slug, out)
+          lock <- locked(root, where, installation, slug, out, env, decided(args))
           keys  = Keys.load(root)
-          order <- BrandRender.ordered(list(args, "--modules"), ms).left.map { e => out.err(e); 2 }
-          vs   <- versions(args, order.map(_.name), vendor).left.map { e => out.err(e); 2 }
+          (named, from, vs) <- lock match
+            case Some((l, at)) => Right((l.modules.keys.toVector, at, l.modules.map((m, v) => m -> v.text).toMap))
+            case None =>
+              val named = list(args, "--modules")
+              BrandRender.ordered(named, ms).left.map { e => out.err(e); 2 }
+                .flatMap(order => versions(args, order.map(_.name), vendor).left.map { e => out.err(e); 2 }).map(vs => (named, ms, vs))
           // on a directory the project is the slug (FR-021); else the vendor's tenant project when --organization names one
           tenant = if where.isInstanceOf[Where.Directory] then None else args.flags.get("--organization")
-          plan <- BrandRender.plan(v, keys, ms, list(args, "--modules"), vs, installation,
+          plan <- BrandRender.plan(v, keys, from, named, vs, installation,
                     tenant, ModuleManifest.ContractView.contractRoutes(root)).left.map { e => out.err(e); 2 }
-        yield plan
+        yield (plan, lock.map(_._1), ms)
         result match
           case Left(code) => code
-          case Right(plan) =>
+          case Right((plan, lock, ms)) =>
             if args.flags.get("--format").contains("json") then out.line(PlanJson.render(plan))
-            else PlanText.lines(plan).foreach(out.line)
+            else
+              lock.foreach(l => out.line(lockLine(root, l)))
+              PlanText.lines(plan).foreach(out.line)
+              lock.filter(_ => env.get("ANKKA_URL").exists(_.trim.nonEmpty)).foreach { l =>
+                val cp = controlPlane()
+                val differences = LockStatus.brand(l, ms, cp.services(plan.project).map(s => s.name -> s.image).toMap)
+                out.line(s"against ${plan.project}: ${if differences.isEmpty then "nothing would change" else s"${differences.size} would change"}")
+                differences.foreach(d => out.line(s"  $d"))
+              }
             0
 
   /** `release render <version> --out <dir>`: what release.yml publishes (spec 021 T013). */
@@ -325,6 +397,20 @@ object Main:
           case (_, Right(v))    => out.line(s"valid values ${v.slug}")
           case (path, Left(rs)) => rs.foreach(r => out.line(s"refused ${shown(root, path)}: $r"))
         }
+        // spec 029: each tenant's lock on an installation's directory, a brand's and a shared project's
+        val locksOk = Installation.load(where).toOption.flatten.filter(_ => where.isInstanceOf[Where.Directory]).toVector.flatMap { inst =>
+          val releases = Lock.GitReleases(root)
+          val brandLocks = where.tenants.flatMap(t => where.lock(t).filter(Files.exists(_))).map { path =>
+            path -> Lock.load(path).flatMap(l => Lock.check(l, valid, inst, env, releases, Set.empty).map(_ => l))
+          }
+          val sharedLocks = sharedTenants(root, where).map { (_, path) =>
+            path -> Lock.load(path).flatMap(l => Lock.checkShared(l, inst, env, releases).map(_ => l))
+          }
+          (brandLocks ++ sharedLocks).map {
+            case (_, Right(l))    => out.line(lockLine(root, l)); true
+            case (path, Left(rs)) => rs.foreach(r => out.line(s"refused ${shown(root, path)}: $r")); false
+          }
+        }
         val settings = where match
           case Where.Directory(_) => Vector(Installation.load(where).map(_.toVector))
           case Where.Local(_, _)  => localInstallations(root).map(n => Installation.load(root, n).map(Vector(_)))
@@ -337,7 +423,15 @@ object Main:
           }
         }
         out.line("calls: 0")
-        if refused.isEmpty && brands.forall(_._2.isRight) && settingsOk.forall(identity) then 0 else 1
+        if refused.isEmpty && brands.forall(_._2.isRight) && settingsOk.forall(identity) && locksOk.forall(identity) then 0 else 1
+
+  /** The shared projects an installation's directory keeps a lock for: `tenants/<project>/modules.lock` of a project under `shared/`. */
+  def sharedTenants(root: Path, where: Where): Vector[(String, Path)] =
+    val shared = root.resolve("shared")
+    if !Files.isDirectory(shared) then Vector.empty
+    else
+      Files.list(shared).iterator().asScala.toVector.filter(d => Files.exists(d.resolve("manifest.json"))).map(_.getFileName.toString).sorted
+        .flatMap(p => where.lock(p).filter(Files.exists(_)).map(p -> _))
 
   /** The local installations beside the modules: each overlay with a `settings.env`. */
   def localInstallations(root: Path): Vector[String] =

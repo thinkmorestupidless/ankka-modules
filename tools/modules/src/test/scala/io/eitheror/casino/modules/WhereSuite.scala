@@ -153,6 +153,23 @@ class WhereSuite extends munit.FunSuite:
     assert(out.lines.contains(s"refused ${d.resolve("casino/settings.env")}: TRUST_TEST_ADDRESS: renamed TEST_INSTALLATION (spec 029 FR-019)"), out.lines.mkString("\n"))
   }
 
+  test("validate --all on a directory checks each tenant's lock, a brand's and a shared project's (quickstart §2)") {
+    val lock = """{"modules":{"core":"0.0.0-t1-1","casino":"0.0.0-t1-1"}}"""
+    val d = Fixtures.installationDir(locks = Map("goldvibe" -> lock, "payments" -> """{"version":"0.0.0-t1-1"}"""))
+    val (refusedCode, refused) = run(root, "validate", "--all", "--installation-dir", d.toString)
+    assertEquals(refusedCode, 1)
+    assert(refused.lines.contains(s"refused ${d.resolve("tenants/goldvibe/modules.lock")}: modules.core: '0.0.0-t1-1' is a build; only an installation marked for tests (TEST_INSTALLATION) runs builds"),
+      refused.lines.mkString("\n"))
+    assert(refused.lines.contains(s"refused ${d.resolve("tenants/payments/modules.lock")}: version: '0.0.0-t1-1' is a build; only an installation marked for tests (TEST_INSTALLATION) runs builds"),
+      refused.lines.mkString("\n"))
+    java.nio.file.Files.writeString(d.resolve("casino/settings.env"), (Fixtures.exampleSettings :+ "TEST_INSTALLATION=true").mkString("\n"))
+    val (code, out) = run(root, "validate", "--all", "--installation-dir", d.toString)
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assert(out.lines.contains(s"lock ${d.resolve("tenants/goldvibe/modules.lock")}: core 0.0.0-t1-1, casino 0.0.0-t1-1"), out.lines.mkString("\n"))
+    assert(out.lines.contains(s"lock ${d.resolve("tenants/payments/modules.lock")}: version 0.0.0-t1-1"), out.lines.mkString("\n"))
+    assertEquals(out.lines.last, "calls: 0")
+  }
+
   test("validate --all with no directory validates the repository's brands and dev-kind's settings") {
     val (code, out) = run(root, "validate", "--all")
     assertEquals(code, 0, out.lines.mkString("\n"))
@@ -179,10 +196,12 @@ class WhereSuite extends munit.FunSuite:
     assertEquals(Settings.check(inst, onDirectory = false), Vector.empty)
   }
 
+  /** `apply goldvibe` from the directory, its lock naming core and casino at the release 0.3.0 (spec 029 FR-008). */
   private def applying(d: Path, cp: InMemoryControlPlane, extra: String*): (Int, Output.Collected) =
+    Files.writeString(d.resolve("tenants/goldvibe/modules.lock"), """{"modules":{"core":"0.3.0","casino":"0.3.0"}}""")
     val out = Output.Collected()
-    val argv = Seq("apply", "goldvibe", "--installation-dir", d.toString, "--allow-unbuilt") ++ Versions ++ extra
-    (Main.run(Main.parse(argv), Fixtures.applyRoot, out, () => cp, Some(InMemoryRealms()), env = Map.empty), out)
+    val argv = Seq("apply", "goldvibe", "--installation-dir", d.toString, "--allow-unbuilt") ++ extra
+    (Main.run(Main.parse(argv), Fixtures.released, out, () => cp, Some(InMemoryRealms()), env = Map.empty), out)
 
   private def reporting = InMemoryControlPlane(hasGrants = true, installationJson = Some("""{"platformVersion":"0.18.0"}"""))
 

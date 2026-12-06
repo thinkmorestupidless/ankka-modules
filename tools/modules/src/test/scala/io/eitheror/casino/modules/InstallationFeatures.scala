@@ -16,16 +16,10 @@ class InstallationFeatures extends GherkinSuite("features/brands/installations.f
 
   /** Scenarios a later task of spec 029 binds; each leaves this list when its task is built. */
   override protected def ranElsewhere: Map[String, String] = Vector(
-    "applying a brand brings it to the modules and versions its version lock names" -> "T017, T023",
-    "changing one brand's version lock moves that brand and leaves another brand untouched" -> "T017",
-    "a brand running a version its version lock does not name is reported as differing, naming the module and both versions" -> "T018",
-    "a version lock whose versions break a module's dependency range is refused before anything is applied" -> "T016",
-    "a module running in a brand and absent from its version lock is reported and is not removed by applying" -> "T017",
-    "a version lock on an installation the vendor serves is refused naming the vendor" -> "T016",
+    "applying a brand brings it to the modules and versions its version lock names" -> "T023",
     "a shared project is applied at the version its own version lock names" -> "T019",
     "a fact the installation reports about itself is read from the installation and never from its settings" -> "T027",
     "an installation's settings restating a fact the installation reports are refused naming the entry" -> "T027",
-    "a version lock naming a build rather than a release is admitted only on an installation marked for tests" -> "T016",
     "a brand rendered without asking the installation says whether the installation can run its modules was not checked" -> "T026"
   ).map((name, task) => name -> s"this suite, from spec 029 $task (not yet built)").toMap
 
@@ -42,7 +36,7 @@ class InstallationFeatures extends GherkinSuite("features/brands/installations.f
 
   private var first: Installed  = null
   private var second: Installed = null
-  private var root: Path        = Fixtures.applyRoot
+  private var root: Path        = Fixtures.released
   private var out               = Output.Collected()
   private var code              = -1
 
@@ -50,9 +44,11 @@ class InstallationFeatures extends GherkinSuite("features/brands/installations.f
   private def values(zone: String): String =
     Fixtures.goldvibeValues.replace("\"reporting-zone\": \"Africa/Johannesburg\"", s"\"reporting-zone\": \"$zone\"")
 
+  /** The installation's settings the background writes: dev-kind's as a directory holds them, marked for tests. */
+  private val Settings = Fixtures.exampleSettings :+ "TEST_INSTALLATION=true"
+
   private def installation(zone: String): Installed =
-    val dir = Fixtures.installationDir(settings = Fixtures.exampleSettings :+ "TEST_INSTALLATION=true",
-      tenants = Map("goldvibe" -> values(zone)), locks = Map("goldvibe" -> Lock))
+    val dir = Fixtures.installationDir(settings = Settings, tenants = Map("goldvibe" -> values(zone)), locks = Map("goldvibe" -> Lock))
     Installed(dir, InMemoryControlPlane(hasGrants = true, installationJson = Some(Reported)))
 
   private def run(cp: InMemoryControlPlane, args: String*): Int =
@@ -65,24 +61,43 @@ class InstallationFeatures extends GherkinSuite("features/brands/installations.f
     if cp.project(slug).isEmpty then cp.createProject(slug, slug, "eitheror")
     cp.setSecret(slug, "tenant-values", Fixtures.CoreSecrets + ("st8-api-key" -> "test"))
 
-  /**
-   * The modules and versions a tenant's lock names, as `--modules` and `--version`, for an apply that does
-   * not yet read the lock (T017 makes `apply` read it, and these arguments are then refused beside it).
-   */
-  private def lockArgs(dir: Path, slug: String): Seq[String] =
-    val modules = mapper.readTree(Files.readString(dir.resolve(s"tenants/$slug/modules.lock"))).path("modules").properties().asScala.toVector
-      .map(e => e.getKey -> e.getValue.asText())
-    Seq("--modules", modules.map(_._1).filterNot(_ == "core").mkString(","), "--version", modules.map((m, v) => s"$m=$v").mkString(","))
+  /** The control plane's writes before the last apply began: what the test itself set up. */
+  private var setUp = 0
 
+  /** `apply <slug>` from the installation's directory: its lock decides the modules and their versions (T017). */
   private def applyFrom(at: Installed, slug: String): Int =
     withSecrets(at.cp, slug)
-    run(at.cp, Seq("apply", slug, "--installation-dir", at.dir.toString, "--allow-unbuilt") ++ lockArgs(at.dir, slug)*)
+    setUp = at.cp.writes.size
+    run(at.cp, "apply", slug, "--installation-dir", at.dir.toString, "--allow-unbuilt")
+
+  private def lockOf(slug: String): java.nio.file.Path = first.dir.resolve(s"tenants/$slug/modules.lock")
+
+  /** Writes a brand's lock naming `modules` in order. */
+  private def lock(slug: String, modules: (String, String)*): Unit =
+    Files.writeString(Files.createDirectories(lockOf(slug).getParent).resolve("modules.lock"),
+      modules.map((m, v) => s""""$m":"$v"""").mkString("""{"modules":{""", ",", "}}"))
+
+  /** The brand's lock with `module` at `version`, every other entry kept. */
+  private def relock(slug: String, module: String, version: String): Unit =
+    val now = mapper.readTree(Files.readString(lockOf(slug))).path("modules").properties().iterator().asScala.toVector.map(e => e.getKey -> e.getValue.asText())
+    lock(slug, (if now.exists(_._1 == module) then now.map((m, v) => if m == module then m -> version else m -> v) else now :+ (module -> version))*)
+
+  /** The image tags the services of `module` run at in `project`. */
+  private def runningAt(cp: InMemoryControlPlane, project: String, module: String): Set[String] =
+    val names = manifestOf(module).services.map(_.name).toSet
+    cp.services(project).filter(s => names.contains(s.name)).flatMap(s => LockStatus.tag(s.image)).toSet
+
+  private def manifestOf(module: String): ModuleManifest =
+    ModuleManifest.load(root.resolve(s"modules/$module/module.json")).fold(rs => fail(rs.mkString), identity)
+
+  private def rewriteSettings(lines: Vector[String]): Unit =
+    Files.write(first.dir.resolve("casino/settings.env"), lines.asJava)
 
   private def tenantValues(cp: InMemoryControlPlane, project: String): Map[String, String] =
     cp.secretsBy.get(project).flatMap(_.get(BrandRender.TenantValues)).getOrElse(Map.empty)
 
   Given("an installation's directory holding the installation's settings, and the values and version lock of brand {string}") { (_: String) =>
-    root = Fixtures.applyRoot
+    root = Fixtures.released
     first = installation("America/Sao_Paulo")
     second = null
   }
@@ -157,4 +172,141 @@ class InstallationFeatures extends GherkinSuite("features/brands/installations.f
     // the installation's part of the values is dev-kind's, beside the modules
     assertEquals(applied.get("ingest-url"), Fixtures.devKind.get("INGEST_URL"))
     assert(local.services("goldvibe").nonEmpty)
+  }
+
+  // ── the version lock (T016 to T018) ───────────────────────────────────────
+
+  Given("the version lock of brand {string} names the module {string} at version {string} and the module {string} at version {string}") {
+    (slug: String, a: String, av: String, b: String, bv: String) => lock(slug, a -> av, b -> bv)
+  }
+
+  Then("brand {string} runs the module {string} at version {string} and the module {string} at version {string}") {
+    (slug: String, a: String, av: String, b: String, bv: String) =>
+      assertEquals(code, 0, out.lines.mkString("\n"))
+      assertEquals(runningAt(first.cp, slug, a), Set(av))
+      assertEquals(runningAt(first.cp, slug, b), Set(bv))
+  }
+
+  Then("the module {string} is applied before the module {string}") { (a: String, b: String) =>
+    val puts = first.cp.writes.drop(setUp).filter(_.startsWith(s"PUT /services/goldvibe/"))
+    def at(m: String) = manifestOf(m).services.map(s => puts.indexOf(s"PUT /services/goldvibe/${s.name}")).filter(_ >= 0)
+    assert(at(a).nonEmpty && at(b).nonEmpty, puts.mkString("\n"))
+    assert(at(a).max < at(b).min, puts.mkString("\n"))
+  }
+
+  /** Each brand applied from its own lock in the installation's directory, running `module` at `version`. */
+  private def runningFromLock(slugs: Vector[String], module: String, version: String): Unit =
+    slugs.foreach { slug =>
+      if slug != "goldvibe" then
+        Files.writeString(Files.createDirectories(first.dir.resolve(s"tenants/$slug")).resolve("values.json"), values("America/Sao_Paulo").replace("goldvibe", slug))
+      lock(slug, (if module == "core" then Vector("core" -> version) else Vector("core" -> "0.3.0", module -> version))*)
+      assertEquals(applyFrom(first, slug), 0, out.lines.mkString("\n"))
+    }
+
+  Given("brand {string} and brand {string} both running the module {string} at version {string}") { (a: String, b: String, module: String, version: String) =>
+    runningFromLock(Vector(a, b), module, version)
+  }
+
+  Given("the version lock of brand {string} changed to name the module {string} at version {string}") { (slug: String, module: String, version: String) =>
+    relock(slug, module, version)
+  }
+
+  Then("brand {string} runs the module {string} at version {string}") { (slug: String, module: String, version: String) =>
+    assertEquals(runningAt(first.cp, slug, module), Set(version), out.lines.mkString("\n"))
+  }
+
+  Given("brand {string} running the module {string} at version {string}") { (slug: String, module: String, version: String) =>
+    runningFromLock(Vector(slug), module, version)
+  }
+
+  Given("the version lock of brand {string} names the module {string} at version {string}") { (slug: String, module: String, version: String) =>
+    relock(slug, module, version)
+  }
+
+  When("the modules tool reads the status of brand {string} naming the installation's directory") { (slug: String) =>
+    run(first.cp, "status", slug, "--installation-dir", first.dir.toString)
+  }
+
+  Then("the module {string} is reported as differing, naming version {string} and version {string}") { (module: String, a: String, b: String) =>
+    assert(out.lines.contains(s"differs $module: running $a, locked $b"), out.lines.mkString("\n"))
+  }
+
+  Then("the status is refused") { () =>
+    assertEquals(code, 1, out.lines.mkString("\n"))
+  }
+
+  Given("the version lock of brand {string} names the module {string} at a version outside its dependency range of the module {string}") {
+    (slug: String, module: String, dependency: String) =>
+      // the release v0.5.0 of this suite's repository has casino needing core >=0.5.0 <1.0.0 (Fixtures.released)
+      lock(slug, dependency -> "0.3.0", module -> "0.5.0")
+  }
+
+  Then("the version lock is refused, naming the module {string} and the range") { (module: String) =>
+    assertEquals(code, 1, out.lines.mkString("\n"))
+    assert(out.lines.contains(s"refused ${lockOf("goldvibe")}: modules.$module: $module 0.5.0 needs core >=0.5.0 <1.0.0; the lock names core 0.3.0"),
+      out.lines.mkString("\n"))
+  }
+
+  Then("nothing is applied") { () =>
+    assertEquals(first.cp.writes.drop(setUp), Vector.empty)
+    assert(out.lines.contains("calls: 0"), out.lines.mkString("\n"))
+  }
+
+  Given("brand {string} running the module {string}") { (slug: String, module: String) =>
+    runningFromLock(Vector(slug), module, "0.3.0")
+  }
+
+  Given("the version lock of brand {string} names the module {string} only") { (slug: String, module: String) =>
+    lock(slug, module -> "0.3.0")
+  }
+
+  Then("the module {string} is reported as absent from the version lock") { (module: String) =>
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assert(out.lines.contains(s"note module $module is running and absent from the lock: not removed"), out.lines.mkString("\n"))
+    // reported before the first write of the apply
+    assert(out.lines.indexOf(s"note module $module is running and absent from the lock: not removed") < out.lines.indexWhere(_.startsWith("changed ")),
+      out.lines.mkString("\n"))
+  }
+
+  Then("the services of the module {string} still run at brand {string}") { (module: String, slug: String) =>
+    val names = manifestOf(module).services.map(_.name)
+    assertEquals(names.filterNot(n => first.cp.services(slug).exists(_.name == n)), Vector.empty)
+    assert(!first.cp.writes.exists(_.startsWith("DELETE")), first.cp.writes.mkString("\n"))
+  }
+
+  Given("the installation's settings name the vendor") { () =>
+    rewriteSettings(Settings :+ "VENDOR_URL=https://vendor.example.test")
+  }
+
+  When("the modules tool validates the values of brand {string} naming the installation's directory") { (slug: String) =>
+    run(first.cp, "validate", first.dir.resolve(s"tenants/$slug/values.json").toString, "--installation-dir", first.dir.toString)
+  }
+
+  Then("the version lock is refused, naming the vendor as where versions are decided") { () =>
+    assertEquals(code, 1, out.lines.mkString("\n"))
+    assert(out.lines.contains(s"refused ${lockOf("goldvibe")}: installation example has a vendor (https://vendor.example.test): the entitlement decides versions there"),
+      out.lines.mkString("\n"))
+  }
+
+  Given("an installation marked for tests") { () =>
+    rewriteSettings(Settings)
+  }
+
+  Given("an installation not marked for tests") { () =>
+    rewriteSettings(Settings.filterNot(_.startsWith("TEST_INSTALLATION=")))
+  }
+
+  Given("the version lock of brand {string} names the module {string} at a build of a test run") { (slug: String, module: String) =>
+    lock(slug, "core" -> "0.0.0-t7-2", module -> "0.0.0-t7-2")
+  }
+
+  Then("the version lock is admitted") { () =>
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assert(out.lines.contains(s"lock ${lockOf("goldvibe")}: core 0.0.0-t7-2, casino 0.0.0-t7-2"), out.lines.mkString("\n"))
+  }
+
+  Then("the version lock is refused, naming the build and the test mark") { () =>
+    assertEquals(code, 1, out.lines.mkString("\n"))
+    assert(out.lines.contains(s"refused ${lockOf("goldvibe")}: modules.core: '0.0.0-t7-2' is a build; only an installation marked for tests (TEST_INSTALLATION) runs builds"),
+      out.lines.mkString("\n"))
   }

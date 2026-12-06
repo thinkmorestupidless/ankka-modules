@@ -5,6 +5,7 @@ import com.github.plokhotnyuk.jsoniter_scala.core.readFromString
 import com.thinkmorestupidless.ankka.controlplane.api.{EnvVar, SecretKeyRef, ServiceDescriptor, ServiceSpec}
 import com.thinkmorestupidless.ankka.controlplane.api.Wire.descriptorCodec
 
+import java.nio.file.Files
 import scala.jdk.CollectionConverters.*
 
 /**
@@ -328,3 +329,52 @@ class RenderSuite extends munit.FunSuite:
     assertEquals(jsonDir, jsonLocal)
   }
 
+
+  // ── render from a version lock (spec 029 FR-011, T016) ──────────────────────
+
+  private def renderLocked(lock: String, env: Map[String, String] = Map.empty, cp: InMemoryControlPlane = InMemoryControlPlane(),
+      more: Seq[String] = Seq.empty): (java.nio.file.Path, Int, Vector[String]) =
+    val dir = Fixtures.installationDir(settings = Fixtures.exampleSettings :+ "TEST_INSTALLATION=true", locks = Map("goldvibe" -> lock))
+    val out = Output.Collected()
+    val code = Main.run(Main.parse(Seq("render", "goldvibe", "--installation-dir", dir.toString) ++ more), Fixtures.released, out, () => cp, env = env)
+    (dir, code, out.lines.toVector ++ out.errors)
+
+  test("render from a lock: its modules at its versions, the lock's line first, and no call") {
+    val cp = InMemoryControlPlane()
+    val (dir, code, lines) = renderLocked("""{"modules":{"core":"0.3.0","casino":"0.4.0"}}""", cp = cp)
+    assertEquals(code, 0, lines.mkString("\n"))
+    assertEquals(lines.head, s"lock ${dir.resolve("tenants/goldvibe/modules.lock")}: core 0.3.0, casino 0.4.0")
+    assertEquals(lines.filter(_.startsWith("module ")), Vector("module core 0.3.0", "module casino 0.4.0"))
+    assert(lines.filter(_.startsWith("  service ")).forall(l => l.contains(":0.3.0") || l.contains(":0.4.0")), lines.mkString("\n"))
+    assertEquals(cp.calls, Vector.empty)
+  }
+
+  test("render from a lock equals render of the same modules and versions given on the command line") {
+    val (dir, _, fromLock) = renderLocked("""{"modules":{"core":"0.0.0-t1-1","casino":"0.0.0-t1-1"}}""")
+    val out = Output.Collected()
+    Files.delete(dir.resolve("tenants/goldvibe/modules.lock"))
+    Main.run(Main.parse(Seq("render", "goldvibe", "--installation-dir", dir.toString, "--modules", "casino", "--version", "core=0.0.0-t1-1,casino=0.0.0-t1-1")),
+      Fixtures.released, out, () => InMemoryControlPlane(), env = Map.empty)
+    assertEquals(fromLock.tail, out.lines.toVector)
+  }
+
+  for flag <- Seq("--modules" -> "casino", "--version" -> "core=0.3.0", "--channel" -> "stable") do
+    test(s"render refuses ${flag._1} beside a lock") {
+      val (dir, code, lines) = renderLocked("""{"modules":{"core":"0.3.0"}}""", more = Seq(flag._1, flag._2))
+      assertEquals(code, 1)
+      assert(lines.contains(s"refused ${dir.resolve("tenants/goldvibe/modules.lock")}: a version lock decides the versions; --version, --channel and --modules are not taken beside it"),
+        lines.mkString("\n"))
+    }
+
+  test("render from a lock with a control plane named shows what would change, from the reads status makes") {
+    val cp = InMemoryControlPlane()
+    cp.createProject("goldvibe", "goldvibe", "eitheror")
+    val casino = modules.find(_.name == "casino").get.services.head
+    cp.apply("goldvibe", BrandRender.descriptor(casino, Set.empty, Map.empty, Some("0.3.0")))
+    val before = cp.calls.size
+    val (_, code, lines) = renderLocked("""{"modules":{"core":"0.3.0","casino":"0.4.0"}}""", env = Map("ANKKA_URL" -> "http://localhost:9000"), cp = cp)
+    assertEquals(code, 0, lines.mkString("\n"))
+    assertEquals(lines.dropWhile(!_.startsWith("against ")), Vector(
+      "against goldvibe: 2 would change", "  missing core: locked 0.3.0, not running", "  differs casino: running 0.3.0, locked 0.4.0"))
+    assertEquals(cp.calls.drop(before), Vector("GET /services/goldvibe"))
+  }

@@ -68,6 +68,13 @@ object LocalApply:
   def unbuilt(plan: BrandPlan, keys: Keys): Vector[(String, String)] =
     plan.inOrder.flatMap(m => m.services.map(_.name).filter(keys.notYetBuilt.contains).map(m.name -> _))
 
+  /**
+   * The modules with a service running in the project (`running`, by name) that `lock` does not name, in the
+   * manifests' order (spec 029 FR-009, research R5): applying from the lock reports each and removes none.
+   */
+  def unlocked(lock: Lock, manifests: Vector[ModuleManifest], running: Set[String]): Vector[String] =
+    manifests.filterNot(m => lock.modules.contains(m.name)).filter(_.services.exists(s => running.contains(s.name))).map(_.name)
+
   def run(plan: BrandPlan, values: Values, installation: Option[Installation], cp: ControlPlane, options: Options): ApplyResult =
     val changes = mutable.ArrayBuffer.empty[String]
     val notes   = mutable.ArrayBuffer.empty[String]

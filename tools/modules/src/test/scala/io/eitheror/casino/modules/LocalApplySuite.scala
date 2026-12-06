@@ -216,3 +216,54 @@ class LocalApplySuite extends munit.FunSuite:
     assertEquals(code, 0, out.lines.mkString("\n"))
     assert(cp.services("goldvibe").nonEmpty)
   }
+
+  // ── apply from a version lock (spec 029 FR-008, FR-009, T017) ───────────────
+
+  private def directory(lock: Option[String]): java.nio.file.Path =
+    Fixtures.installationDir(settings = Fixtures.exampleSettings :+ "TEST_INSTALLATION=true", locks = lock.map("goldvibe" -> _).toMap)
+
+  private def applyFrom(dir: java.nio.file.Path, cp: InMemoryControlPlane, more: String*): (Int, Output.Collected) =
+    val out  = Output.Collected()
+    val code = Main.run(Main.parse(Seq("apply", "goldvibe", "--installation-dir", dir.toString, "--allow-unbuilt") ++ more), Fixtures.released, out,
+      () => cp, Some(InMemoryRealms()), () => fail("no vendor in local mode"), Map.empty)
+    (code, out)
+
+  private def reported = InMemoryControlPlane(hasGrants = true, installationJson = Some("""{"platformVersion":"0.18.0"}"""))
+
+  test("apply on an installation's directory without a lock is refused naming the lock's path, before any call") {
+    val dir = directory(None)
+    val cp  = reported
+    val (code, out) = applyFrom(dir, cp)
+    assertEquals(code, 1)
+    assertEquals(out.lines.toVector, Vector(
+      s"refused no version lock for 'goldvibe' in ${dir.resolve("tenants/goldvibe/modules.lock")}: a brand on an installation's directory is applied from its lock",
+      "calls: 0"))
+    assertEquals(cp.calls, Vector.empty)
+  }
+
+  test("apply from a lock refuses --modules and --version beside it, before any call") {
+    val cp = reported
+    val (code, out) = applyFrom(directory(Some("""{"modules":{"core":"0.3.0"}}""")), cp, "--modules", "casino", "--version", "casino=0.3.0")
+    assertEquals(code, 1)
+    assert(out.lines.exists(_.endsWith("a version lock decides the versions; --version, --channel and --modules are not taken beside it")), out.lines.mkString("\n"))
+    assertEquals(cp.calls, Vector.empty)
+  }
+
+  test("apply from a lock applies exactly its modules at its versions and prints the lock's line") {
+    val cp = reported
+    cp.createProject("goldvibe", "goldvibe", "eitheror")
+    cp.setSecret("goldvibe", "tenant-values", Fixtures.CoreSecrets)
+    val (code, out) = applyFrom(directory(Some("""{"modules":{"core":"0.3.0"}}""")), cp)
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assert(out.lines.exists(_.startsWith("lock ") ), out.lines.mkString("\n"))
+    val core = ModuleManifest.validateTree(Fixtures.root, ModuleManifest.ContractView.fromTree(Fixtures.root))._1.find(_.name == "core").get
+    assertEquals(cp.services("goldvibe").map(_.name).toSet, core.services.map(_.name).toSet)
+    cp.services("goldvibe").foreach(s => assert(s.image.endsWith(":0.3.0"), s.image))
+  }
+
+  test("the modules running and absent from the lock, by the manifests' order") {
+    val ms = ModuleManifest.validateTree(Fixtures.root, ModuleManifest.ContractView.fromTree(Fixtures.root))._1
+    val lock = Lock.parse(java.nio.file.Path.of("modules.lock"), """{"modules":{"core":"0.3.0"}}""").toOption.get
+    val running = Set("players", "wallet") ++ ms.find(_.name == "engagement").get.services.map(_.name).take(1) ++ ms.find(_.name == "casino").get.services.map(_.name)
+    assertEquals(LocalApply.unlocked(lock, ms, running), Vector("casino", "engagement"))
+  }
