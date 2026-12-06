@@ -148,7 +148,7 @@ class RolesFeatures extends PlayersFeatures("roles.feature"):
   }
 
   When("an admin operator removes that permission from {string}") { (role: String) =>
-    reply = set(role, OperatorPermissions.All.toSet - "roles.change")
+    reply = set(role, OperatorPermissions.DefaultRoles(OperatorPermissions.Admin) - "roles.change")
   }
 
   Then("the change is refused, because nobody could change roles after it") { () =>
@@ -200,7 +200,7 @@ class RolesFeatures extends PlayersFeatures("roles.feature"):
   // ── platform_admin ──────────────────────────────────────────────────────────────────────────────
 
   Given("a brand whose roles were changed") { () =>
-    assertEquals(set(OperatorPermissions.Admin, OperatorPermissions.All.toSet - "report.compliance").status, 200)
+    assertEquals(set(OperatorPermissions.Admin, OperatorPermissions.DefaultRoles(OperatorPermissions.Admin) - "report.compliance").status, 200)
     assertEquals(set(OperatorPermissions.Support, Set.empty).status, 200)
     until("the roles changed")(r => r.get(OperatorPermissions.Support).contains(Set.empty))
   }

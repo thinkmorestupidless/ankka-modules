@@ -10,6 +10,7 @@ import io.eitheror.casino.players.clients.{Neighbour, Reply as NeighbourReply}
 import io.eitheror.casino.players.config.*
 import io.eitheror.casino.players.fraud.{DecideCase, FraudCaseEntity, FraudCaseStatus, FraudCasesView}
 import io.eitheror.casino.players.inbox.*
+import io.eitheror.casino.players.modules.{ModuleChanges, ModuleRecords}
 import io.eitheror.casino.players.player.*
 import io.eitheror.casino.players.reads.{ActivityCategory, ActivityView, WalletSummaryView}
 import io.eitheror.casino.players.realm.RealmRefusal
@@ -508,6 +509,18 @@ final class OperatorStatusRoutes(ctx: Ctx):
   def moduleRequest(p: Principal, text: String): Reply =
     val b = body(text)
     agent("POST", "/vendor/requests", Some(Json.obj("module" -> b.textOr("module", ""), "note" -> b.text("note").orNull, "by" -> p.subject)))
+
+  /**
+   * Spec 029 contracts/modules-route.md: the change recorded on the module's [[ModuleRecords]], whose
+   * publisher puts it on `platform.modules`; the actor is the operator signed in, never the body's.
+   */
+  def moduleChange(p: Principal, text: String): Reply =
+    ModuleChanges.read(text) match
+      case Left((field, message)) => refusal(400, "invalid_field", message, "field" -> field)
+      case Right(c) =>
+        components.forEventSourcedEntity(EntityId(c.module))
+          .call(ModuleRecords.record).invoke(ModuleRecords.Record(c.change, c.version, p.subject, now())): Unit
+        json(202, Json.obj())
 
   /** The agent's answer passed through; no answer within the bound is `503 agent unreachable`. */
   private def agent(method: String, path: String, payload: Option[JsonNode]): Reply =

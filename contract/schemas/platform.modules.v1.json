@@ -2,7 +2,7 @@
   "$id": "https://eitheror.io/schemas/casino/platform.modules.v1.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
-  "description": "The changes to a brand's modules on platform.modules, produced by the vendor's agent (spec 021 FR-011). A flat record, the vendor's shape: no body `type`; `ce-type` is the contract name.",
+  "description": "The changes to a brand's modules on platform.modules, produced by the vendor's agent, players (spec 021 FR-011). A flat record, the vendor's shape: no body `type`; `ce-type` is the contract name.",
   "properties": {
     "actor": {
       "type": "string"
@@ -12,7 +12,7 @@
       "type": "string"
     },
     "change": {
-      "enum": ["enabled", "disabled", "upgraded", "failed", "requested", "values-changed"],
+      "enum": ["enabled", "disabled", "upgraded", "failed", "requested", "values-changed", "applied", "moved"],
       "type": "string"
     },
     "channel": {

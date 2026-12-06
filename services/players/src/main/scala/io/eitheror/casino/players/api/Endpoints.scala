@@ -1,7 +1,7 @@
 package io.eitheror.casino.players.api
 
 import com.thinkmorestupidless.ankka.http.*
-import io.eitheror.casino.contract.access.Routes
+import io.eitheror.casino.contract.access.{OperatorPermissions, Routes}
 import io.eitheror.casino.players.PlayersRuntime
 
 import com.thinkmorestupidless.ankka.http.openapi.Description
@@ -379,6 +379,10 @@ final class ModulesEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/$
   }
   withAcl(may("modules.request")) {
     postBody("/requests") { (text: String) => OperatorStatusRoutes(ctx).moduleRequest(principal, text) }
+  }
+  // spec 029 R7: a module applied or moved from the brand's version lock, by the operator who applied it
+  withAcl(may(OperatorPermissions.ModulesRecord)) {
+    postBody("/changes") { (text: String) => OperatorStatusRoutes(ctx).moduleChange(principal, text) }
   }
 
 /** `/v1/casino/brands/<slug>/players`: the brand's services, each route naming its callers (spec 034 FR-011). */

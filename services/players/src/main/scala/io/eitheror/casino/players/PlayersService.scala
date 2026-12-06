@@ -71,6 +71,8 @@ object PlayersService:
     FraudCaseAudit.descriptor,
     RoleAudit.descriptor,
     RoleAssignmentAudit.descriptor,
+    io.eitheror.casino.players.modules.ModuleRecords.descriptor,
+    io.eitheror.casino.players.modules.ModuleChangesPublisher.descriptor,
     GameSessionAudit.descriptor,
     RgLimitsConsumer.descriptor,
     KycFactsConsumer.descriptor,
