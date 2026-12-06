@@ -364,6 +364,47 @@ fields readiness reads:
   `GET /installation` with `{"platformVersion":"0.18.0"}` by default, so the suites that apply need no
   fixture root; `Fixtures.applyRoot` and `withPlatform` are gone.
 
+## For spec 033
+
+Spec 033 (`specs/033-ephemeral-installation`, branch `033-ephemeral-installation`) was designed before
+029 was built and on the assumption that 029 admits only releases. What its plan must change now that 029
+is built (written 2026-12-06, T029; 033's files are not edited from here):
+
+- **`TEST_INSTALLATION` exists.** 029 FR-019 made it the one test mark (replacing `TRUST_TEST_ADDRESS`,
+  which `validate` now refuses) and lists it among the casino's settings (FR-016). 033's R9 and
+  `contracts/modules-tool.md` "Test installations" add nothing for it; `Installation.testMarked` is
+  built. 033 still owns refusing `TEST_INSTALLATION=true` beside `VENDOR_URL` (its contract), which 029
+  does not check: a lock on a vendor's installation is refused, but the settings line pair is not.
+- **Builds are admitted in a lock.** `0.0.0-t<run>-<attempt>` (both parts digits) is accepted in a brand's
+  and a shared project's lock only where the settings say `TEST_INSTALLATION=true`, reading the working
+  tree's manifests and retagging their images at the build (R3); elsewhere it is refused as
+  `modules.<m>: '<v>' is a build; only an installation marked for tests (TEST_INSTALLATION) runs builds`,
+  not 033's `not a release`. A dependency locked at a build is not compared with a range. 033's plan line
+  "`Lock.scala` 0.0.0-t<run> on a test installation" is done; `--image-repository` is not, and stays 033's.
+- **R13's settings names.** The shared manifests read `KEYCLOAK_ISSUER_BASE` (their `keycloak.issuerBase`
+  and every `KEYCLOAK_URL`), `PAYMENTS_OPERATOR_CONSOLE_URL`, `AFFILIATE_PORTAL_BASE_URL`,
+  `AFFILIATE_BACKOFFICE_BASE_URL`, `PROGRAMME_PUBLIC_URL`, `SIMULATOR_BRANDS` and `SIMULATOR_EXTERNAL_URL`
+  as `setting:` references. 033's R10 ("033 does this where 029 has not") is done; its `settings.env`
+  template must carry these seven lines with `{{BASE}}`, and `SIMULATOR_BRANDS` its brands' list (033
+  adds guyanabet there, not in the manifest).
+- **`ORGANIZATION` is required on a directory.** `Settings.check` refuses settings in an installation's
+  directory without it, and every project (a brand's slug, a shared project's name) is made in it;
+  `--organization` beside it must be equal. 033's template must state it (its project root's organisation).
+- **The settings state no platform fact.** The eight readiness facts and `PLATFORM_VERSION` are refused
+  in any settings file; readiness and the runtime check read `GET /installation` only. 033's R7 already
+  says so; its test installation's control plane must report `platformVersion` (ankka 0.18.0 does), or
+  every apply is refused.
+- **Applying from a lock signs a person in and records each module.** Before its first write, `apply`
+  from a lock signs the person in by device code through the operators' realm's client `casino-cli` and,
+  per module moved, posts to players' `modules/changes` with that token (R7); a refused record fails the
+  apply's exit. A CI run has no person to complete a device sign-in, so 033's `brands.sh` cannot apply
+  from a lock as built. 033 must decide how a run is signed in (for example a test operator signed in
+  with a grant only a test installation's realm admits) or whether a run's records are made at all;
+  029 offers no switch to skip them.
+- **Readiness on a test installation.** A real-money brand is refused there by the mark before any fact
+  is read (FR-019), so 033's "fails on facts as well as on R9's guard" holds only for the mark: no call
+  is made.
+
 ## Design finished
 
 2026-12-06: analyze reported nothing above LOW (second round). The first round's findings: one HIGH
