@@ -25,6 +25,9 @@ trait ModuleRecorder:
 
 object ModuleRecorder:
 
+  /** Keycloak's refusal of the device code when the operators' realm, or its `casino-cli`, is not there. */
+  val NoCliClient: String = s"the operators' realm has no ${Realm.CliClient} client"
+
   /** One module's change: `applied` when none of its services ran, `moved` from the version they ran. */
   final case class Record(module: String, change: String, from: Option[String], version: String):
     def line: String = s"recorded $module $change ${from.fold(version)(f => s"$f -> $version")} (platform.modules)"
@@ -95,8 +98,13 @@ final class DeviceRecorder(issuer: String, http: DeviceRecorder.Http, sleep: Lon
     for
       asked <- http(Request("POST", s"$issuer/protocol/openid-connect/auth/device",
                  Vector("Content-Type" -> "application/x-www-form-urlencoded"), s"client_id=${enc(Realm.CliClient)}&scope=openid"))
-      code  <- Either.cond(asked._1 == 200, mapper.readTree(asked._2),
-                 s"Keycloak refused ${Realm.CliClient}'s device code (${asked._1}): ${asked._2.take(200)}")
+      code  <- asked match
+                 case (200, text) =>
+                   Try(mapper.readTree(text)).toOption.filter(n => n != null && n.isObject).toRight(s"Keycloak answered 200 with no JSON: ${text.take(200)}")
+                 // Keycloak's answer when the realm, or the client in it, is not there
+                 case (404, _) => Left(ModuleRecorder.NoCliClient)
+                 case (401, text) if Try(mapper.readTree(text).path("error").asText()).toOption.contains("invalid_client") => Left(ModuleRecorder.NoCliClient)
+                 case (status, text) => Left(s"Keycloak refused ${Realm.CliClient}'s device code ($status): ${text.take(200)}")
       tokens <- {
         val user    = code.path("user_code").asText()
         val address = Option(code.path("verification_uri_complete").asText(null)).filter(_.nonEmpty).getOrElse(code.path("verification_uri").asText())
@@ -180,10 +188,11 @@ object DeviceRecorder:
 /**
  * A recorder held in memory for the tests: the person signed in at once (or refused with `signIn`), each record
  * kept with players' address, the token, and how many control plane writes came before it; a module in `refuse`
- * is refused with its text.
+ * is refused with its text. Given `realms`, the sign-in is refused as Keycloak's device endpoint refuses it when
+ * the operators' realm there holds no `casino-cli`.
  */
-final class InMemoryRecorder(writes: () => Int, refuse: Map[String, String] = Map.empty, signs: Either[String, Unit] = Right(()))
-    extends ModuleRecorder:
+final class InMemoryRecorder(writes: () => Int, refuse: Map[String, String] = Map.empty, signs: Either[String, Unit] = Right(()),
+    realms: Option[InMemoryRealms] = None) extends ModuleRecorder:
   import InMemoryRecorder.*
 
   private val signIns = mutable.ArrayBuffer.empty[Int]
@@ -194,7 +203,8 @@ final class InMemoryRecorder(writes: () => Int, refuse: Map[String, String] = Ma
   def recorded: Vector[Recorded] = records.toVector
 
   def signIn(out: Output): Either[String, ModuleRecorder.Session] =
-    signs.map { _ =>
+    val client = realms.forall(_.clients.contains(Realm.OperatorsRealm -> Realm.CliClient))
+    signs.flatMap(_ => Either.cond(client, (), ModuleRecorder.NoCliClient)).map { _ =>
       signIns += writes()
       new ModuleRecorder.Session:
         def record(players: String, slug: String, record: ModuleRecorder.Record): Either[String, Unit] =
@@ -211,5 +221,6 @@ object InMemoryRecorder:
 
   def apply(): InMemoryRecorder = new InMemoryRecorder(() => 0)
 
-  def apply(cp: InMemoryControlPlane, refuse: Map[String, String] = Map.empty, signIn: Either[String, Unit] = Right(())): InMemoryRecorder =
-    new InMemoryRecorder(() => cp.writes.size, refuse, signIn)
+  def apply(cp: InMemoryControlPlane, refuse: Map[String, String] = Map.empty, signIn: Either[String, Unit] = Right(()),
+      realms: Option[InMemoryRealms] = None): InMemoryRecorder =
+    new InMemoryRecorder(() => cp.writes.size, refuse, signIn, realms)

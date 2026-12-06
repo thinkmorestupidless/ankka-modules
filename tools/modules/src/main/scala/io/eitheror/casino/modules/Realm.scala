@@ -363,6 +363,18 @@ object Realm:
           differ.map((key, wanted) => s"realm $realm: $key set to ${wanted.asText()}")
 
   /**
+   * The operators' realm as [[ensure]] makes it: imported from `operators` when the installation lacks it (it then
+   * holds [[CliClient]]); else brought to [[SignInProtection]], and [[CliClient]] added or held to the device-code
+   * grant (spec 029 R7: the tool's own sign-in). `apply` from a lock calls it before the sign-in, since the realm
+   * step runs after the modules. One line per change.
+   */
+  def ensureOperators(admin: RealmAdmin, operators: String): Vector[String] =
+    if !admin.realmExists(OperatorsRealm) then
+      admin.importRealm(operators)
+      Vector(s"realm $OperatorsRealm created")
+    else protect(admin, OperatorsRealm) ++ ensureCli(admin, operators)
+
+  /**
    * Creates what is missing, and changes nothing that exists but for one thing: a realm that existed before
    * this run, `eitheror` or the brand's, is brought to [[SignInProtection]] ([[protect]]), so an installation's
    * realms follow the files the next time any brand's realm step runs (spec 034 FR-014). A realm created now
@@ -374,15 +386,9 @@ object Realm:
     val realm = s"casino-$slug"
     val role  = s"brand_$slug"
     val made = mutable.ArrayBuffer.empty[String]
-    val operatorsExisted = admin.realmExists(OperatorsRealm)
-    operators.foreach { json =>
-      if !operatorsExisted then
-        admin.importRealm(json)
-        made += s"realm $OperatorsRealm created"
-    }
-    if operatorsExisted then made ++= protect(admin, OperatorsRealm)
-    // spec 029 R7: the tool's own sign-in, in an operators' realm imported before it (one imported now holds it)
-    if operatorsExisted then operators.foreach(json => made ++= ensureCli(admin, json))
+    operators match
+      case Some(json) => made ++= ensureOperators(admin, json)
+      case None       => if admin.realmExists(OperatorsRealm) then made ++= protect(admin, OperatorsRealm)
     if !admin.realmExists(realm) then
       admin.importRealm(realmJson)
       made += s"realm $realm created"

@@ -65,6 +65,19 @@ class ModuleRecorderSuite extends munit.FunSuite:
       Some(s"Keycloak refused casino-cli's device code (401): {\"error\":\"unauthorized_client\"}"))
   }
 
+  test("a device code refused for want of casino-cli, or of the realm, says the operators' realm has no casino-cli client") {
+    val noClient = Scripted(Map(device -> Vector(401 -> """{"error":"invalid_client","error_description":"Invalid client or Invalid client credentials"}""")))
+    assertEquals(recorder(noClient).signIn(Output.Collected()).left.toOption, Some(ModuleRecorder.NoCliClient))
+    val noRealm = Scripted(Map(device -> Vector(404 -> """{"error":"Realm does not exist"}""")))
+    assertEquals(recorder(noRealm).signIn(Output.Collected()).left.toOption, Some(ModuleRecorder.NoCliClient))
+    assertEquals(ModuleRecorder.NoCliClient, "the operators' realm has no casino-cli client")
+  }
+
+  test("a device code answered 200 with no JSON is refused naming the answer, not thrown") {
+    val s = Scripted(Map(device -> Vector(200 -> "<html>proxy</html>")))
+    assertEquals(recorder(s).signIn(Output.Collected()).left.toOption, Some("Keycloak answered 200 with no JSON: <html>proxy</html>"))
+  }
+
   test("a record is the body of the route with the operator's token, and 202 is recorded; any other answer is refused naming it") {
     val s = Scripted(Map(device -> Vector(200 -> code), token -> Vector(200 -> tokens("at-1")),
       route -> Vector(202 -> "{}", 403 -> """{"error":"forbidden"}""")))

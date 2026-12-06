@@ -348,7 +348,7 @@ class LocalApplySuite extends munit.FunSuite:
     assertEquals(puts(cp.writes, casinoServices), Vector.empty, "casino's services are not written")
     assert(coreServices.forall(s => cp.services("goldvibe").exists(_.name == s)), "core, applied before it, stays")
     assert(!cp.writes.exists(w => w.startsWith("DELETE ") || w.contains("/hostnames/")), cp.writes.mkString("\n"))
-    assertEquals(realms.calls, Vector.empty, "no realm step")
+    assert(!realms.calls.exists(_.contains("casino-goldvibe")), s"no brand realm step: ${realms.calls}")
   }
 
   test("a refused first record of core (no players before it) fails the exit with core kept, and nothing after it runs") {
@@ -361,7 +361,7 @@ class LocalApplySuite extends munit.FunSuite:
     assert(coreServices.forall(s => cp.services("goldvibe").exists(_.name == s)), "core is kept")
     assertEquals(puts(cp.writes, casinoServices), Vector.empty, "casino is not written")
     assert(!cp.writes.exists(w => w.startsWith("DELETE ") || w.contains("/hostnames/")), cp.writes.mkString("\n"))
-    assertEquals(realms.calls, Vector.empty, "no realm step")
+    assert(!realms.calls.exists(_.contains("casino-goldvibe")), s"no brand realm step: ${realms.calls}")
   }
 
   test("an operator who cannot be signed in refuses the apply before any write") {
@@ -370,6 +370,44 @@ class LocalApplySuite extends munit.FunSuite:
     val (code, out) = applyRecorded(directory(Some("""{"modules":{"core":"0.3.0"}}""")), cp, InMemoryRecorder(cp, signIn = Left("the code expired")))
     assertEquals(code, 1)
     assert(out.lines.contains("refused the operator's sign-in: the code expired"), out.lines.mkString("\n"))
+    assertEquals(cp.writes.drop(before), Vector.empty)
+  }
+
+  test("a re-apply of a lock that changes nothing signs no one in and records nothing") {
+    val cp  = readyForCasino()
+    val dir = directory(Some("""{"modules":{"core":"0.3.0","casino":"0.3.0"}}"""))
+    assertEquals(applyRecorded(dir, cp, InMemoryRecorder(cp))._1, 0)
+    val recorder = InMemoryRecorder(cp)
+    val (code, out) = applyRecorded(dir, cp, recorder)
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assertEquals((recorder.signedInAfter, recorder.recorded), (Vector.empty, Vector.empty))
+    assert(!out.lines.exists(_.contains("sign")), out.lines.mkString("\n"))
+  }
+
+  test("from a lock, with a Keycloak administrator, the operators' realm and casino-cli are made before the sign-in") {
+    val cp       = readyForCasino()
+    val before   = cp.writes.size
+    val realms   = InMemoryRealms()
+    // the recorder signs in only where the realm holds casino-cli, as Keycloak's device endpoint does
+    val recorder = InMemoryRecorder(cp, realms = Some(realms))
+    val (code, out) = applyRecordedWith(directory(Some("""{"modules":{"core":"0.3.0"}}""")), cp, recorder, realms)
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assertEquals(recorder.signedInAfter, Vector(before), "signed in once, before the first write")
+    assert(realms.clients.contains(Realm.OperatorsRealm -> Realm.CliClient))
+    val made = out.lines.indexOf(s"changed realm ${Realm.OperatorsRealm} created")
+    assert(made >= 0 && made < out.lines.indexWhere(_.startsWith("recorded ")), out.lines.mkString("\n"))
+  }
+
+  test("from a lock, with no Keycloak administrator and no casino-cli in the realm, the apply is refused before any write") {
+    val cp       = readyForCasino()
+    val before   = cp.writes.size
+    val recorder = InMemoryRecorder(cp, realms = Some(InMemoryRealms()))
+    val out      = Output.Collected()
+    val code = Main.run(Main.parse(Seq("apply", "goldvibe", "--installation-dir", directory(Some("""{"modules":{"core":"0.3.0"}}""")).toString,
+      "--allow-unbuilt")), Fixtures.released, out, () => cp, None, () => fail("no vendor in local mode"), Map.empty, Some(recorder))
+    assertEquals(code, 1, out.lines.mkString("\n"))
+    assert(out.lines.contains("refused the operator's sign-in: the operators' realm has no casino-cli client; run realm goldvibe first"),
+      out.lines.mkString("\n"))
     assertEquals(cp.writes.drop(before), Vector.empty)
   }
 

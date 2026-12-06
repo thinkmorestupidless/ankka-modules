@@ -55,7 +55,19 @@ found before the first call, one line each.
 - **The person's sign-in** (spec 029 research R7): `apply` from a version lock signs the person in by
   device code at the casino's Keycloak (`CASINO_KEYCLOAK_URL`, else the values' issuer base), operators'
   realm, public client `casino-cli`; it prints the address and the code and waits. The token is kept in
-  memory for the run and refreshed there; nothing is written to disk.
+  memory for the run and refreshed there; nothing is written to disk. Only a lock that changes a module
+  signs anyone in: a re-apply that records nothing asks for no sign-in. Before the sign-in, with a Keycloak
+  administrator (above), `apply` makes the operators' realm and `casino-cli` as the realm step does
+  (`changed realm eitheror created`, `changed client casino-cli added …`), since the realm step itself runs
+  after the modules. Without one, a realm lacking `casino-cli` is refused before any write: `refused the
+  operator's sign-in: the operators' realm has no casino-cli client; run realm <slug> first`.
+- **Who signs in**: a person in the operators' realm (`eitheror`) holding `platform_admin`, the only role
+  carrying `modules.record`. No step of this tool creates that person: the realm file holds no user, and
+  the backoffice invites operators only for an operator already signed in. On a new installation, the
+  first one is made once, out of band, by the Keycloak administrator, in the `eitheror` realm after the
+  realm exists (`realm <slug>`, or the first `apply`, which makes it and then waits at the sign-in);
+  `local/guyanabet/operator-token.sh` does it for the local installation. Every later operator is invited
+  from the backoffice as today.
 - **players**: before writing each module's services, `apply` from a lock posts the change to the
   brand's `POST /v1/casino/brands/<slug>/modules/changes` as the signed-in person (permission
   `modules.record`, held by `platform_admin` alone), which publishes it on `platform.modules`. Core

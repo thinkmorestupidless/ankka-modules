@@ -268,26 +268,37 @@ object Main:
             LocalApply.unlocked(l, tree, cp.services(plan.project).map(_.name).toSet)
               .foreach(m => out.line(s"note module $m is running and absent from the lock: not removed"))
           }
-          // spec 029 R7: from a lock, the person signed in by device code before the first write; what the lock
-          // changes read now, before anything moves
-          val recording = lock.map { l =>
-            val records = ModuleRecorder.records(l, tree, cp.services(plan.project))
-            recorder.getOrElse(ModuleRecorder.fromEnvironment(v.issuerBase, env)).signIn(out).map(ModuleRecorder.recording(_, records, v.slug))
-          }
+          val admin = realms.orElse(KeycloakAdmin.fromEnvironment(v.issuerBase, env).toOption)
+          // spec 029 R7: from a lock that changes something, the person signed in by device code before the first
+          // write, in an operators' realm made ready first (the realm step runs after the modules); what the lock
+          // changes read now, before anything moves. A lock that changes nothing records nothing and signs no one in.
+          val records = lock.map(l => ModuleRecorder.records(l, tree, cp.services(plan.project))).filter(_.nonEmpty)
+          val early: Either[String, Vector[String]] = records.fold(Right(Vector.empty))(_ =>
+            admin.fold(Right(Vector.empty))(a =>
+              try Right(Realm.ensureOperators(a, Realm.operators(root)))
+              catch
+                case e: ControlPlaneError   => Left(s"realm ${Realm.OperatorsRealm}: ${e.message}")
+                case e: java.io.IOException => Left(s"realm ${Realm.OperatorsRealm}: Keycloak could not be reached: ${e.getMessage}")))
+          early.foreach(_.foreach(c => out.line(s"changed $c")))
+          val recording: Either[String, Option[(ControlPlane, String, String) => Option[Either[String, String]]]] =
+            early.flatMap(_ => records.fold(Right(None)) { rs =>
+              recorder.getOrElse(ModuleRecorder.fromEnvironment(v.issuerBase, env)).signIn(out)
+                .map(s => Some(ModuleRecorder.recording(s, rs, v.slug)))
+                .left.map(why => if why == ModuleRecorder.NoCliClient then s"$why; run realm ${v.slug} first" else why)
+            })
           recording match
-            case Some(Left(why)) =>
+            case Left(why) =>
               out.line(s"refused the operator's sign-in: $why")
               return 1
             case _ => ()
-          val admin = realms.orElse(KeycloakAdmin.fromEnvironment(v.issuerBase).toOption)
           val realm = admin.map(a => a -> (() => Realm.withPlayers(Realm.render(Realm.template(root), v.slug, BrandCommands.frontend(v, Some(inst))),
             BrandCommands.playersUrl(v, Some(inst)), supplied.getOrElse(s"${v.slug}-players", Map.empty))))
           val result = LocalApply.run(plan, v, Some(inst), cp, LocalApply.Options(organization, realm, () => Some(Realm.operators(root)), unwaited = unbuilt,
-            backoffice = BrandCommands.backoffice(v, supplied), record = recording.flatMap(_.toOption).getOrElse((_, _, _) => None)))
+            backoffice = BrandCommands.backoffice(v, supplied), record = recording.toOption.flatten.getOrElse((_, _, _) => None)))
           result.changes.foreach(c => out.line(s"changed $c"))
           result.notes.foreach(n => out.line(s"note $n"))
           result.records.foreach(out.line)
-          out.line(s"changes: ${result.changes.size}")
+          out.line(s"changes: ${early.fold(_ => 0, _.size) + result.changes.size}")
           result.failure match
             case Some(f) => out.line(s"failed $f"); 1
             case None    => if result.unrecorded then 1 else 0
