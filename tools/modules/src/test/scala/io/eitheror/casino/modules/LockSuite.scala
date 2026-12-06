@@ -209,6 +209,18 @@ class LockSuite extends munit.FunSuite:
     assert(!releases.exists("0.7.0"))
   }
 
+  test("git's scratch file not made, or its output not read, is a refusal naming the tag, not a thrown exception") {
+    val noScratch = Lock.GitReleases(root, scratch = () => throw java.io.IOException("No space left on device"))
+    noScratch.manifest("core", "0.3.0") match
+      case Left(Lock.Missing.Failed(why)) => assert(why.contains("refs/tags/v0.3.0") && why.contains("No space left on device"), why)
+      case other                          => fail(s"not refused: $other")
+    assert(!noScratch.exists("0.3.0"))
+    val unread = Lock.GitReleases(root, stdout = _ => throw java.io.UncheckedIOException(java.io.IOException("Stream closed")))
+    unread.manifest("core", "0.3.0") match
+      case Left(Lock.Missing.Failed(why)) => assert(why.contains("refs/tags/v0.3.0") && why.contains("Stream closed"), why)
+      case other                          => fail(s"not refused: $other")
+  }
+
   // ── a dependency's range (research R4) ─────────────────────────────────────
 
   test("a range is space-separated bounds, each of >=, >, <= or <") {

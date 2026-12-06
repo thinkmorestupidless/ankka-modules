@@ -132,25 +132,31 @@ object Lock:
    * The repository's git tags, asked for as `refs/tags/v<version>` so a branch of that name is never read as a
    * release (research, T002): `git -C <root> show refs/tags/v<version>:modules/<module>/module.json`.
    */
-  final class GitReleases(root: Path) extends Releases:
+  final class GitReleases(root: Path, scratch: () => Path = () => Files.createTempFile("casino-git-", ".err"),
+      stdout: java.io.InputStream => String = in => String(in.readAllBytes())) extends Releases:
     /**
      * One git command: its exit, stdout and stderr. Git speaks English here (`LC_ALL=C`), since its refusals are
      * read by their words; stderr goes to a file, so neither stream fills while the other is read; and the
-     * command is bounded, killed after [[GitReleases.Within]].
+     * command is bounded, killed after [[GitReleases.Within]]. Git not run, or its output not read, is an answer
+     * with its reason, so the caller refuses naming the tag, never a stack trace.
      */
     private def git(args: String*): (Int, String, String) =
-      val errors = Files.createTempFile("casino-git-", ".err")
+      var errors: Option[Path] = None
       try
-        val pb = ProcessBuilder((Seq("git", "-C", root.toString) ++ args).asJava).redirectError(errors.toFile)
+        errors = Some(scratch())
+        val pb = ProcessBuilder((Seq("git", "-C", root.toString) ++ args).asJava).redirectError(errors.get.toFile)
         pb.environment().put("LC_ALL", "C")
         val p   = pb.start()
-        val out = java.util.concurrent.CompletableFuture.supplyAsync(() => String(p.getInputStream.readAllBytes()))
+        val out = java.util.concurrent.CompletableFuture.supplyAsync(() => stdout(p.getInputStream))
         if !p.waitFor(GitReleases.Within.toSeconds, java.util.concurrent.TimeUnit.SECONDS) then
           p.destroyForcibly()
           (-1, "", s"git ${args.headOption.getOrElse("")} did not finish within ${GitReleases.Within.toSeconds}s")
-        else (p.exitValue(), out.get(), Files.readString(errors))
-      catch case e: java.io.IOException => (-1, "", s"git cannot be run: ${e.getMessage}")
-      finally Files.deleteIfExists(errors): Unit
+        else (p.exitValue(), out.get(), Files.readString(errors.get))
+      catch
+        case e: java.io.IOException => (-1, "", s"git cannot be run: ${e.getMessage}")
+        case e: java.util.concurrent.ExecutionException =>
+          (-1, "", s"git's output could not be read: ${Option(e.getCause).fold(e.getMessage)(_.getMessage)}")
+      finally errors.foreach(Files.deleteIfExists(_))
 
     def manifest(module: String, version: String): Either[Missing, String] =
       git("show", s"refs/tags/v$version:modules/$module/module.json") match
