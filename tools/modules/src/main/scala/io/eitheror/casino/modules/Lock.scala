@@ -92,16 +92,22 @@ object Lock:
     Try(mapper.readTree(text)).toEither.left.map(e => Vector(s"a version lock is not JSON: ${e.getMessage.linesIterator.next()}")).flatMap {
       case node: ObjectNode =>
         val schema = if node.has("modules") then brandForm else sharedForm
+        def notVersion(at: String, text: String) = s"$at: '$text' is not a version: <major>.<minor>.<patch>, or a build 0.0.0-t<run>-<attempt>"
         val messages = schema.validate(node).asScala.toVector.map { m =>
           val at = m.getInstanceLocation.toString.stripPrefix("$").stripPrefix(".")
-          if m.getType == "pattern" then s"$at: '${m.getInstanceNode.asText()}' is not a version: <major>.<minor>.<patch>, or a build 0.0.0-t<run>-<attempt>"
+          if m.getType == "pattern" then notVersion(at, m.getInstanceNode.asText())
           else if at.isEmpty then m.getMessage.stripPrefix("$: ")
           else s"$at: ${m.getMessage.stripPrefix(s"${m.getInstanceLocation}: ")}"
         }.distinct
+        // the schema's build form admits a run or an attempt too long to hold: refused as the schema's form is
+        def version(at: String, text: String): Either[String, Version] = Version.parse(text).toRight(notVersion(at, text))
         if messages.nonEmpty then Left(messages)
         else if node.has("modules") then
-          Right(Lock(path, Entries.Brand(ListMap.from(node.get("modules").properties().iterator().asScala.map(e => e.getKey -> Version.parse(e.getValue.asText()).get)))))
-        else Right(Lock(path, Entries.Shared(Version.parse(node.get("version").asText()).get)))
+          val read = node.get("modules").properties().iterator().asScala.toVector.map(e => e.getKey -> version(s"modules.${e.getKey}", e.getValue.asText()))
+          val refused = read.collect { case (_, Left(r)) => r }
+          if refused.nonEmpty then Left(refused)
+          else Right(Lock(path, Entries.Brand(ListMap.from(read.collect { case (m, Right(v)) => m -> v }))))
+        else version("version", node.get("version").asText()).left.map(Vector(_)).map(v => Lock(path, Entries.Shared(v)))
       case _ => Left(Vector("a version lock is a JSON object"))
     }
 
@@ -127,13 +133,24 @@ object Lock:
    * release (research, T002): `git -C <root> show refs/tags/v<version>:modules/<module>/module.json`.
    */
   final class GitReleases(root: Path) extends Releases:
+    /**
+     * One git command: its exit, stdout and stderr. Git speaks English here (`LC_ALL=C`), since its refusals are
+     * read by their words; stderr goes to a file, so neither stream fills while the other is read; and the
+     * command is bounded, killed after [[GitReleases.Within]].
+     */
     private def git(args: String*): (Int, String, String) =
+      val errors = Files.createTempFile("casino-git-", ".err")
       try
-        val p    = ProcessBuilder((Seq("git", "-C", root.toString) ++ args).asJava).start()
-        val out  = String(p.getInputStream.readAllBytes())
-        val err  = String(p.getErrorStream.readAllBytes())
-        (p.waitFor(), out, err)
+        val pb = ProcessBuilder((Seq("git", "-C", root.toString) ++ args).asJava).redirectError(errors.toFile)
+        pb.environment().put("LC_ALL", "C")
+        val p   = pb.start()
+        val out = java.util.concurrent.CompletableFuture.supplyAsync(() => String(p.getInputStream.readAllBytes()))
+        if !p.waitFor(GitReleases.Within.toSeconds, java.util.concurrent.TimeUnit.SECONDS) then
+          p.destroyForcibly()
+          (-1, "", s"git ${args.headOption.getOrElse("")} did not finish within ${GitReleases.Within.toSeconds}s")
+        else (p.exitValue(), out.get(), Files.readString(errors))
       catch case e: java.io.IOException => (-1, "", s"git cannot be run: ${e.getMessage}")
+      finally Files.deleteIfExists(errors): Unit
 
     def manifest(module: String, version: String): Either[Missing, String] =
       git("show", s"refs/tags/v$version:modules/$module/module.json") match
@@ -144,6 +161,10 @@ object Lock:
         case (code, _, err)                             => Left(Missing.Failed(s"git show refs/tags/v$version: exit $code: ${err.trim}"))
 
     def exists(version: String): Boolean = git("rev-parse", "--verify", "--quiet", s"refs/tags/v$version")._1 == 0
+
+  object GitReleases:
+    /** The longest one git command is waited for. */
+    val Within: java.time.Duration = java.time.Duration.ofSeconds(30)
 
   // ── a dependency's range (research R4) ─────────────────────────────────────
 

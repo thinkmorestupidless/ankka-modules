@@ -86,6 +86,13 @@ class LockSuite extends munit.FunSuite:
     assert(Lock.parse(path, """{"modules":{"core":"0.3.0"},"channel":"stable"}""").left.exists(_.exists(_.contains("channel"))))
   }
 
+  test("a build whose run or attempt is too long to hold is refused naming the entry, as the schema's form is") {
+    assertEquals(Lock.parse(path, """{"modules":{"core":"0.3.0","casino":"0.0.0-t99999999999999999999-1"}}"""),
+      Left(Vector("modules.casino: '0.0.0-t99999999999999999999-1' is not a version: <major>.<minor>.<patch>, or a build 0.0.0-t<run>-<attempt>")))
+    assertEquals(Lock.parse(path, """{"version":"0.0.0-t1-99999999999"}"""),
+      Left(Vector("version: '0.0.0-t1-99999999999' is not a version: <major>.<minor>.<patch>, or a build 0.0.0-t<run>-<attempt>")))
+  }
+
   test("a brand's lock without core is read, so the check refuses it in its order with the contract's words") {
     assert(Lock.parse(path, """{"modules":{"casino":"0.3.0"}}""").isRight)
   }
