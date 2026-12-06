@@ -87,13 +87,24 @@ class RegistrationSuite extends munit.FunSuite with LogCapturing with io.eithero
 
   test("the caller's network address and its country kept as personal data; the player's own country unchanged") {
     kit.geo.countries.put("203.0.113.41", "ZA")
+    // spec 034 FR-012: the last entry is the one the platform's edge added
     val r = kit.json("POST", kit.playerPath("/register"), Json.obj("email" -> address, "password" -> "Passw0rd!", "currency" -> "EUR",
-      "country" -> "GB"), kit.asVisitor :+ ("X-Forwarded-For" -> "203.0.113.41, 10.0.0.1"))
+      "country" -> "GB"), kit.asVisitor :+ ("X-Forwarded-For" -> "10.0.0.1, 203.0.113.41"))
     assertEquals(r.status, 201, r.text)
     val p = player(r.str("playerId"))
     assertEquals((p.registration.networkAddress.map(_.reveal), p.registration.networkCountry), (Some("203.0.113.41"), Some("ZA")))
     assertEquals(p.profile.get("country"), Some("GB"))
     assertEquals(registered(p.playerId).country, Some("GB"))
+  }
+
+  test("spec 034 FR-012: a registration through the gateway forwarded from an allowed country's address, then the edge's, is judged by the edge's") {
+    kit.geo.countries.put("81.2.69.145", "GB")
+    kit.geo.countries.put("196.25.255.7", "ZA")
+    val r = kit.json("POST", kit.playerPath("/register"), Json.obj("email" -> address, "password" -> "Passw0rd!", "currency" -> "EUR"),
+      kit.asVisitor ++ Seq("X-Forwarded-For" -> "81.2.69.145, 196.25.255.7", "X-Real-IP" -> "81.2.69.145"))
+    assertEquals(r.status, 201, r.text)
+    val p = player(r.str("playerId"))
+    assertEquals((p.registration.networkAddress.map(_.reveal), p.registration.networkCountry), (Some("196.25.255.7"), Some("ZA")))
   }
 
   test("the verification link: 200 and active, the realm verified; again 200 and nothing changes; past 24 hours 400") {

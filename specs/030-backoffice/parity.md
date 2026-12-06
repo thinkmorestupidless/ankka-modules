@@ -99,7 +99,8 @@ or *moved*. The two rows once marked *decide* were settled on 2026-11-15: both k
 | Capability | Owner | Status |
 |---|---|---|
 | Identity queue (documents awaiting, pending, ready for final review, verified, rejected) | kyc `queue` | changed: first-in first-out, place kept |
-| Documents: view, approve, reject with reason, move to review | kyc `documents`, `views`, `reviews` | changed: served only to admitted operators (FR-031) |
+| Documents: view, approve, reject with reason | kyc `documents`, `views`, `reviews` | changed: served only to admitted operators (FR-031) |
+| Documents: move to review | — (`kyc` has no such route or status: a review is approved or rejected) | dropped: not carried, as the original's `kyc` has no such route or status (amended by spec 034, 2026-12-05: listed as kept in error; left for the KYC drift spec) |
 | Verification mode, status, required documents, override, source of funds, dismiss a flag | kyc | kept |
 | KYC policy and licence profile | kyc `policy` | kept |
 | Limits set and removed, with pending change | responsible-gambling `limits` | kept |

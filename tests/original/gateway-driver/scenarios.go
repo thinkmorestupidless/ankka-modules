@@ -29,6 +29,21 @@ func (d Def) Scenario() string {
 var NotDriven = map[string]string{
 	"no credential value and no personal data of a player appears in what is logged or traced": "" +
 		"a property of the gateway's logs and traces, which a recording of its answers does not hold",
+	// spec 034: the original changed Gigadat's webhook in d31dcc46d (#852), after the recorded pin
+	// (01371a54); these are recorded from the original at 3eac7e33a or later (tests/port/README.md,
+	// *To retake at 3eac7e33a*) and held by the gateway's bound features until then.
+	"a webhook naming its reference under either name the payment provider uses finds its provider session (transaction)": "" +
+		"spec 034 R3: the original reads Gigadat's `transaction` from d31dcc46d on; at the recorded pin it reads `transactionId` alone, so this is recorded at 3eac7e33a",
+	"a webhook naming its reference under either name the payment provider uses finds its provider session (transactionId)": "" +
+		"spec 034 R3: the fallback the original adds in d31dcc46d; the Gigadat recordings at the recorded pin name `transactionId` under their own scenarios, and this row is recorded with its `transaction` row at 3eac7e33a",
+	"a webhook from outside a payment provider's configured source addresses is refused so that it is sent again, and moves nothing": "" +
+		"spec 034 R4: the original checks a Gigadat webhook's source from d31dcc46d on (GIGADAT_WEBHOOK_SOURCE_IPS); at the recorded pin it checks none, so this is recorded at 3eac7e33a with a sender outside the list",
+	"a webhook from inside a payment provider's configured source addresses is applied": "" +
+		"spec 034 R4: the original checks a Gigadat webhook's source from d31dcc46d on; at the recorded pin it has no list to be inside, so this is recorded at 3eac7e33a",
+	"a webhook of a payment provider with no source addresses configured is admitted from any address": "" +
+		"spec 034 R4: the setting is the original's from d31dcc46d on; at the recorded pin there is no setting to leave empty, so this is recorded at 3eac7e33a",
+	"a webhook naming a withdrawal payment's reference as transaction tells the brand its outcome once": "" +
+		"spec 034 R3: the original reads a payout's `transaction` from d31dcc46d on; at the recorded pin it reads `transactionId` alone, so this is recorded at 3eac7e33a",
 }
 
 // Scenarios is every scenario, in the features' order.

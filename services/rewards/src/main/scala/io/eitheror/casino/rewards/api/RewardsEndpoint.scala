@@ -27,8 +27,8 @@ import io.eitheror.casino.contract.http.Json as JsonBody
 final class RewardsEndpoint(ctx: Ctx, bags: io.eitheror.casino.contract.access.RoleBags) extends HttpEndpoint(s"/v1/casino/brands/${ctx.slug}/rewards"):
   val acl: Acl = Routes.player(ctx.slug, ctx.authenticate())
 
-  // spec 030 RW3 (F): the views' freshness, for an operator who may read the rewards, or for the project's services
-  withAcl(Acl.anyOf(Routes.operatorMay(ctx.slug, "reward.read", bags, ctx.authenticate()), Routes.service())) {
+  // spec 030 RW3 (F): the views' freshness, for an operator who may read the rewards; no service reads it (spec 034 D7)
+  withAcl(Routes.operatorMay(ctx.slug, "reward.read", bags, ctx.authenticate())) {
     get("/status") { () =>
       io.eitheror.casino.rewards.freshness.Freshness.answer(io.eitheror.casino.rewards.freshness.Freshness.of(ctx.components))
     }

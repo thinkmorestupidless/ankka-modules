@@ -21,6 +21,22 @@ for a cloud); this directory holds what sits beside it.
   vendor. An overlay without it (dev-kind today) is local: the tool plays the agent. `ANKKA_VENDOR_URL` in
   the environment has the same effect for one shell. Neither overlay sets it yet; the gke overlay gains
   it when the vendor serves eitheror's GKE installation.
+- `TRUST_TEST_ADDRESS=true` marks an installation for tests (spec 034 FR-012; dev-kind only). The modules
+  tool derives it to the key `casino-trust-test-address`, which `players` reads as
+  `CASINO_TRUST_TEST_IP_HEADER`: there a caller's `x-test-ip` header is taken as its address, so suites and
+  scenarios can play a player from anywhere. Two locks keep it from real money: the tool refuses a real-money
+  brand on an installation marked for tests, naming the test address, and `players` refuses to start with it
+  and `CASINO_REAL_MONEY` both true. Unset or anything but `true` is not marked.
+- `GIGADAT_WEBHOOK_SOURCE_IPS` is the list of addresses Gigadat's webhook is sent from (spec 034 FR-013):
+  comma-separated CIDRs or bare addresses, IPv4 or IPv6, read by psp-gateway through
+  `setting:GIGADAT_WEBHOOK_SOURCE_IPS` in `shared/payments/manifest.json`. Gigadat signs nothing, so its
+  webhook from any other address (the last `X-Forwarded-For` entry, the one ankka's edge appends) is
+  answered `403 forbidden` and Gigadat sends it again. Empty turns the check off, with one warning at start;
+  malformed stops the gateway starting. Both overlays leave it empty. The modules tool refuses a real-money
+  brand on an installation that sets `GIGADAT_BASE_URL` and leaves the list empty or malformed, naming the
+  payment provider's source addresses; the vendor's agent does not run this check, so a real-money brand is
+  applied with the tool until it does. Before setting it on gke, confirm what the edge's last entry is there
+  (spec 034 quickstart §5).
 
 `overlays/dev-kind` routes the casino's Keycloak through ankka's gateway at `auth-casino.<base>` (the
 gke overlay needs the same for its own hostname, and `KEYCLOAK_JWKS_BASE`; not yet written). Keycloak's issuer is the

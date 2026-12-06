@@ -447,6 +447,42 @@
               "string",
               "null"
             ]
+          },
+          "abandonedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supersededStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supersededFailureCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supersededFailureReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "credit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creditReason": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [

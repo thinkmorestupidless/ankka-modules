@@ -17,7 +17,7 @@ amount: the invoice, or an underpayment's valuation), `terminal`, `psp`, `scheme
 | `200` balances, `txnId`, `depositOrdinal`, `turnoverRequired`, `depositSums` | records `credited`; acknowledges the gateway |
 | `503 OUTCOME_PENDING`, any other 5xx, a timeout, a failed connection | `credit-wait`, then again (1 s doubling to 30 s, without bound) |
 | `404 WALLET_NOT_FOUND`, `400 CURRENCY_MISMATCH` | final: records the refusal; stops; the payment is listed as uncredited |
-| `403 EXCLUDED`, `403 COOLING_OFF` (`endsAt`), `409 OVER_LIMIT` (`period`, `limit`, `used`, `remaining`) | final: records the refusal with its details (spec 010 FR-013); stops; shown to the player in their currency |
+| `403 EXCLUDED`, `403 COOLING_OFF` (`endsAt`), `409 OVER_LIMIT` (`period`, `limit`, `used`, `remaining`) | final: records the refusal with its details (spec 010 FR-013); stops; shown to the player in their currency. `409 OVER_LIMIT` only on a brand that refuses a deposit captured over a limit; otherwise the wallet answers `200` (amended by spec 034, 2026-12-05) |
 | `503 RG_UNAVAILABLE` | retry as a 5xx (the wallet's workflow answers the repeat) |
 
 A repeat under the same `paymentId` is the same deposit at the wallet (spec 002 R17): a lost answer

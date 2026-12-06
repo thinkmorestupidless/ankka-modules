@@ -2,6 +2,7 @@ package io.eitheror.casino.modules
 
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 
+
 /**
  * Whether an installation may hold a brand that takes real money (spec 001 FR-035 to FR-038, FR-040),
  * read as spec 021 R6 has it: the core manifest's `requires[]`, evaluated over the vendor's installation
@@ -116,8 +117,45 @@ object Readiness:
     ("FR-038", "the copies of its facts", "broker.")
   )
 
-  /** The core's real-money requirement as spec 001's four conditions, from the overlay's settings. */
-  def conditions(installation: Installation): Vector[Condition] = conditions(fromOverlay(installation))
+  /**
+   * The core's real-money requirement as spec 001's four conditions, from the overlay's settings, and the
+   * conditions only the installation's own settings show ([[settingConditions]]).
+   */
+  def conditions(installation: Installation): Vector[Condition] = conditions(fromOverlay(installation)) ++ settingConditions(installation)
+
+  /** The four conditions from `facts`, and those of the installation's own settings when one is named. */
+  def conditions(facts: Facts, installation: Option[Installation]): Vector[Condition] =
+    conditions(facts) ++ installation.toVector.flatMap(settingConditions)
+
+  val SourceAddresses = "the payment provider's source addresses"
+  val TestAddress     = "the test address"
+
+  /**
+   * Two conditions of spec 034 that no installation fact reports and the vendor's agent does not run
+   * (research R4, R12), read from the overlay's settings, so a real-money brand is applied with the tool:
+   *
+   *  - FR-013: Gigadat signs nothing, so its webhook is admitted by its sender's address. Gigadat is
+   *    enabled when `GIGADAT_BASE_URL` is set (the tool cannot see terminals, and none works without
+   *    it); then `GIGADAT_WEBHOOK_SOURCE_IPS` must name at least one address and parse.
+   *  - FR-012: an installation marked for tests (`TRUST_TEST_ADDRESS=true`) believes a caller's
+   *    `x-test-ip`, so it runs no real-money brand.
+   */
+  def settingConditions(i: Installation): Vector[Condition] =
+    val source = i.source.toString
+    val sources = i.get("GIGADAT_BASE_URL") match
+      case None => Condition("FR-040", SourceAddresses, Verdict.Met, "Gigadat not enabled (GIGADAT_BASE_URL unset)", source)
+      case Some(_) =>
+        sourceAddresses(i.get("GIGADAT_WEBHOOK_SOURCE_IPS").getOrElse("")) match
+          case Right(0) => Condition("FR-040", SourceAddresses, Verdict.Failed,
+              "Gigadat enabled (GIGADAT_BASE_URL) and GIGADAT_WEBHOOK_SOURCE_IPS empty, so its unsigned webhook is admitted from any address", source)
+          case Right(n) => Condition("FR-040", SourceAddresses, Verdict.Met, s"GIGADAT_WEBHOOK_SOURCE_IPS names $n", source)
+          case Left(bad) => Condition("FR-040", SourceAddresses, Verdict.Failed,
+              s"Gigadat enabled (GIGADAT_BASE_URL) and GIGADAT_WEBHOOK_SOURCE_IPS malformed: '$bad' is no address or CIDR", source)
+    val test =
+      if i.flag("TRUST_TEST_ADDRESS").contains(true) then
+        Condition("FR-040", TestAddress, Verdict.Failed, "TRUST_TEST_ADDRESS=true: the installation is marked for tests and believes a caller's x-test-ip", source)
+      else Condition("FR-040", TestAddress, Verdict.Met, "TRUST_TEST_ADDRESS not set", source)
+    Vector(sources, test)
 
   def conditions(facts: Facts): Vector[Condition] =
     val requirement = core.requires.find(_.when.contains("casino-real-money" -> "true")).getOrElse(throw IllegalStateException("the core declares no real-money requirement"))
@@ -145,3 +183,14 @@ object Readiness:
     conditions.filterNot(_.verdict == Verdict.Met).map { c =>
       Problem("real-money", s"${c.requirement} ${c.name}: ${c.detail} (${c.verdict.toString.toLowerCase}, from ${c.source})")
     }
+
+  /**
+   * `GIGADAT_WEBHOOK_SOURCE_IPS` read with the original's grammar (`handler/sourceip.go`
+   * `ParseSourceAllowlist`, spec 034 R4): comma-separated CIDRs or bare addresses, IPv4 or IPv6, blank
+   * entries skipped; any entry that does not parse refuses the whole list. The number of entries, or
+   * the first entry that does not parse.
+   */
+  def sourceAddresses(list: String): Either[String, Int] =
+    // one grammar with the gateway's (spec 034 review): an entry the gateway would refuse at start is refused here
+    val entries = list.split(',').toVector.map(_.trim).filter(_.nonEmpty)
+    entries.find(e => io.eitheror.casino.contract.http.Cidr.parse(e).isLeft).toLeft(entries.size)

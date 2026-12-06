@@ -288,8 +288,8 @@ sub-brand's recent requests as an operator.
   the late answer is never returned to the sub-brand.
 - A body that is not JSON, or larger than the installation's bound: refused before the key is
   verified, and the refusal is recorded under no sub-brand.
-- A request whose `X-Forwarded-For` names several addresses: the first is the customer's address, as
-  the original does; it is forwarded to `merchant` as personal data and not kept by `ingest`.
+- A request whose `X-Forwarded-For` names several addresses: the last, the edge's, is the customer's
+  address (amended by spec 034, 2026-12-05; its FR-012); it is forwarded to `merchant` as personal data and not kept by `ingest`.
 - A browser's preflight for the cashier routes: none arrives. The brand's frontend calls from its
   server, which holds the key; an outside sub-brand calls from its server. `ingest` serves no
   `OPTIONS` (FR-020, corrected 2026-10-21).
@@ -339,7 +339,9 @@ sub-brand's recent requests as an operator.
   original defaulted it (`amountCents` to 0, `currency` to USD).
 - **FR-008**: A create MAY carry the customer's email address, given and family names, telephone
   and mobile numbers, province, state, city, postal address and post code, and the customer's
-  network address MUST be taken from the forwarded-for header's first address or the connection.
+  network address MUST be the body's `customerIp` when the key's holder states it, else the
+  forwarded-for header's last address, the one the platform's edge appended (amended by spec 034,
+  2026-12-05; its FR-012).
   Each MUST be forwarded to `merchant` as personal data under the player id and MUST NOT be kept by
   `ingest`. *Established by:* `CustomerFields` in `CashierRoutes`; 001 FR-023.
 - **FR-009**: A submit MUST name the terminal the player chose and MUST be refused when the session

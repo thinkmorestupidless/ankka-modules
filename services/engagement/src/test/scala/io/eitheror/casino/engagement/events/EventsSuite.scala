@@ -81,6 +81,10 @@ class EventsSuite extends munit.FunSuite:
     assertEquals(names(RgCaseOpened("p-1", "c-1", "self_exclusion", "player", Some(until), at)), Vector.empty)
     assertEquals(names(RgCaseOpened("p-1", "c-1", "cool_off", "player", None, at)), Vector.empty)
 
+  test("rg_case_opened for a deposit's case, deposit_limit or deposit_refused, by the system → nothing sent (spec 034 FR-004, FR-017)"):
+    assertEquals(names(RgCaseOpened("p-1", "c-1", "deposit_limit", "system", None, at)), Vector.empty)
+    assertEquals(names(RgCaseOpened("p-1", "c-2", "deposit_refused", "system", None, at)), Vector.empty)
+
   test("rg_limit_applied set or lowered → deposit_, loss_ or session_limit_set by type, limit_type <TYPE>_<PERIOD>"):
     assertEquals(only(limit("DEPOSIT_DAILY", Some("daily"), Some(20000), "set")),
       Event("deposit_limit_set", "deposit_limit_set/f-1", Vector("limit_type" -> "DEPOSIT_DAILY", "limit_value" -> "200.00")))

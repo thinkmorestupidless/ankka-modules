@@ -9,8 +9,8 @@ class SmokeSuite extends munit.FunSuite with LogCapturing:
   // Start the shared kit outside the first test's timeout, as the other suites do: whichever suite runs first pays for it.
   override def beforeAll(): Unit = kit: Unit
 
-  test("/status answers the project's caller") {
-    val r = kit.request("GET", "/status", headers = kit.asService("local", "ingest"))  // the kit runs unnamed: its project is `local`
+  test("/status answers a payments operator (spec 034: no service of the project)") {
+    val r = kit.request("GET", "/status", headers = kit.asOperator())
     assertEquals(r.status, 200, r.text)
     assert(r.text.contains("DREAMZPAY"), r.text)
   }

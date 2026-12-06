@@ -17,8 +17,9 @@ import scala.util.Try
 /**
  * Gigadat (Interac): CPI deposits and ETO/ACH payouts through one token call, CAD only, and one
  * webhook route for both, told apart by the body's `type` (`gigadat/adapter.go`, `webhook.go`,
- * `handler/gigadat.go`). The original authenticates no webhook (its OQ-8); the port admits one on the
- * reference and the cross-check of type and amount against the session (research R8.4, *new*).
+ * `handler/gigadat.go`). Gigadat signs nothing: a webhook is admitted by its sender's address
+ * (`WebhooksEndpoint`, spec 034 FR-013), then on the reference and the cross-check of type and amount
+ * against the session (research R8.4, *new*).
  *
  * `providerData`: `gigadatTxnId`, the id Gigadat assigned in the token answer.
  */
@@ -36,7 +37,10 @@ object Gigadat extends Deposits with Payouts:
   /** What the token call answered: Gigadat's token and its own transaction id. */
   final case class Token(token: String, transactionId: String)
 
-  /** A webhook body's fields (`webhook.go:9-15`). `cookie` is read and never trusted (OQ-8). */
+  /**
+   * A webhook body's fields (`webhook.go:9-15`). `cookie` is Gigadat's own tracking parameter, not a
+   * token (the original's d31dcc46d): read with the rest, and never a reason to admit or refuse.
+   */
   final case class Notice(kind: String, rcode: String, amount: String, cookie: String, transactionId: String):
     def recognised: Boolean = Seq(kind, rcode, amount, cookie, transactionId).exists(_.nonEmpty)
     override def toString: String = s"Notice($kind, $rcode, $amount)"
@@ -246,11 +250,13 @@ object Gigadat extends Deposits with Payouts:
     else failures.get(status).map(reason => Left((if rcode.nonEmpty then rcode else status, reason)))
 
   /**
-   * `?transactionId=` names the session; the body's `type` names its kind: `CPI` a deposit, `ETO`/`ACH`
-   * a payout (`handler/gigadat.go:56-157`). Anything else is acknowledged, as every Gigadat webhook is.
+   * `?transaction=` names the session, as Gigadat sends it, else `?transactionId=` (the original's
+   * d31dcc46d, spec 034 FR-003); the body's `type` names its kind: `CPI` a deposit, `ETO`/`ACH` a payout
+   * (`handler/gigadat.go`). Anything else is acknowledged, as every Gigadat webhook is.
    */
   def locate(raw: Raw): Either[Reply, Located] =
-    val reference = raw.query.get("transactionId").map(_.trim).filter(_.nonEmpty)
+    def named(name: String) = raw.query.get(name).map(_.trim).filter(_.nonEmpty)
+    val reference = named("transaction").orElse(named("transactionId"))
     (reference, notice(raw.body).kind) match
       case (Some(r), "CPI")                          => Right(Located.Deposit(r))
       case (Some(r), kind) if kind == "ETO" || kind == "ACH" => Right(Located.Payout(r))

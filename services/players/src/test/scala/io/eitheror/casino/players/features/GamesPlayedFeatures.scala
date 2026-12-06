@@ -52,6 +52,35 @@ class GamesPlayedFeatures extends PlayersFeatures("games-played.feature"):
     assertEquals(reply.json.get("truncated").asBoolean, false)
   }
 
+  // ── spec 034 FR-018: the game provider's report of a launch ─────────────────────────────────────
+
+  private var launched = ""
+
+  Given("a player who has launched a game") { () =>
+    playerId = kit.activePlayer()._2
+    // an older play of another game, so the launch has to come first
+    kit.publish(CasinoRounds, s"$playerId/BRL", RoundSettled(playerId, brl, s"st8/old-$playerId", "st8", "old", "older-game", "gs-old",
+      MinorUnits.unsafe(100), MinorUnits.unsafe(0), SignedMinorUnits(-100), "loss", Vector.empty, Vector.empty, Vector.empty, None,
+      kit.now().minusSeconds(3600)))
+    kit.eventually("the older game listed")(recent.headOption.filter(_ == "older-game"))
+    launched = s"launched-${UUID.randomUUID().toString.take(6)}"
+  }
+
+  When("the game provider reports the launch to the player records") { () =>
+    reply = kit.request("POST", kit.servicePath(s"/$playerId/recently-played"), Some(s"""{"gameId":"$launched"}"""),
+      kit.asService("game-provider"))
+    assertEquals(reply.status, 204, reply.text)
+  }
+
+  Then("the game is first among the games the player last played") { () =>
+    assertEquals(kit.eventually("the launched game first")(recent.headOption.filter(_ == launched)), launched)
+  }
+
+  /** The player's own read of what they played last. */
+  private def recent: Vector[String] =
+    val r = kit.request("GET", kit.playerPath(s"/$playerId/recently-played"), None, kit.asPlayer(playerId))
+    if r.status != 200 then Vector.empty else r.json.get("gameIds").elements.asScala.map(_.asText).toVector
+
   Then("each carries its rounds, the total staked and the total won") { () =>
     games.foreach { g =>
       val n = played(g.textOr("gameId", ""))

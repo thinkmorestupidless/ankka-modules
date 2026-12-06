@@ -86,7 +86,7 @@ the Go guest or the route carries. Status and code are the original's.
 | `RESTRICTED_FUNDS_UNMIGRATED` | 409 | `restricted balance present with no open restricted-funds record` | Go placebet (the TL fixtures carry an older wording) |
 | `PLAYER_LOCKED` | 403 | `Player is locked` | spec 003's bet workflow answers it, not the wallet (FR-007a moved); kept in the table for the status |
 | `RG_UNAVAILABLE` | 503 | `Responsible gambling check unavailable` | new: fails closed; on the deposit route it is the deposit workflow's outcome |
-| `EXCLUDED`, `COOLING_OFF`, `OVER_LIMIT` | 403, 403, 409 | as `responsible-gambling` answers (details carry `endsAt`, `period`, `limit`, `used`, `remaining`); the deposit workflow's outcome | spec 010 FR-007 |
+| `EXCLUDED`, `COOLING_OFF`, `OVER_LIMIT` | 403, 403, 409 | as `responsible-gambling` answers (details carry `endsAt`, `period`, `limit`, `used`, `remaining`); the deposit workflow's outcome; `OVER_LIMIT` only when the brand refuses a deposit captured over a limit (`captured: refuse`); with `credit` the deposit is credited. A case is asked for either way (amended by spec 034, 2026-12-05) | spec 010 FR-007 |
 | `OUTCOME_PENDING` | 503 | `the deposit is still being decided; retry` | new: the deposit route's poll bound (2 s) passed; the retry is answered from the workflow (R17) |
 | `BONUS_ALREADY_ACTIVE` | 409 | `A bonus is already active` | route (code only) |
 | `MISSING_BONUS_REF` | 400 | `bonus_ref is required` | route |

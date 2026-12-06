@@ -8,6 +8,7 @@ import io.eitheror.casino.attribution.api.Wire.{*, given}
 import io.eitheror.casino.attribution.clicks.{Click, ClickRecord}
 import io.eitheror.casino.attribution.tag.TagCheck
 import io.eitheror.casino.contract.access.Routes
+import io.eitheror.casino.contract.http.CallerAddress
 import org.slf4j.LoggerFactory
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -51,6 +52,12 @@ final class TrackEndpoint(api: Api) extends HttpEndpoint("/v1/track"):
             val refused = outcome match
               case TagOutcome.Refused(reason) => Some(reason)
               case _                          => None
+            // spec 034 FR-012: the body's `ip` and `country` are believed only from the brand's player site or a local
+            // caller; from anyone else the address is the one the platform's edge saw and the country its header's
+            val believed = Clicks.relays(caller, api.settings.project)
+            val edgeCountry = header(api.settings.countryHeader).map(_.trim.toUpperCase).filter(Clicks.isCountry)
+            val address = CallerAddress.resolve(caller, api.settings.project, header, trustTestHeader = false)
+              .orElse(if believed then c.ip.map(_.trim).filter(_.nonEmpty) else None)
             val record = ClickRecord(
               clickId = id,
               network = named.map(_.network),
@@ -60,10 +67,8 @@ final class TrackEndpoint(api: Api) extends HttpEndpoint("/v1/track"):
               subIds = named.fold(Vector.empty[String])(_.subIds),
               at = now,
               deviceType = Clicks.deviceType(c.deviceType, c.userAgent.orElse(header("user-agent"))),
-              country = c.country.map(_.trim.toUpperCase).filter(_.nonEmpty)
-                .orElse(header(api.settings.countryHeader).map(_.trim.toUpperCase).filter(Clicks.isCountry)),
-              addressDigest = Clicks.firstAddress(header("x-forwarded-for")).orElse(c.ip.map(_.trim).filter(_.nonEmpty))
-                .map(Clicks.digest(salt(), _)),
+              country = (if believed then c.country.map(_.trim.toUpperCase).filter(_.nonEmpty) else None).orElse(edgeCountry),
+              addressDigest = address.map(Clicks.digest(salt(), _)),
               utm = Clicks.utm(c),
               refused = refused
             )
@@ -107,9 +112,11 @@ object Clicks:
         case _                                                                      => "unknown"
     }
 
-  /** The visitor's address: the first of `X-Forwarded-For`, the one the gateway saw. */
-  def firstAddress(forwarded: Option[String]): Option[String] =
-    forwarded.flatMap(_.split(',').headOption).map(_.trim).filter(_.nonEmpty)
+  /** Whether `caller` relays the visitor (spec 034 FR-012): the brand's own player site, or a local caller. */
+  def relays(caller: Caller, project: String): Boolean = caller match
+    case Caller.Local                    => true
+    case Caller.Service(`project`, name) => CallerAddress.Forwarders(name)
+    case _                               => false
 
   /** HMAC-SHA256 of the address under the click salt, hex: comparable, never reversible to the address. */
   def digest(salt: String, address: String): String =

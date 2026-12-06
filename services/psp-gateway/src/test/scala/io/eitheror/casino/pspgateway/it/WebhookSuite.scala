@@ -1,5 +1,7 @@
 package io.eitheror.casino.pspgateway.it
 
+import io.eitheror.casino.contract.http.Cidr
+
 import com.thinkmorestupidless.ankka.testkit.LogCapturing
 import io.eitheror.casino.pspgateway.sessions.*
 
@@ -121,3 +123,93 @@ class WebhookSuite extends munit.FunSuite with LogCapturing:
     assert(r.status / 100 == 2 || r.status == 400, s"${r.status} ${r.text}")
     assert(kit.merchant.delivered.isEmpty)
   }
+
+  // ── spec 034 FR-003, FR-013: Gigadat's webhook as Gigadat sends it, and its source addresses ─────
+
+  /** Gigadat's CPI notice for a 25.00 CAD deposit, its reference as `transaction`, sent through the edge as `forwarded`. */
+  private def gigadat(paymentId: String, forwarded: Option[String]): Reply =
+    val body = """[{"key":"type","value":"CPI"},{"key":"amount","value":"25"},{"key":"rcode","value":"100"},""" +
+      s"""{"key":"cookie","value":"c-1"},{"key":"transactionId","value":"$paymentId"}]"""
+    kit.request("POST", s"/v1/webhooks/gigadat?transaction=$paymentId&status=STATUS_SUCCESS", Some(body),
+      kit.asProvider ++ forwarded.map("X-Forwarded-For" -> _))
+
+  private def sources(list: String): Unit =
+    kit.gigadatSources = Some(Cidr.parseList(list).fold(e => fail(e), identity))
+
+  /** What the service logged since the appender was attached. */
+  private lazy val logged =
+    val a = ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]()
+    a.setContext(org.slf4j.LoggerFactory.getILoggerFactory.asInstanceOf[ch.qos.logback.classic.LoggerContext])
+    a.start()
+    gatewayLogger.addAppender(a)
+    attached = true
+    a
+  private def gatewayLogger = org.slf4j.LoggerFactory.getLogger("io.eitheror.casino.pspgateway").asInstanceOf[ch.qos.logback.classic.Logger]
+  @volatile private var attached = false
+  override def afterAll(): Unit =
+    if attached then gatewayLogger.detachAppender(logged): Unit
+    super.afterAll()
+  private def logs: Vector[String] =
+    import scala.jdk.CollectionConverters.*
+    logged.list.asScala.toVector.map(_.getFormattedMessage)
+
+  private def untouched(paymentId: String): Unit =
+    Thread.sleep(500)
+    assertEquals(kit.deposit(paymentId).stage, Stage.Initiated)
+    assert(kit.merchant.deliveredTo(paymentId).isEmpty, kit.merchant.deliveredTo(paymentId))
+
+  test("spec 034: GIGADAT's webhook naming its reference as `transaction` captures the deposit") {
+    val paymentId = held(Provider.Gigadat)
+    val r         = gigadat(paymentId, Some("198.51.100.9"))
+    assertEquals(r.status, 200, r.text)
+    assert(settled(paymentId).isInstanceOf[Outcome.Captured], kit.deposit(paymentId).toString)
+    assertEquals(deliveredTo(paymentId).map(_.key), Vector(s"$paymentId/capture"))
+  }
+
+  test("spec 034: GIGADAT's webhook from outside the configured source addresses is 403 forbidden, logged, and moves nothing") {
+    val paymentId = held(Provider.Gigadat)
+    sources("203.0.113.0/24, 2001:db8::/32")
+    logged.list.clear()
+    val r = gigadat(paymentId, Some("198.51.100.9"))
+    assertEquals((r.status, r.text.trim), (403, "forbidden"), r.text)
+    untouched(paymentId)
+    assert(logs.exists(l => l.contains("198.51.100.9") && l.contains("forbidden")), logs.mkString("\n"))
+  }
+
+  test("spec 034: GIGADAT's source is the last forwarded entry: a first entry inside the list written by the sender is refused") {
+    val paymentId = held(Provider.Gigadat)
+    sources("203.0.113.0/24")
+    assertEquals(gigadat(paymentId, Some("203.0.113.5, 198.51.100.9")).status, 403)
+    untouched(paymentId)
+  }
+
+  test("spec 034: GIGADAT's webhook whose sender's address cannot be read is refused when addresses are configured") {
+    val paymentId = held(Provider.Gigadat)
+    sources("203.0.113.0/24")
+    assertEquals(gigadat(paymentId, None).status, 403)
+    untouched(paymentId)
+  }
+
+  test("spec 034: GIGADAT's webhook from inside the configured source addresses is applied") {
+    val paymentId = held(Provider.Gigadat)
+    sources("203.0.113.0/24, 2001:db8::/32")
+    assertEquals(gigadat(paymentId, Some("198.51.100.9, 203.0.113.5")).status, 200)
+    assert(settled(paymentId).isInstanceOf[Outcome.Captured], kit.deposit(paymentId).toString)
+    assertEquals(deliveredTo(paymentId).map(_.key), Vector(s"$paymentId/capture"))
+  }
+
+  test("spec 034: GIGADAT's webhook with no source addresses configured is applied from any address") {
+    val paymentId = held(Provider.Gigadat)
+    sources("")
+    assertEquals(gigadat(paymentId, Some("198.51.100.9")).status, 200)
+    assert(settled(paymentId).isInstanceOf[Outcome.Captured], kit.deposit(paymentId).toString)
+  }
+
+  test("spec 034: the source check is GIGADAT's alone: another provider's webhook from outside the list is applied") {
+    val paymentId = held(Provider.UnityFinance)
+    sources("203.0.113.0/24")
+    val (status, answer) = kit.psp.webhook(Provider.UnityFinance, paymentId, "outcome" -> "success")
+    assertEquals(status, 200, answer.toString)
+    assert(settled(paymentId).isInstanceOf[Outcome.Captured], kit.deposit(paymentId).toString)
+  }
+

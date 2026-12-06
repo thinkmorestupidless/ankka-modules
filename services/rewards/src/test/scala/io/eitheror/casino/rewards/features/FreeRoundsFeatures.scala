@@ -359,6 +359,125 @@ class FreeRoundsFeatures extends RewardsFeatures("free-rounds.feature"):
     assertEquals(keyed("provider-credits", s"$rewardId/late/rd-late").long("amount"), Some(80L))
   }
 
+  // ── the provider's finished (spec 034 FR-006, FR-007) ───────────────────────────────────────────
+
+  /** The provider's word on the rounds, once the reward's clock has recorded it. */
+  private def providerSaid(word: String): Unit =
+    eventually(s"$rewardId $word recorded")(Option.when(reward(rewardId).freeRounds.flatMap(_.providerStatus).contains(word))(()))
+
+  /** Live rounds of `rounds`, one round played winning 300. */
+  private def partlyPlayed(rounds: Int = 5): Unit =
+    spinsOffer(rounds): Unit
+    granted(): Unit
+    settle("rd-1", 300L)
+    counted(1): Unit
+
+  /** The provider says finished, the reward's clock has seen it, and `ago` has passed by the service's clock. */
+  private def finishedFor(ago: JDuration): Unit =
+    kit.provider.statusFor(rewardId, "finished")
+    providerSaid("finished")
+    kit.advance(ago)
+
+  private def Grace = kit.settings.finishedGrace
+
+  Given("live free rounds partly played, with something won, that the game provider has reported finished for five minutes") { () =>
+    partlyPlayed()
+    finishedFor(Grace.plusSeconds(1))
+  }
+
+  Given("live free rounds partly played that the game provider reported finished a minute ago") { () =>
+    partlyPlayed()
+    finishedFor(JDuration.ofMinutes(1))
+  }
+
+  Given("live free rounds partly played") { () => partlyPlayed() }
+
+  Given("live free rounds of {string} rounds that the game provider played as one round") { (rounds: String) =>
+    partlyPlayed(rounds.toInt)
+    assertEquals(reward(rewardId).freeRounds.map(f => (f.tally.played, f.tally.count)), Some((1, rounds.toInt)))
+  }
+
+  When("the game provider has reported them finished for five minutes") { () => finishedFor(Grace.plusSeconds(1)) }
+
+  When("the game provider reports them finished") { () =>
+    kit.provider.statusFor(rewardId, "finished")
+    providerSaid("finished")
+  }
+
+  /** The clock has run since: the provider asked at least once more. */
+  When("the reward's clock runs") { () =>
+    val asked = kit.provider.polls(rewardId).size
+    eventually("the provider asked again")(Option.when(kit.provider.polls(rewardId).size > asked)(()))
+  }
+
+  Then("the reward stays live") { () =>
+    Thread.sleep(kit.settings.finishedEvery.toMillis * 2)
+    val s = reward(rewardId)
+    assertEquals((s.status, s.freeRounds.flatMap(_.providerStatus)), (RewardStatus.Active, Some("finished")))
+    assertEquals(onWallet, Vector.empty)
+  }
+
+  Then("the free rounds are not cancelled") { () =>
+    assertEquals(kit.provider.cancelCalls(rewardId), Vector.empty)
+    assertEquals(reward(rewardId).terminationReason, None)
+  }
+
+  // ── a payment that did not start (spec 034 FR-008) ──────────────────────────────────────────────
+
+  Given("free rounds completed at their expiry with something won, whose payment did not start") { () =>
+    partlyPlayed()
+    io.eitheror.casino.rewards.reward.WalletSteps.current = io.eitheror.casino.rewards.reward.WalletSteps.unwired
+    pastExpiry()
+    until(RewardStatus.Closed): Unit
+    Thread.sleep(1000)
+    assertEquals(onWallet, Vector.empty)
+  }
+
+  /** The service started again: the wallet steps wired, as `RewardsService.started` wires them. */
+  When("the reward's clock next runs") { () => io.eitheror.casino.rewards.steps.Wiring.install() }
+
+  Then("whatever accumulated is awarded or credited in full, once") { () =>
+    assertEquals(keyed("provider-credits", s"$rewardId/credit").long("amount"), Some(300L))
+    Thread.sleep(2000)
+    assertEquals(kit.wallet.keys("provider-credits").count(_ == s"$rewardId/credit"), 1)
+  }
+
+  Given("free rounds completed and paid") { () =>
+    partlyPlayed()
+    pastExpiry()
+    until(RewardStatus.Closed): Unit
+    keyed("provider-credits", s"$rewardId/credit"): Unit
+  }
+
+  When("the reward's clock runs again") { () =>
+    import io.eitheror.casino.rewards.reward.{Clock, ClockTimer, Due}
+    import scala.concurrent.duration.*
+    val name = s"again-$rewardId"
+    kit.scheduler.createSingleTimer(name, 0.seconds, ClockTimer.fire.deferred(Due(rewardId, Clock.Payment, kit.now())))
+    eventually("the payment clock ran again")(Option.when(!kit.timerExists(name))(()))
+  }
+
+  Then("nothing more is paid") { () =>
+    Thread.sleep(1000)
+    assertEquals(kit.wallet.keys("provider-credits").count(_ == s"$rewardId/credit"), 1)
+    assertEquals(onWallet.size, 1)
+  }
+
+  Given("live free rounds nothing was played on") { () =>
+    spinsOffer(5): Unit
+    granted(): Unit
+  }
+
+  When("their expiry passes") { () =>
+    Thread.sleep(kit.settings.finishedEvery.toMillis * 3)
+    pastExpiry()
+  }
+
+  Then("the game provider was not asked about them") { () =>
+    until(RewardStatus.Expired): Unit
+    assertEquals(kit.provider.polls(rewardId), Vector.empty)
+  }
+
   // ── spin values ─────────────────────────────────────────────────────────────────────────────
 
   Given("a brand with free rounds set up at the game provider") { () => kit.provider.spinValues("EUR", "0.50", "0.10", "0.20") }

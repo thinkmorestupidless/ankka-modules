@@ -27,12 +27,12 @@ class StatusSuite extends munit.FunSuite with LogCapturing:
     kit.reset()
     Provider.values.foreach(kit.credential("sb-1", _))
 
-  private def status(headers: Seq[(String, String)] = kit.asService("local", "ingest")): Reply =
+  private def status(headers: Seq[(String, String)] = kit.asOperator()): Reply =
     kit.request("GET", "/status", None, headers)
 
   private def provider(r: Reply, p: Provider) = r.json.path("providers").path(p.wire)
 
-  test("the project's caller reads nine providers, each with its state, its calls, its failures, its p95 and whether it is configured") {
+  test("a payments operator reads nine providers, each with its state, its calls, its failures, its p95 and whether it is configured") {
     val r = status()
     assertEquals(r.status, 200, r.text)
     assertEquals(r.json.path("providers").size, 9, r.text)
@@ -59,6 +59,11 @@ class StatusSuite extends munit.FunSuite with LogCapturing:
 
   test("a payments operator at platform scope reads it through the ingress; another project's service and no token do not") {
     assertEquals(status(kit.asOperator()).status, 200)
-    assertEquals(status(kit.asPayouts("goldvibe")).status, 403)
+    assertEquals(status(kit.asPayouts("goldvibe")).status, 401, "a service is asked for a payments operator's sign-in")
     assertEquals(status(kit.asBrowser).status, 401)
+  }
+
+  test("spec 034: no service of the project reads it, not even the shared payments' own") {
+    for name <- Seq("ingest", "merchant", "psp-gateway") do
+      assertEquals(status(kit.asService("local", name)).status, 401, name)
   }

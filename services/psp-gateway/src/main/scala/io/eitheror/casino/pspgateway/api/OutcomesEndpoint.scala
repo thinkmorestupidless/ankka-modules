@@ -45,11 +45,11 @@ object OutcomesEndpoint:
       "since" -> java.time.Instant.ofEpochMilli(r.since).toString))*), "total" -> total)
 
 /**
- * `/status`: any service of the project, and payments operators through the ingress (FR-023): the
- * providers' configuration and health, and how many outcomes are undelivered and refused.
+ * `/status`: payments operators through the ingress (FR-023; spec 034 FR-011: no service reads it):
+ * the providers' configuration and health, and how many outcomes are undelivered and refused.
  */
 final class StatusEndpoint(ctx: Ctx) extends HttpEndpoint("/status"):
-  val acl: Acl = Routes.projectOrPaymentsOperator(ctx.settings.project, ctx.authenticate())
+  val acl: Acl = Routes.paymentsOperator(ctx.authenticate())
 
   get("/") { () =>
     val providers = Json.obj(Provider.values.toSeq.map { p =>

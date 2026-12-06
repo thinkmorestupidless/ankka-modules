@@ -135,7 +135,7 @@ Prefix `/v1/cashier`; the commands are [commands.md](commands.md): `POST /sessio
 project; deletes the customer's `PaymentCustomer` entries and live `Session`s; answers
 `{"confirmed": true, "payments": n}` (R12).
 
-## Project status (`Callers.anyInProject`)
+## Project status (`Routes.paymentsOperator`, as psp-gateway's; no service, spec 034 FR-011)
 
 `GET /status`: `{"uncreditedCaptures": n, "bound": "15m"}` (FR-023); the same number is the gauge
 `eitheror_payments_uncredited_captures`.

@@ -107,6 +107,9 @@ object Round extends EventSourcedEntity.Companion[Round, RoundState, RoundEvent]
         after.sessionId, after.totalStake, after.win, outcome, after.providerTransactionIds, after.walletTransactionIds,
         after.freeRoundsGrant, tx.receivedAt, after.gameName, after.gameType, after.openedAt, realStake, realWin)
     if tx.answer.status != "ok" then None
+    // A zero credit on a settled round (ST8's trailing `free_credit` 0.00 after a free round's win) changes no total;
+    // publishing it would settle the round again as a loss, over the win, in every reader keeping the last outcome.
+    else if CreditKinds(tx.kind) && tx.amount == 0 && before.status == RoundState.Settled then None
     else if CreditKinds(tx.kind) then
       val actions = tx.movements.map(_.action).toSet
       val outcome =

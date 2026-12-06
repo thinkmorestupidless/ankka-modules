@@ -317,6 +317,21 @@ class CashierFeatures extends IngestFeatures("cashier.feature"):
   }
   Then("all {string} are served") { (n: String) => assertEquals(replies.count(_.status == 200), n.toInt) }
 
+  // ── the customer's address (spec 034 FR-012) ───────────────────────────────────────────────────
+
+  private val written = "81.2.69.144"   // what the caller wrote in front
+  private val edge    = "198.51.100.34" // what the platform's edge appended
+
+  Given("a create forwarded with a first address the caller wrote") { () => key = kit.issueKey() }
+  When("the cashier session is created") { () =>
+    last = kit.create(Some(key), kit.body(), "X-Forwarded-For" -> s"$written, $edge", "X-Real-IP" -> written)
+    assertEquals(last.status, 200, last.text)
+  }
+  Then("the customer address sent to the payment provider is the one the platform's edge saw") { () =>
+    // merchant sends the provider the body's `customerIp`, else this `clientIp` (004 `CustomerFields`)
+    assertEquals(kit.merchant.creates.last.text("clientIp"), Some(edge))
+  }
+
 object CashierFeatures:
   // Here, not in the class: GherkinSuite reads ranElsewhere while it is constructed, before the class's own vals.
   private val Merchant = "spec 004's merchant suite: the gateway asked and the deadline set are merchant's inside"

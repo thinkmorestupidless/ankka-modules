@@ -209,7 +209,7 @@ callback, the deadline, and the player's abandon, and read the payment and the b
 - added `features/payments/deposits.feature`: a failure reported by the gateway fails the payment with the provider's code and reason and reaches the brand
 - added `features/payments/deposits.feature`: a payment past its deadline whose provider session is resolved or unknown expires with its reason and reaches the brand
 - added `features/payments/deposits.feature`: a payment past its deadline whose outcome the gateway still holds undelivered is not expired and waits again
-- added `features/payments/deposits.feature`: a player abandoning the session with its cashier ticket fails the payment as abandoned and reaches the brand
+- added `features/payments/deposits.feature`: a player abandoning the session with its cashier ticket leaves the payment open with the time it was abandoned
 - added `features/payments/deposits.feature`: a failure, an expiry or an abandon arriving for a captured payment changes nothing and is acknowledged
 - added `features/payments/deposits.feature`: a payment past its deadline that nothing has yet touched reads as expired with its reason
 - added `features/payments/cashier.feature`: submitting a session already submitted returns the first submit's answer and makes no second payment
@@ -333,8 +333,9 @@ original refuses a capture it cannot trust rather than credit it.
 
 - A capture arrives for a payment id that does not exist: acknowledged and ignored, as the original
   does, since a provider that is told 4xx may stop retrying a real one.
-- A capture and a failure race for the same payment: the first to be recorded wins; the second is
-  acknowledged and ignored. The workflow serialises them; the original could not.
+- A capture and a failure race for the same payment: the capture stands; a failure recorded first is
+  superseded by the capture, and a failure after a capture changes nothing (amended by spec 034,
+  2026-12-05; its FR-002). The workflow serialises them; the original could not.
 - A provider's callback carries a signature header without a timestamp, or a timestamp outside 300
   seconds: refused as missing or invalid token; a provider with no webhook secret configured is
   accepted unsigned, as the simulator is today.
@@ -458,13 +459,18 @@ original refuses a capture it cannot trust rather than credit it.
   mismatch, MUST be refused. When the secret cannot be read the answer MUST be temporarily
   unavailable, never unauthorised. A provider with no secret MUST be accepted unsigned.
 - **FR-019**: A capture or failure for a payment that does not exist MUST be acknowledged and ignored;
-  one for a terminal payment MUST be acknowledged and change nothing.
+  one for a terminal payment MUST be acknowledged and change nothing, except a capture for a failed or
+  expired payment, which supersedes it: the payment is captured, credited once under the payment id,
+  and keeps the failure's status, code, reason and time as `superseded*` (amended by spec 034,
+  2026-12-05; its FR-002).
 
 **The deposit workflow**
 
 - **FR-020**: Every payment MUST be driven by one workflow keyed by the payment id, started at submit,
   with these steps: `initiate` (the gateway call, idempotent by the payment id); `await-outcome`
-  (paused until a capture, a failure or an abandon arrives, with a timer at the deadline); `expire`
+  (paused until a capture or a failure arrives, with a timer at the deadline; a failed or expired
+  deposit pauses rather than ends, so a later capture credits through the same steps: amended by
+  spec 034, 2026-12-05, its R2); `expire`
   (on the timer: ask the gateway for the provider session's status; when it reports the outcome
   undelivered, wait another deadline and say so in the status; otherwise record `expired` with reason
   "Payment not completed"); `credit` (on capture: call the brand wallet's deposit route, retrying
@@ -479,10 +485,15 @@ original refuses a capture it cannot trust rather than credit it.
   A refusal the wallet states as final (no such wallet, a currency mismatch, or a
   responsible-gambling refusal — excluded, cooling off, over a limit, spec 002 FR-022) MUST end the
   retries, record the reason and, for a limit, the remaining allowance, leave the payment captured and
-  not credited, show the player the reason in their currency, and refund it through the provider
-  without an operator (spec 010 FR-013, settled 2026-10-25).
+  not credited, and show the player the reason in their currency; the payment's read says
+  `credit: "refused"` with the wallet's code as `creditReason`. No refund is made by the system:
+  responsible gambling holds a case for the payment, for an operator to refund at the provider (spec
+  010 FR-013). Over a limit, the wallet credits the deposit unless the brand chose to refuse it
+  (amended by spec 034, 2026-12-05; its FR-004).
 - **FR-022**: A consumer of the payment's events MUST call the brand wallet's outcome route (spec 002
-  FR-022a) for `initiated`, `failed`, `expired` and `abandoned`, keyed by the payment id and the
+  FR-022a) for `initiated`, `failed` and `expired` (and `abandoned` for a `Failed(player_abandoned)`
+  in a journal written before spec 034; an abandon now reports nothing: amended by spec 034,
+  2026-12-05), keyed by the payment id and the
   outcome, carrying the payment provider and the failure code and reason where there is one, retried
   until acknowledged; the capture hand-off (`credit`) MUST carry
   the provider likewise, so every `payments.payments` family the wallet produces names it (spec 002
@@ -499,8 +510,10 @@ original refuses a capture it cannot trust rather than credit it.
   attempts made and the wallet's last answer; an operator MUST be able to retry one from it; and the
   project's status MUST count those older than the installation's bound (default 15 minutes).
 - **FR-024**: The abandon command, served to `ingest` by its identity with the session's token (spec
-  006 FR-006), MUST fail the session's payment with code `player_abandoned` and reason "Payment not
-  completed", and MUST change nothing for a terminal payment.
+  006 FR-006), MUST record on the session's payment when it was abandoned (`abandonedAt`, once), MUST
+  NOT end the payment or report an outcome, and MUST change nothing for a terminal payment; an
+  abandoned payment the provider never answers expires at its deadline (amended by spec 034,
+  2026-12-05; its FR-001).
 - **FR-025**: A failure MUST record the provider's code and reason (default "Payment could not be
   processed"), and the crypto received amounts when reported; an expiry MUST record the time and the
   reason; a capture MUST record the time.
@@ -607,7 +620,8 @@ original refuses a capture it cannot trust rather than credit it.
   against the rebuilt service with only base URLs changed.
 - **SC-002**: A deposit captured while the brand's wallet is down for ten minutes is credited exactly
   once within one minute of the wallet returning, with no operator action and no sweep.
-- **SC-003**: No deposit the provider captured is ever recorded as expired or abandoned: a thousand
+- **SC-003**: No deposit the provider captured is ever left expired, failed or abandoned (amended by
+  spec 034, 2026-12-05): a thousand
   captures with the gateway marking one in ten outcomes undelivered leave zero payments expired that
   the provider captured.
 - **SC-004**: A capture delivered ten times credits once and raises the deposit count once.

@@ -48,7 +48,7 @@ them with and without the prefix; the simulator uses the prefix).
 | check | `token` | the launch token; no `game_code` |
 | debit | `amount`, `currency`, `game_code`, `provider_kind`, `round`, `token`, `transaction_id` | `provider_kind` `debit`; `token` is the wallet token |
 | free-round debit | same keys | `amount` `"0.00"`, `provider_kind` `free_debit`; currency from the bonus, else the session |
-| credit (win, loss, free-spin win) | same keys as debit | `provider_kind` `credit`; a loss is `amount` `"0.00"`; `game_code` always the session's; `round` as given, `""` when the instruction has none |
+| credit (win, loss, free-spin win) | same keys as debit | `provider_kind` `credit`, `free_credit` for a free-spin win and its trailing zero (amended by spec 034, 2026-12-05); a loss is `amount` `"0.00"`; `game_code` always the session's; `round` as given, `""` when the instruction has none |
 | cancel | `cancel_id`, `currency`, `round`, `token`, `transaction_id` | no amount, kind or game code; `transaction_id` passed through, may be `""` |
 
 The stub never sends `balance`, `player_profile`, `buyin` or `payout`, nor `player`, `site`,
@@ -85,7 +85,7 @@ is recorded as an error attempt and retried on the schedule.
 |---|---|---|
 | `POST /api/operator/v1/launch` | `game_code`, `currency`, `token`, `player`, `fun_mode`, `site`, `player_profile` | `200 {"game_url":"<EXTERNAL_URL>/game?token=<token>"}\n`; bad JSON 400; other methods 405 |
 | `GET /api/operator/v1/games` (any method, query and `x-st8-sign` ignored) | | `{"categories":[{id,name}],"developers":[{developer_id,name}],"games":[...]}\n`; games in seed order; developers and categories **sorted by id** (the original: map order) |
-| `POST /api/operator/v1/bonus/create` | `bonus_id`, `players[]`, `count` (number or numeric string), `value`, `type`, `currency`, `game_codes[]`, `site`, `start_time`, `duration` | unknown game: `{"error":"unknown_game","status":"error"}`; else `{"bonus":{"bonus_id","instances":[{player,remaining,status}]},"status":"ok"}` in `players` order |
+| `POST /api/operator/v1/bonus/create` | `bonus_id`, `players[]`, `count` (number or numeric string), `value`, `type`, `currency`, `game_codes[]`, `site`, `start_time`, `duration` | unknown game: `{"error":"unknown_game","status":"error"}`; else `{"bonus":{"bonus_id","instances":[{player,status}]},"status":"ok"}` in `players` order; no `remaining`, and a spent instance is `finished` (amended by spec 034, 2026-12-05) |
 | `GET /api/operator/v1/bonus/get?bonus_id=&site=` | | unknown: `{"status":"error"}`; else the envelope |
 | `POST /api/operator/v1/bonus/cancel` | `bonus_id`, `player`, `site` | unknown bonus or player: `{"status":"error"}`; else the envelope with that instance `canceled` |
 
@@ -114,7 +114,7 @@ and body, `Content-Type` forced to `application/json`); a transport failure is `
 | `POST /test/win` | `launchToken`, `roundId`?, `amount`, `currency`?, `transactionId`? | `roundId` not defaulted (`""`) |
 | `POST /test/lose` | `launchToken`, `roundId`?, `currency`?, `transactionId`? | credit `"0.00"` |
 | `POST /test/cancel` | `launchToken`, `roundId`?, `cancelId`?, `transactionId`?, `currency`? | `cancelId` generated when absent |
-| `POST /test/free-spin` | `launchToken`, `winAmount`, `roundId`?, `transactionId`? | no instance: `409 {"error":"no_free_rounds"}`; else free debit then credit; answer `{"credit":<json>,"debit":<json>,"remaining":N,"roundId":..}\n`; adapter failure `502 adapter free_debit error: …` / `502 adapter credit error: …` |
+| `POST /test/free-spin` | `launchToken`, `winAmount`, `roundId`?, `transactionId`?, `trailingZeroCredit`? (default true), `batch`?, `noDebit`? (amended by spec 034, 2026-12-05) | no instance: `409 {"error":"no_free_rounds"}`; else free debit (none under `noDebit`), `free_credit` of the win, and a trailing `free_credit` 0.00 after a non-zero win unless `trailingZeroCredit` is false or `noDebit`; answer `{"credit":<json>,"debit":<json>\|null,"remaining":N,"roundId":..,"trailingCredit":<json>\|null}\n`; adapter failure `502 adapter free_debit error: …` / `502 adapter credit error: …` / `502 adapter trailing free_credit error: …` |
 | `GET /test/bonus/{bonusId}` | | `{"bonusId","players","count","value","type","currency","gameCodes","site","instances":{player:{status,remaining}}}\n`; 404 `bonus not found` |
 
 In a scripted scenario an instruction still works: it is a `send` step issued by the tester, and

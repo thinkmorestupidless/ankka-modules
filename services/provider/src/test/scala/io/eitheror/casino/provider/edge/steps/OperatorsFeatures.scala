@@ -77,7 +77,14 @@ class OperatorsFeatures extends GherkinSuite(s"${sys.props("casino.root")}/featu
         .filter(_.get("rounds").elements().asScala.exists(r => r.get("launchToken").asText() == ticket))
     }: Unit
     opened = kit.eventually() {
-      Option(get(s"/v1/provider/brands/goldvibe/rounds/$ticket")).filter(_.get("callbacks").size >= 3) // check, debit, credit
+      // check, debit, credit; the debit and credit each answered, as the credit is sent after the round's
+      // close and may still be pending when the round is first listed
+      Option(get(s"/v1/provider/brands/goldvibe/rounds/$ticket")).filter { r =>
+        val calls = r.get("callbacks").elements().asScala.toVector
+        calls.size >= 3 && calls
+          .filter(c => Set("debit", "credit").contains(c.get("kind").asText()))
+          .forall(c => c.get("sent").elements().asScala.exists(a => a.get("status").asText() == "ok"))
+      }
     }
   }
 

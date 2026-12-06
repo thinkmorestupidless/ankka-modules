@@ -61,6 +61,7 @@ class UnacknowledgedViewSuite extends SharedKitSuite:
     kit.wallet.down = true
     val txs = (1 to 3).map { i =>
       val tx = s"$run-p$i"
+      kit.clock = kit.clock.plusMillis(1) // each its own recordedAt: the kit's clock stands still, and equal instants have no order
       assertEquals(kit.callback("debit", Json.obj("token" -> token, "transaction_id" -> tx, "round" -> s"$run-pr$i", "amount" -> "1.00")).word, "error")
       tx
     }
@@ -306,6 +307,15 @@ class RewardsEndpointSuite extends SharedKitSuite:
     assertEquals(games("engagement").status, 403, "another service of the project is refused")
   }
 
+  test("spec 034: make-known and the free-rounds routes admit rewards and no other service of the brand") {
+    def known(caller: String) =
+      kit.request("POST", s"/v1/casino/brands/${kit.brand}/game-provider/st8/players/$run-named-$caller/known", Some("""{"currency":"EUR"}"""),
+        Seq(LocalCallers.header(Caller.Service("local", caller))))
+    assertEquals(known("rewards").status, 204)
+    for other <- Seq("kyc", "players", "backoffice", "player-site") do
+      assertEquals(known(other).status, 403, s"$other is not named")
+  }
+
   test("make-known answers no content and the profile then answers") {
     val r = kit.request("POST", s"/v1/casino/brands/${kit.brand}/game-provider/st8/players/$run-k/known", Some("""{"currency":"EUR"}"""))
     assertEquals(r.status, 204, r.text)
@@ -370,4 +380,46 @@ class RoundReadsSuite extends SharedKitSuite:
     assertEquals((noTx.status, noTx.json.text("error")), (404, Some("round_not_found")), noTx.text)
     assertEquals(kit.request("GET", s"/v1/casino/backoffice/${kit.brand}/game-provider/rounds/by-round/$round", None,
       kit.asOperator(roles = "resource_admin")).status, 403, "player.read is required")
+  }
+
+/**
+ * ST8's bet-limits band (spec 034 F1): from the player's daily deposit limit, which `responsible-gambling`'s
+ * `may-play` answers, in `player_profile` and in the launch's player profile; `medium` with none or when
+ * `responsible-gambling` cannot say.
+ */
+class BetLimitsBandSuite extends SharedKitSuite:
+
+  private def profileBand(player: String): Option[String] =
+    kit.request("POST", s"/v1/casino/brands/${kit.brand}/game-provider/st8/players/$player/known", Some("""{"currency":"EUR"}""")): Unit
+    val r = kit.callback("player_profile", Json.obj("player" -> player))
+    assertEquals(r.word, "ok", r.text)
+    r.json.text("bet_limits")
+
+  test("player_profile bands the daily deposit limit: 40.00 low, 150.00 medium, 500.00 high, none medium, unreachable medium") {
+    for (suffix, limit, band) <- Seq(("low", Some(4_000L), "low"), ("mid", Some(15_000L), "medium"), ("high", Some(50_000L), "high"),
+        ("none", None, "medium")) do
+      val player = s"$run-$suffix"
+      limit.foreach(l => kit.neighbours.dailyDepositLimits.update(player, Map("EUR" -> l)))
+      assertEquals(profileBand(player), Some(band), suffix)
+    val down = s"$run-down"
+    kit.neighbours.dailyDepositLimits.update(down, Map("EUR" -> 4_000L))
+    kit.neighbours.down += "responsible-gambling"
+    assertEquals(profileBand(down), Some("medium"), "responsible gambling unreachable")
+  }
+
+  test("player_profile bands a refused player's limit too, and only the profile currency's") {
+    val player = s"$run-r"
+    kit.neighbours.dailyDepositLimits.update(player, Map("EUR" -> 50_000L, "BRL" -> 1_000L))
+    kit.neighbours.rgRefused.update(player, ("cooling_off", None, None))
+    assertEquals(profileBand(player), Some("high"))
+  }
+
+  test("the launch sends the band of the launch currency's daily deposit limit") {
+    val player = s"$run-l"
+    kit.neighbours.dailyDepositLimits.update(player, Map("EUR" -> 4_000L))
+    val r = kit.request("POST", s"/v1/casino/sessions/${kit.brand}/launch",
+      Some(Json.render(Json.obj("playerId" -> player, "gameId" -> s"$run-slot"))), kit.asPlayer(player))
+    assertEquals(r.status, 200, r.text)
+    val sent = kit.st8.launches.last.json.get
+    assertEquals(sent.get("player_profile").text("bet_limits"), Some("low"))
   }

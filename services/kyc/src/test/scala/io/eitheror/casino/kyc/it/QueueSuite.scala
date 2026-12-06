@@ -48,7 +48,7 @@ class QueueSuite extends munit.FunSuite with LogCapturing with io.eitheror.casin
   private def listedUnder(query: String, p: String, listed: Boolean = true): JsonNode =
     kit.eventually(s"$p ${if listed then "in" else "out of"} '$query'")(Some(queue(query)).filter(q => ids(q).contains(p) == listed))
 
-  test("status (K4, F): the queue's view with when it last applied a change, for identity.review and the project's services"):
+  test("status (K4, F): the queue's view with when it last applied a change, for identity.review and no service (spec 034 FR-011, D7)"):
     val status = kit.servicePath("/status")
     val p = newPlayer()
     flag(p)
@@ -57,7 +57,7 @@ class QueueSuite extends munit.FunSuite with LogCapturing with io.eitheror.casin
         .flatMap(_.json.objects("views").find(_.text("name").contains("kyc-queue"))).filter(_.text("asOf").nonEmpty))
     java.time.Instant.parse(queue.text("asOf").get): Unit // an ISO instant; the shared kit moves its clock and a mark never moves back, so no bound on it
     assertEquals(queue.get("rebuilding").asBoolean, false)
-    assertEquals(kit.request("GET", status, None, kit.asService("backoffice")).json.objects("views").flatMap(_.text("name")), Vector("kyc-queue"))
+    Vector("backoffice", "players").foreach(s => assert(Set(401, 403)(kit.request("GET", status, None, kit.asService(s)).status), s))
     assertEquals(kit.request("GET", status, None, kit.asOperator(roles = s"brand_${kit.slug},resource_finance")).status, 403)
     assertEquals(kit.request("GET", status, None, kit.asPlayer(p)).status, 403)
 

@@ -18,7 +18,7 @@ export const selection = [
   { id: "signOut", service: "players", operation: `POST ${players}/{playerId}/logout`, rename: me, serverOnly: true, answers: "SignedOut" },
   { id: "profile", service: "players", operation: `GET ${players}/{playerId}`, rename: me, answers: "Profile" },
   { id: "changeProfile", service: "players", operation: `PATCH ${players}/{playerId}`, rename: me, takes: "ProfileEdit", answers: "Updated" },
-  { id: "startDeposit", service: "players", operation: `POST ${players}/{playerId}/deposits`, rename: me, takes: "StartDeposit", answers: "Started" },
+  { id: "startDeposit", service: "players", operation: `POST ${players}/{playerId}/deposits`, rename: me, visitor: true, takes: "StartDeposit", answers: "Started" },
   { id: "unread", service: "players", operation: `GET ${players}/{playerId}/messages`, rename: me, fixedQuery: "status=unread&page=1&pageSize=1", answers: "Unread" },
   { id: "gameSession", service: "players", operation: "GET /v1/casino/sessions/the-brand/{sessionId}", answers: "GameSession" },
   { id: "endGameSession", service: "players", operation: "PATCH /v1/casino/sessions/the-brand/{sessionId}/end", answers: "Ended" },

@@ -106,7 +106,9 @@ should be and the code does not do.
 - Q: What happens to a deposit the limit refuses, now that it is refused before credit? → A: The
   money is with the provider; `merchant` sees a final refusal and refunds (spec 004), and the player
   is told (FR-013). Settled 2026-10-25: automatic, not held for an operator; a refund fee is the
-  operator's cost of a limit it let the provider reach.
+  operator's cost of a limit it let the provider reach. Amended by spec 034 (2026-12-05): not
+  automatic; the brand chooses credit or refuse, and a case is opened for an operator to refund at
+  the provider.
 - Q: Fail open or closed? → A: Closed, everywhere. The original fails closed at login and launch,
   open at bet and deposit. A check this service cannot answer is a refusal, and the refusal says
   so.
@@ -386,7 +388,8 @@ CRM events and exports RGCase twins.
 - **FR-008**: The service MUST serve `may-play` within the project for `game-provider`: refused as
   excluded, else cooling off naming the end, else session limit reached naming the limit and the
   minutes used, else allowed, an allowed answer carrying the session limit (or none) and the minutes
-  used; minutes used MUST be the sum of the player's game sessions started this UTC calendar day, an
+  used, and every answer, allowed or refused, carrying the player's in-force daily deposit limits by
+  currency (amended by spec 034, 2026-12-05, its F1); minutes used MUST be the sum of the player's game sessions started this UTC calendar day, an
   open session counted to now, from the service's view of `casino.sessions`. `players` sets the game
   session's timer from the limit it reads on `rg_limit_applied` and its own sessions (spec 008
   FR-019), asking nothing here. Established from `SessionRoutes`.
@@ -413,10 +416,14 @@ CRM events and exports RGCase twins.
   `fetchUsedAmounts`; the 100-row truncation incident is the reason for exactness.
 - **FR-013**: A deposit refused under FR-007 MUST be refused by the wallet before any credit, MUST
   be reported to `merchant` as final with the reason and the remaining allowance, and MUST be
-  shown to the player in their currency; `merchant` MUST treat the refusal as final and refund
-  through the provider (spec 004), and the player MUST be told the deposit was refused and refunded,
-  with the reason and the remaining allowance: nothing waits on an operator and nothing is credited
-  past a limit. **Change from the original**, which credits and logs.
+  shown to the player in their currency. A deposit already captured by the provider over a limit
+  MUST be credited or refused as the brand's `capturedOverLimit` setting says (`credit` by default),
+  and either way MUST open one `deposit_limit` case by the system for the payment. A captured deposit
+  for a player on a break or excluded MUST be refused whatever the setting, and MUST open one
+  `deposit_refused` case. `merchant` treats a refusal as final. No refund is made by the system: an
+  operator refunds at the provider from the case (amended by spec 034, 2026-12-05; its FR-004,
+  replacing the automatic refund settled 2026-10-25). **Change from the original**, which credits and
+  logs.
 
 **Breaks and exclusions**
 
@@ -479,12 +486,15 @@ CRM events and exports RGCase twins.
   pending changes, break, exclusion, reality-check interval, open and closed cases, and history.
   `support-agent` MUST be served the player's own status, as the player route answers it (spec 017
   amendment R1).
-- **FR-026**: A case MUST have a type (self-exclusion, cool-off, deposit-limit, loss-limit,
-  session-limit, reality-check, account-block), a trigger (player, operator, third party, system), a
+- **FR-026**: A case MUST have a type (self-exclusion, cool-off, deposit-limit, deposit-refused,
+  loss-limit, session-limit, reality-check, account-block), a trigger (player, operator, third party, system), a
   status (open, closed), opened-at, closes-at where it has an end, closed-at and a close reason
   (expired, lifted, closed) where closed, optional limit value and period, and notes. An operator
   MUST be able to open a case with a note and close one with a reason. Established from the
   RGCase vocabulary; `pending_review` and `expired` statuses collapse into open and a close reason.
+  A deposit's case (deposit-limit or deposit-refused, opened by the system for a captured deposit)
+  also names the payment, its amount and currency, and whether it was credited. Only the system
+  opens a deposit-refused case (amended by spec 034, 2026-12-05; its FR-004).
 - **FR-027**: History MUST list every change to the profile and every case event in reverse time
   order with the type, the old and new value where there is one, the actor (player, operator by
   id, system, third party) and the time. **Change from the original**, whose history lists cases

@@ -42,7 +42,7 @@ class OperatorSuite extends munit.FunSuite with io.eitheror.casino.rewards.it.He
     assertEquals(kit.request("GET", kit.grantsPath(""), None, kit.asPlayer(p)).status, 403)
     assertEquals(kit.request("GET", kit.grantsPath(""), None, kit.asService("engagement")).status, 401)
 
-  test("status (RW3, F): the rewards view with when it last applied a change, for reward.read and the project's services"):
+  test("status (RW3, F): the rewards view with when it last applied a change, for reward.read and no service (spec 034 FR-011, D7)"):
     val status = s"/v1/casino/brands/${kit.slug}/rewards/status"
     val p = paths.newPlayer("st-p")
     assertEquals(give(p, "offerId" -> paths.noDeposit()).status / 100, 2)
@@ -51,7 +51,7 @@ class OperatorSuite extends munit.FunSuite with io.eitheror.casino.rewards.it.He
         .flatMap(_.json.objects("views").find(_.text("name").contains("rewards-view"))).filter(_.text("asOf").nonEmpty))
     java.time.Instant.parse(view.text("asOf").get): Unit // an ISO instant; the shared kit moves its clock and a mark never moves back, so no bound on it
     assertEquals(view.get("rebuilding").asBoolean, false)
-    assertEquals(kit.request("GET", status, None, kit.asService("backoffice")).json.objects("views").flatMap(_.text("name")), Vector("rewards-view"))
+    Vector("backoffice", "players").foreach(s => assert(Set(401, 403)(kit.request("GET", status, None, kit.asService(s)).status), s))
     assertEquals(kit.request("GET", status, None, kit.asOperator("support_agent", "op-other")).status, 403)
     assertEquals(kit.request("GET", status, None, kit.asPlayer(p)).status, 403)
 

@@ -18,8 +18,12 @@ final case class Settings(
     documentTimeout: Duration = Duration.ofSeconds(10),
     closeGrace: Duration = Duration.ofMinutes(15),
     webhookTimeout: Duration = Duration.ofSeconds(10),
-    webhookPlainHttp: Boolean = false
+    webhookPlainHttp: Boolean = false,
+    /** The brand's project (`CASINO_PROJECT`), where its `player-site` runs; the brand's slug when not told. */
+    tenantProject: String = ""
 ):
+  def project: String = if tenantProject.isEmpty then brand else tenantProject
+
   /** Whether the casino module runs in this project, so `casino.rewards` exists to be read (research R7). */
   def casino: Boolean = modules.contains("casino")
 
@@ -41,7 +45,8 @@ object Settings:
       env.get("CASINO_MODULES").map(_.split(',').map(_.trim).filter(_.nonEmpty).toSet).getOrElse(Set.empty),
       env.get("COUNTRY_HEADER").map(_.trim).filter(_.nonEmpty).getOrElse(d.countryHeader),
       timeout, grace, webhook,
-      env.get("WEBHOOK_PLAIN_HTTP").exists(_.trim.equalsIgnoreCase("true")))
+      env.get("WEBHOOK_PLAIN_HTTP").exists(_.trim.equalsIgnoreCase("true")),
+      env.get("CASINO_PROJECT").map(_.trim).filter(_.nonEmpty).getOrElse(""))
 
   private def zoneOf(env: Map[String, String], default: ZoneId): Either[String, ZoneId] =
     env.get("CASINO_REPORTING_ZONE").map(_.trim).filter(_.nonEmpty).fold(Right(default))(v =>

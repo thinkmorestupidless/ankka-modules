@@ -39,7 +39,7 @@ abstract class RgFeatures(file: String) extends GherkinSuite(s"../../features/re
   override def beforeEach(context: BeforeEach): Unit =
     super.beforeEach(context)
     kit.reset()
-    assertEquals(changeSettings("minSessionMinutes" -> 60, "maxBreakDays" -> 42).status, 200)
+    assertEquals(changeSettings("minSessionMinutes" -> 60, "maxBreakDays" -> 42, "capturedOverLimit" -> "credit").status, 200)
     player = s"p-${UUID.randomUUID().toString.take(8)}"
     currency = "EUR"
     last = null

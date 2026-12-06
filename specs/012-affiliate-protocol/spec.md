@@ -359,7 +359,9 @@ attribution record.
   (`mobile`, `desktop` or `unknown`), the visitor's country code, a digest of the visitor's address
   and never the address, and the `utm_*` values. The click id MUST be the one the link carried as
   `clickId`, or one the brand assigns when the link carried none, so every click has one. Recording a click MUST NOT depend on the visitor's consent decision and MUST
-  NOT set any cookie.
+  NOT set any cookie. The visitor's address is the one the platform's edge saw (the last forwarded
+  entry, spec 034 FR-012); the body's `ip` and `country` MUST be believed only from the brand's own
+  player site or a local caller (amended by spec 034, 2026-12-05).
 - **FR-007**: A brand MUST bind a player to an affiliate at most once, at the first of: a valid
   tag presented at registration, an affiliate's bonus code presented at registration, or an
   affiliate's bonus code presented after an organic registration within the bonus code window

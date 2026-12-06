@@ -150,9 +150,10 @@ final class FreeRounds(context: WorkflowContext) extends Workflow[FreeRoundsFlow
     else
       val polls = currentState.polls + 1
       provider.status(r.rewardId) match
-        case Called.Done(BonusStatus.Active) =>
-          reward.call(Reward.providerStatus).invoke(ProviderStatus(BonusStatus.Active.wire, RewardsRuntime.now())): Unit
-          stepEffects.updateState(currentState.copy(phase = Live, polls = polls, providerStatus = Some(BonusStatus.Active.wire))).thenEnd
+        // Confirmed: active, or already finished at the provider (spec 034 FR-006), which `Clock.Provider` reads on.
+        case Called.Done(st @ (BonusStatus.Active | BonusStatus.Finished)) =>
+          reward.call(Reward.providerStatus).invoke(ProviderStatus(st.wire, RewardsRuntime.now())): Unit
+          stepEffects.updateState(currentState.copy(phase = Live, polls = polls, providerStatus = Some(st.wire))).thenEnd
         case Called.Done(st) if !st.playable =>
           log.warn(s"free rounds ${r.rewardId}: the provider answered ${st.wire} after $polls polls; cancelling them")
           failed(currentState.copy(polls = polls, providerStatus = Some(st.wire)))

@@ -22,7 +22,8 @@ class CashierSuite extends munit.FunSuite with LogCapturing with Held:
     val key = kit.issueKey()
     val body = kit.body("transactionId" -> "t-1", "subBrandId" -> "someone-else", "customerEmail" -> "p@example.com",
       "customerFirstName" -> "Ada")
-    val r = kit.create(Some(key), body, "X-Forwarded-For" -> "203.0.113.9, 10.0.0.1")
+    // spec 034 FR-012: the last entry is the one the platform's edge added; the first is the caller's own statement
+    val r = kit.create(Some(key), body, "X-Forwarded-For" -> "10.0.0.1, 203.0.113.9")
     assertEquals(r.status, 200, r.text)
     val sent = kit.merchant.received(FakeMerchant.Create).loneElement
     val answered = Json.parse(r.text).get

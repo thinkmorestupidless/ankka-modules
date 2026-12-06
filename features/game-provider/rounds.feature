@@ -127,3 +127,36 @@ Feature: The game provider debits a stake, credits a win or closes a round as a 
     Given the player's wallet refuses a bet for a responsible gambling limit
     When the game provider debits "1.00" under transaction id "t8" in round "r8"
     Then it is answered "spending_limit" with the current balance
+
+  Scenario: a credit with no debit in its round, in a game session opened with free rounds, is counted to the free rounds and credits no real balance
+    Given a game session opened with free rounds
+    When the game provider credits "5.00" in round "r9" with no debit
+    Then the win is counted to the free rounds
+    And the wallet is not asked for a provider credit
+
+  Scenario: a bet is sent to the wallet with the kind of game the brand sets a contribution rate for
+    Given a game the game provider lists under the category "Video Slots"
+    When the game provider debits "10.00" in a round of that game
+    Then the bet reaches the wallet with the kind "slots"
+
+  Scenario: a bet on a game whose category maps to no kind is sent with no kind and counts in full
+    Given a game the game provider lists under a category that maps to no kind
+    When the game provider debits "10.00" in a round of that game
+    Then the bet reaches the wallet with no kind
+    And it counts in full
+
+  Scenario: every category the game provider lists maps to one kind a brand sets a contribution rate for, or to none
+    Given the categories the game provider lists
+    When each is mapped
+    Then each maps to one of "slots", "table", "live_dealer", "poker", "sports" or "bingo", or to none
+
+  Scenario Outline: a game whose category is itself a kind is sent with that kind
+    Given a game the game provider lists under the category "<category>"
+    When the game provider debits "10.00" in a round of that game
+    Then the bet reaches the wallet with <kind>
+
+    Examples:
+      | category | kind             |
+      | slots    | the kind "slots" |
+      | table    | the kind "table" |
+      | pools    | no kind          |

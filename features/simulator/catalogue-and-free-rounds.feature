@@ -23,11 +23,22 @@ Feature: The simulator's operator side behaves as the game provider's
     When it is received
     Then it answers "error" with "unknown_game"
 
-  Scenario: a free round spent by a player with an active instance sends a free debit of zero and then a credit of the win, and decrements the instance
+  Scenario: a free round spent by a player with an active instance sends a free debit of zero, a free credit of the win and a trailing free credit of zero, and decrements the instance
     Given a player with an active free rounds instance on the session's game
-    When the tester spends a free round
-    Then the simulator sends a debit of "0.00" of kind "free_debit" and then a credit of the win on the same round
-    And the instance is decremented, and marked "used" at zero
+    When the tester spends a free round that wins
+    Then the simulator sends a debit of "0.00" of kind "free_debit", then a credit of the win of kind "free_credit", then a credit of "0.00" of kind "free_credit", on the same round
+    And the instance is decremented, and marked "finished" at zero
+
+  Scenario: a batch of free rounds spent as one round sends one round for the whole instance and marks it finished
+    Given a player with an active free rounds instance of "10" rounds on the session's game
+    When the tester spends the instance as one round
+    Then the simulator sends one round carrying the batch's win
+    And the instance is marked "finished"
+
+  Scenario: a free round's win sent with no debit sends a credit alone on a new round
+    Given a player with an active free rounds instance on the session's game
+    When the tester sends a free round's win with no debit
+    Then the simulator sends a credit of the win on a round with no debit
 
   Scenario: a free round spent by a player with no active instance is refused and nothing is sent
     Given a player with no active free rounds instance for the session's game

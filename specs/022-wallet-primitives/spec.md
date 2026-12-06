@@ -246,7 +246,8 @@ as insufficient; of 400: placed. Bet 500: refused. Read balance and transactions
   cannot trace; nothing in spec 012 counts these movements (research R16).*
 - **FR-013**: The routes MUST be of the service class, admitted in-project to `exchange` and, when
   a brand is bound to a pool, granted to the pool's `clearing` service (spec 024); a player's and
-  an operator's reads are under the existing prefixes.
+  an operator's reads are under the existing prefixes. Until a brand is bound to a pool the code
+  admits `exchange` alone in-project (amended by spec 034, 2026-12-05; its FR-011).
 
 ### Key Entities
 

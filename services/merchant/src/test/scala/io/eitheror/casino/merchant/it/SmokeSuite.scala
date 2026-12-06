@@ -11,8 +11,10 @@ class SmokeSuite extends munit.FunSuite with LogCapturing:
   override def beforeAll(): Unit = kit = Kit()
   override def afterAll(): Unit  = if kit != null then kit.stop()
 
-  test("the project's status answers the uncredited count and the bound") {
-    val r = kit.request("GET", "/status", None, kit.asService("local", "anything"))
+  test("the status answers a payments operator the uncredited count and the bound, and refuses every service (spec 034 FR-011)") {
+    Vector("anything", "ingest", "psp-gateway").foreach(name =>
+      assert(Set(401, 403)(kit.request("GET", "/status", None, kit.asService("local", name)).status), name))
+    val r = kit.request("GET", "/status", None, kit.asOperator())
     assertEquals(r.status, 200, r.text)
     assertEquals((r.json.get("uncreditedCaptures").asLong, r.str("bound")), (0L, "15m"))
   }

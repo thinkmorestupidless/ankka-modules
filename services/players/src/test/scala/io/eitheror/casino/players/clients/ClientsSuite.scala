@@ -152,6 +152,5 @@ class ClientsSuite extends munit.FunSuite with LogCapturing:
       assertEquals(geo.lookup(Some("1.1.1.1")), GeoAnswer(None, None))
     finally api.stop()
     assertEquals(Geo.http("http://127.0.0.1:1").lookup(Some("9.9.9.9")), GeoAnswer(None, None))
-    assertEquals(Geo.callerAddress(Map("x-forwarded-for" -> "5.5.5.5, 10.0.0.1", "x-real-ip" -> "6.6.6.6").get), Some("5.5.5.5"))
     assertEquals(Geo.dialCodes.size, 128)
   }

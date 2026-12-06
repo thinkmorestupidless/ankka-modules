@@ -29,7 +29,9 @@ final class AttributionEndpoint(api: Api) extends HttpEndpoint(s"/v1/casino/bran
     get("/networks/{network}/feed") { (network: String) => feed(network) }
   }
 
-  withAcl(Routes.service()) {
+  // `players` alone (spec 034 FR-011). Nothing calls it today: its path is not the `/erasure/players/{player}`
+  // shape the erasure workflow wires (research/callers.md row 1); the route is `players`' when it does.
+  withAcl(Routes.playersOnly) {
     post("/players/{player}/erasure") { (player: String) => erase(player) }
   }
 

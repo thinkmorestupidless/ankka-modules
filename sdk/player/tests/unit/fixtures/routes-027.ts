@@ -1,5 +1,6 @@
 // The four hand-written route tables of spec 027, as they stood before spec 031 generated them:
-// the fixture `generate.test.ts` holds the generated tables equal to, row for row.
+// the fixture `generate.test.ts` holds the generated tables equal to, row for row. Amended since by spec 034
+// (startDeposit's `visitor`).
 import type { Routes } from "../../../src/route.ts";
 
 const players = "/v1/casino/players/{brand}";
@@ -14,7 +15,8 @@ export const core = [
   { module: "core", id: "signOut", service: "players", method: "POST", path: `${players}/{player}/logout`, audience: "player", serverOnly: true },
   { module: "core", id: "profile", service: "players", method: "GET", path: `${players}/{player}`, audience: "player" },
   { module: "core", id: "changeProfile", service: "players", method: "PATCH", path: `${players}/{player}`, audience: "player" },
-  { module: "core", id: "startDeposit", service: "players", method: "POST", path: `${players}/{player}/deposits`, audience: "player" },
+  // spec 034 FR-012: the deposit's start carries the visitor's address, for the customer address players names
+  { module: "core", id: "startDeposit", service: "players", method: "POST", path: `${players}/{player}/deposits`, audience: "player", visitor: true },
   { module: "core", id: "unread", service: "players", method: "GET", path: `${players}/{player}/messages?status=unread&page=1&pageSize=1`, audience: "player" },
   { module: "core", id: "gameSession", service: "players", method: "GET", path: "/v1/casino/sessions/{brand}/{sessionId}", audience: "player" },
   { module: "core", id: "endGameSession", service: "players", method: "PATCH", path: "/v1/casino/sessions/{brand}/{sessionId}/end", audience: "player" },

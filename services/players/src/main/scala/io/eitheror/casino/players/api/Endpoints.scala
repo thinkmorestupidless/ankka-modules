@@ -3,7 +3,6 @@ package io.eitheror.casino.players.api
 import com.thinkmorestupidless.ankka.http.*
 import io.eitheror.casino.contract.access.Routes
 import io.eitheror.casino.players.PlayersRuntime
-import io.eitheror.casino.players.clients.Geo
 
 import com.thinkmorestupidless.ankka.http.openapi.Description
 import io.eitheror.casino.contract.http.Json as JsonBody
@@ -26,10 +25,10 @@ final class PlayerEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/players/$
   // Spec 031: every route described for the player SDK; the public ones before a token exists.
   withAcl(Routes.public) {
     described(_.summary("Register a player: the account opened in the realm, its verification email sent").body[Described.Register].answers[Described.Registered](201).refuses(400, "missing_fields").refuses(404, "brand_not_found").refuses(409, "email_already_exists").refuses(422, "password_too_weak").refuses(503, "service_unavailable").tag("player")) {
-    postBody("/register") { (b: JsonBody) => registration.register(b.text, request.header) }
+    postBody("/register") { (b: JsonBody) => registration.register(b.text, request.caller, request.header) }
   }
     described(_.summary("Sign in: the tokens, and the player's currency and country").body[Described.Login].answers[Described.LoggedIn](200).refuses(400, "missing_fields").refuses(401, "invalid_credentials, email_not_verified, missing_token").refuses(403, "account_restricted, cooling_off").refuses(503, "service_unavailable").tag("player")) {
-    postBody("/login") { (b: JsonBody) => sessions.login(b.text, request.header) }
+    postBody("/login") { (b: JsonBody) => sessions.login(b.text, request.caller, request.header) }
   }
     described(_.summary("Refresh the sign-in's tokens").body[Described.Refresh].answers[Described.Refreshed](200).refuses(400, "missing_refresh_token").refuses(401, "refresh_expired").refuses(503, "service_unavailable").tag("player")) {
     postBody("/refresh") { (b: JsonBody) => sessions.refresh(b.text) }
@@ -130,7 +129,7 @@ final class PlayerEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/players/$
     postBody("/{playerId}/email-change") { (id: String, b: JsonBody) => profile.emailChange(principal, id, b.text) }
   }
   described(_.summary("Start a deposit: the checks of kyc, the wallet and responsible gambling, then ingest's cashier").body[Described.Deposit].answers[Described.Cashier](200).refuses(400, "invalid_amount, invalid_currency, invalid_request_id, ingest's code").refuses(401, Described.noToken).refuses(403, "player_id_mismatch, account_restricted, kyc's code, responsible gambling's code").refuses(404, "player_not_found").refuses(409, "REQUEST_ID_REUSED, ingest's code").refuses(422, "ingest's code").refuses(429, "ingest's code").refuses(503, "service_unavailable").tag("player")) {
-    postBody("/{playerId}/deposits") { (id: String, b: JsonBody) => DepositRoutes(ctx).deposit(principal, id, b.text) }
+    postBody("/{playerId}/deposits") { (id: String, b: JsonBody) => DepositRoutes(ctx).deposit(principal, id, b.text, ctx.settings.callerAddress(request.caller, request.header)) }
   }
   described(_.summary("File the player's own erasure, once the account is closed").answers[Described.Erasure](202).refuses(401, Described.noToken).refuses(403, Described.mine).refuses(404, "player_not_found").refuses(409, "account_not_closed").tag("player")) {
     post("/{playerId}/erasure") { (id: String) => ErasureRoutes(ctx).fileMine(principal, id) }
@@ -382,9 +381,9 @@ final class ModulesEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/$
     postBody("/requests") { (text: String) => OperatorStatusRoutes(ctx).moduleRequest(principal, text) }
   }
 
-/** `/v1/casino/brands/<slug>/players`: the project's services, by certificate. */
+/** `/v1/casino/brands/<slug>/players`: the brand's services, each route naming its callers (spec 034 FR-011). */
 final class ServiceEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/${ctx.slug}/players"):
-  val acl: Acl = Routes.service()
+  val acl: Acl = Acl.DenyAll
 
   private val games = GameSessionRoutes(ctx)
 
@@ -393,6 +392,11 @@ final class ServiceEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/$
   }
   withAcl(Routes.serviceOf("game-provider")) {
     postBody("/{playerId}/game-sessions") { (playerId: String, text: String) => games.open(playerId, text) }
+  }
+  // spec 034 FR-018: the provider's profile read and its report of a launch
+  withAcl(Routes.serviceOf("game-provider")) {
+    get("/{playerId}/game-profile") { (playerId: String) => games.gameProfile(playerId) }
+    postBody("/{playerId}/recently-played") { (playerId: String, text: String) => games.launched(playerId, text) }
   }
   withAcl(Routes.serviceOf("support-agent")) {
     get("/{playerId}/game-sessions") { (playerId: String) => games.history(playerId, query.raw("offset")) }
@@ -409,14 +413,21 @@ final class ServiceEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/$
   withAcl(Routes.serviceOf("engagement")) {
     postBody("/{playerId}/messages") { (id: String, text: String) => OperatorProfileRoutes(ctx).crmMessage(id, text) }
   }
-  get("/config/{name}") { (name: String) => OperatorStatusRoutes(ctx).config(name) }
-  // spec 030: every service of the brand reads the brand's roles here, every 10 seconds (contract.access.RoleBags)
-  get("/roles") { () => RolesRoutes(ctx).list }
+  withAcl(Routes.serviceOf("rewards", "backoffice")) {
+    get("/config/{name}") { (name: String) => OperatorStatusRoutes(ctx).config(name) }
+  }
+  // spec 030: every service of the brand that checks an operator's permissions reads the brand's roles here,
+  // every 10 seconds (contract.access.RoleBags), and the backoffice for its frame
+  withAcl(Routes.serviceOf("backoffice", ServiceEndpoint.RoleReaders*)) {
+    get("/roles") { () => RolesRoutes(ctx).list }
+  }
   // spec 030 P14: the brand's enabled modules, for the backoffice's frame whatever the operator's roles
-  get("/modules") { () => OperatorStatusRoutes(ctx).modules }
+  withAcl(Routes.serviceOf("backoffice")) {
+    get("/modules") { () => OperatorStatusRoutes(ctx).modules }
+  }
   // spec 030 P2 (F): the freshness of the views behind the operator lists, for an operator who may read the
-  // players, or for the project's services (the backoffice's server)
-  withAcl(Acl.anyOf(Routes.operatorMay(ctx.slug, "player.read", PlayersRuntime.bags, ctx.authenticate()), Routes.service())) {
+  // players; the backoffice sends the operator's token (spec 034 D7)
+  withAcl(Routes.operatorMay(ctx.slug, "player.read", PlayersRuntime.bags, ctx.authenticate())) {
     get("/status") { () => io.eitheror.casino.players.freshness.Freshness.answer(
       io.eitheror.casino.players.freshness.Freshness.of(ctx.clients.componentClient)) }
   }
@@ -424,6 +435,11 @@ final class ServiceEndpoint(ctx: Ctx) extends HttpEndpoint(s"/v1/casino/brands/$
     post("/erasure/players/{playerId}") { (id: String) => ErasureRoutes(ctx).eraseOwn(id) }
     get("/exports/players/{playerId}") { (id: String) => ErasureRoutes(ctx).ownPart(id) }
   }
+
+object ServiceEndpoint:
+  /** The services that read the brand's roles, each one's `api/BrandRoles.scala`; the backoffice reads them too. */
+  val RoleReaders: Seq[String] = Seq("wallet", "game-provider", "rewards", "kyc", "responsible-gambling", "payouts",
+    "engagement", "support-agent", "public-api", "reporting", "attribution")
 
 /** `/internal/realm/<slug>`: the realm's listener and authenticators, each route checking its secret header. */
 final class RealmEndpoint(ctx: Ctx) extends HttpEndpoint(s"/internal/realm/${ctx.slug}"):
@@ -446,7 +462,7 @@ final class GeoEndpoint(ctx: Ctx) extends HttpEndpoint("/v1/casino/geo"):
     .answers[Described.Country](200).tag("player")) {
     get("/lookup") { () =>
       val r      = request
-      val answer = ctx.neighbours.geo.lookup(Geo.callerAddress(r.header))
+      val answer = ctx.neighbours.geo.lookup(ctx.settings.callerAddress(r.caller, r.header))
       val body   = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
       body.put("country", answer.country.orNull)
       body.put("dialCode", answer.dialCode.orNull)

@@ -1,5 +1,7 @@
 package io.eitheror.casino.pspgateway.api
 
+import io.eitheror.casino.contract.http.Cidr
+
 import com.fasterxml.jackson.databind.JsonNode
 import com.thinkmorestupidless.ankka.core.{CommandError, ErrorCode}
 import com.thinkmorestupidless.ankka.http.{Acl, Bytes, EndpointClients, Respond}
@@ -11,9 +13,11 @@ import java.time.Instant
 
 /**
  * What every endpoint is given: the settings, how an operator's token is verified (ankka-auth-oidc in
- * a deployment, a stand-in in the suites), the clock, and the service's clients.
+ * a deployment, a stand-in in the suites), the clock, the service's clients, and the addresses
+ * Gigadat's webhooks may come from (the settings' own, which a suite may change between tests).
  */
-final class Ctx(val settings: Settings, val authenticate: () => Acl, val now: () => Instant, val clients: EndpointClients):
+final class Ctx(val settings: Settings, val authenticate: () => Acl, val now: () => Instant, val clients: EndpointClients,
+    val gigadatSources: () => Vector[Cidr]):
   val components = clients.componentClient
   val views      = clients.viewClient
 

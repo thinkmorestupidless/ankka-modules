@@ -296,9 +296,12 @@ route, `Routes.service()`) at start and on each check fact.
 | `wagering-<reward>` | when the reward has a wagering deadline apart from the claim deadline (free-rounds winnings) | `forfeit` step, `EXPIRED` `wagering_window_expired` |
 | `cap-<reward>` | at conversion: conversion + wagering window days, else 30 | `close-cap` step, `CLOSED` `cap_expired` |
 | `rounds-<reward>` | at a free-rounds grant: grant + expiry days, else 30 | finalise (R8) |
+| `provider-<reward>` | recurring every 2 min from a round counted with rounds remaining | asks game-provider; on `finished` held 5 min, finalises (spec 034 R9) |
+| `payment-<reward>` | once, due at once, from `FreeRoundsFinalised` with an amount; no ending cancels it | starts the finalisation's payment, retried until it has (spec 034 R10) |
 
 The claim deadline fires before the wagering window when both are due (`expire_reward_grant/handler.go:111-121`).
-A timer is cancelled when the reward leaves the state it watches.
+A timer is cancelled when the reward leaves the state it watches, except `payment-` (amended by spec 034,
+2026-12-05).
 
 ## R11. Facts and the contract
 

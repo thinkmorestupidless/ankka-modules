@@ -189,6 +189,52 @@ class ProfileEntitySuite extends munit.FunSuite with LogCapturing:
     val c = kit.currentState.cases.head
     assertEquals((c.caseType, c.trigger, c.closesAt, kit.currentState.excluded), ("self_exclusion", "third_party", None, false))
 
+  private def only[A](xs: Vector[A]): A = { assertEquals(xs.size, 1, xs.toString); xs.head }
+
+  private def depositCase(paymentId: String, reason: String, credited: Boolean, now: Instant = at) =
+    OpenDepositCase("p-1", paymentId, "EUR", 3000L, reason, credited,
+      period = Option.when(reason == "over_limit")("daily"), limit = Option.when(reason == "over_limit")(10_000L),
+      used = Option.when(reason == "over_limit")(8000L), at = now)
+
+  test("a deposit captured over a limit opens a deposit_limit case by the system, naming the payment, the amount and the limit (034 FR-004)"):
+    val kit    = fresh
+    val result = kit.call(ProfileEntity.openDepositCase)(depositCase("pay-1", "over_limit", credited = true))
+    val c      = only(kit.currentState.cases)
+    assertEquals(result.replyValue.caseId, Some(c.caseId))
+    assertEquals(c.caseId, ProfileEntity.depositCaseId("pay-1"))
+    assertEquals((c.caseType, c.trigger, c.status, c.closesAt), ("deposit_limit", "system", "open", None))
+    assertEquals((c.paymentId, c.amount, c.currency, c.credited, c.limitValue, c.period),
+      (Some("pay-1"), Some(3000L), Some("EUR"), Some(true), Some(10_000L), Some("daily")))
+    assertEquals(result.events.collect { case e: CaseOpened => e.actor }, Seq(Actor.System))
+
+  test("a deposit captured for a player on a break or excluded opens a deposit_refused case, not a break's or an exclusion's (034 FR-017)"):
+    Seq("cooling_off", "excluded").foreach { reason =>
+      val kit = fresh
+      kit.call(ProfileEntity.openDepositCase)(depositCase(s"pay-$reason", reason, credited = false)): Unit
+      val c = only(kit.currentState.cases)
+      assertEquals((c.caseType, c.trigger, c.closesAt, c.permanent, c.credited, c.paymentId),
+        ("deposit_refused", "system", None, None, Some(false), Some(s"pay-$reason")))
+      assertEquals((kit.currentState.excluded, kit.currentState.break), (false, None))
+    }
+
+  test("one deposit case per payment: a second open for the same payment replies the first and persists nothing"):
+    val kit   = fresh
+    val first = kit.call(ProfileEntity.openDepositCase)(depositCase("pay-1", "over_limit", credited = false)).replyValue.caseId
+    val again = kit.call(ProfileEntity.openDepositCase)(depositCase("pay-1", "over_limit", credited = false, now = hours(1)))
+    assert(!again.persisted)
+    assertEquals(again.replyValue.caseId, first)
+    kit.call(ProfileEntity.openDepositCase)(depositCase("pay-2", "over_limit", credited = false)): Unit
+    assertEquals(kit.currentState.cases.size, 2)
+
+  test("an unknown reason for a deposit case is refused"):
+    val kit = fresh
+    assertEquals(code(kit.call(ProfileEntity.openDepositCase)(depositCase("pay-1", "bored", credited = true)).replyValue), Some("invalid_reason"))
+    assertEquals(kit.currentState.cases, Vector.empty)
+
+  test("an operator may not open a deposit_refused case: only the system opens one"):
+    val kit = fresh
+    assertEquals(code(kit.call(ProfileEntity.openCase)(OpenCase("p-1", "deposit_refused", "n", "op-1", at)).replyValue), Some("invalid_case_type"))
+
   test("erasure blanks every note and reason, and keeps values, types, times and statuses"):
     val kit = fresh
     kit.call(ProfileEntity.setLimit)(limit("DEPOSIT_DAILY", "10000")): Unit

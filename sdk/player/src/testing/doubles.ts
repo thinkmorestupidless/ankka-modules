@@ -117,6 +117,14 @@ export interface FakePayment {
   validUntil?: string;
   failureCode?: string;
   failureReason?: string;
+  /** When the player abandoned it: a mark, the payment stays open (spec 034 FR-001). */
+  abandonedAt?: string;
+  supersededStatus?: string;
+  supersededFailureCode?: string;
+  supersededFailureReason?: string;
+  /** `refused` when the brand's wallet refused to credit the captured deposit, with the wallet's code. */
+  credit?: string;
+  creditReason?: string;
 }
 
 export interface FakeGame {
@@ -141,7 +149,7 @@ export interface FakeBrand {
   balance: { real: string; bonus: string };
   terminals: FakeTerminal[];
   /** The cashier sessions opened, by ticket. */
-  cashierSessions: Map<string, { requestId: string; amount: number; currency: string }>;
+  cashierSessions: Map<string, { requestId: string; amount: number; currency: string; paymentId?: string }>;
   payments: Map<string, FakePayment>;
   games: FakeGame[];
   gameSessions: Map<string, { sessionId: string; gameId: string; status: string; lastBetAt: string | null }>;
@@ -303,9 +311,18 @@ const defaults: Record<string, (a: Asked, b: FakeBrand) => Reply> = {
         ? { paymentId, status: "AWAITING_CRYPTO", amountCents: s.amount, currency: s.currency, paymentAddress: "bc1qexampleaddress", cryptoAmount: "0.00071234", cryptoCurrency: body.cryptoCurrency ?? "BTC", validUntil: "2026-11-18T12:30:00Z" }
         : { paymentId, status: "AWAITING_REDIRECT", amountCents: s.amount, currency: s.currency, redirectUrl: `https://psp.example/pay/${paymentId}` };
     b.payments.set(paymentId, payment);
+    s.paymentId = paymentId;
     return { status: 200, body: { paymentId, status: payment.status } };
   },
-  abandonCashier: () => ({ status: 200, body: { status: "FAILED", failureCode: "player_abandoned" } }),
+  // An abandon marks the payment and leaves it open; an ended one is answered as it is (spec 034 FR-001).
+  abandonCashier(a, b) {
+    const s = b.cashierSessions.get(a.path.ticket ?? "");
+    if (!s) return { status: 404, body: { error: "SESSION_NOT_FOUND" } };
+    const p = s.paymentId ? b.payments.get(s.paymentId) : undefined;
+    if (!p) return { status: 404, body: { error: "PAYMENT_NOT_FOUND" } };
+    if (!p.abandonedAt && p.status.startsWith("AWAITING")) p.abandonedAt = new Date().toISOString();
+    return { status: 200, body: { ...p, amount: (p.amountCents / 100).toFixed(2) } };
+  },
   payment(a, b) {
     const p = b.payments.get(a.path.paymentId ?? "");
     if (!p) return { status: 404, body: { error: "PAYMENT_NOT_FOUND" } };

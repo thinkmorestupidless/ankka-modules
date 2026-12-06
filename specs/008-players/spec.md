@@ -382,7 +382,8 @@ store and `payments` for a personal field; fetch the response.
   MUST be removed. (Source: `RegistrationHandlerSpec`; the last clause is a change.)
 - **FR-003**: A tag that is not well formed (`^[A-Za-z0-9_.:-]{1,128}$` today; spec 012's token
   grammar once signed tags exist) MUST be dropped, not refused, and the fact MUST carry no tag.
-- **FR-004**: Registration MUST record the player's network address and the country it resolves to,
+- **FR-004**: Registration MUST record the player's network address (the caller's address as
+  `contract.http.CallerAddress` (spec 034 FR-012): the last `X-Forwarded-For` entry; `X-Real-IP` only from the brand's `player-site` or a local caller; `X-Test-IP` only when `CASINO_TRUST_TEST_IP_HEADER` is true; amended by spec 034, 2026-12-05) and the country it resolves to,
   and the device fingerprint when sent, as personal data (001 FR-023); it MUST send the verification
   email through `engagement`'s send route with a link valid 24 hours, treating `refused` with its
   reason as a terminal answer like `suppressed`, not as a failure to retry (asked by spec 014,
@@ -393,7 +394,8 @@ store and `payments` for a personal field; fetch the response.
   valid 24 hours, and following it MUST set the realm's address verified and the player `active`;
   following it again MUST change nothing. A player MAY ask for the email again at a rate the service
   sets (5 minutes between sends by default). (Source: `EmailVerificationTokenStore`.)
-- **FR-006**: The public geo lookup (`country` and `dialCode` for the caller's address) MUST be kept
+- **FR-006**: The public geo lookup (`country` and `dialCode` for the caller's address, resolved as
+  FR-004 says; amended by spec 034, 2026-12-05) MUST be kept
   and MUST answer `null` for both when the lookup fails, never an error. (Source: `geoRoute`.)
 
 **The realm**
@@ -423,7 +425,7 @@ store and `payments` for a personal field; fetch the response.
   closed), and MUST keep the time of the refused attempt. The status itself is local and its read
   cannot fail.
 - **FR-012**: A successful sign-in MUST open a player session recording the realm session id, the
-  network address, the user agent and the device fingerprint, MUST stamp the last sign-in time, and
+  network address (resolved as FR-004 says; amended by spec 034, 2026-12-05), the user agent and the device fingerprint, MUST stamp the last sign-in time, and
   MUST answer the tokens, brand, player id, currency, country and the bonus code still pending from
   registration. `player_logged_in` MUST carry the session id. When the brand's `brand-config` sets
   `singleSession` (FR-041; default off), opening the session MUST first end the player's other open

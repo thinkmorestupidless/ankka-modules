@@ -74,10 +74,10 @@ class FreeRoundsFeatures extends GherkinSuite(s"${sys.props("casino.root")}/feat
     assertEquals(held.site, "goldvibe") // the test game keeps the brand it was asked for in `site`
   }
 
-  Then("the brand is answered {string} with that count") { (status: String) =>
+  Then("the brand is answered {string} with no count, as the game provider answers") { (status: String) =>
     assertEquals(answer.json.get("status").asText(), "ok", answer.body)
     val i = instance(answer)
-    assertEquals((i.get("status").asText(), i.get("remaining").asInt()), (status, 1))
+    assertEquals((i.get("status").asText(), i.has("remaining")), (status, false))
   }
 
   // The stand-in and ST8 spell a cancelled instance `canceled`, which the brand's adapter reads as cancelled.
@@ -136,7 +136,7 @@ class FreeRoundsFeatures extends GherkinSuite(s"${sys.props("casino.root")}/feat
   Then("the instance's count is decremented") { () =>
     assertEquals(game.bonus(bonusId).map(_.instances(player).remaining), Some(1))
     val read = kit.signedGet("/api/operator/v1/bonus/get", s"bonus_id=$bonusId&site=goldvibe")
-    assertEquals(instance(read).get("remaining").asInt(), 1)
+    assertEquals(instance(read).get("status").asText(), "active", "the brand reads the instance; the count stays the game's")
   }
 
   // ---- the claim deadline -----------------------------------------------------------------------------

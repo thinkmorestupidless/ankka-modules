@@ -2,6 +2,7 @@ package io.eitheror.casino.players.api
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.thinkmorestupidless.ankka.core.EntityId
+import com.thinkmorestupidless.ankka.http.Caller
 import io.eitheror.casino.contract.personal.Personal
 import io.eitheror.casino.players.{Background, Json, PlayersRuntime, Secrets}
 import io.eitheror.casino.players.Json.*
@@ -29,7 +30,7 @@ final class RegistrationRoutes(ctx: Ctx):
 
   // ── POST /register ─────────────────────────────────────────────────────────────────────────────
 
-  def register(text: String, header: String => Option[String]): Reply =
+  def register(text: String, caller: Caller, header: String => Option[String]): Reply =
     val body = Json.parse(text).filter(_.isObject).getOrElse(Json.obj())
     val email    = body.text("email")
     val password = Option(body.get("password")).filter(_.isTextual).map(_.asText).filter(_.nonEmpty)
@@ -40,7 +41,8 @@ final class RegistrationRoutes(ctx: Ctx):
     else
       val started = System.nanoTime()
       val at      = now()
-      val request = RegistrationRoutes.request(body, email.get, currency.get, at, header, ctx.neighbours.geo)
+      val request = RegistrationRoutes.request(body, email.get, currency.get, at,
+        ctx.settings.callerAddress(caller, header), ctx.neighbours.geo)
       val id      = RegistrationWorkflow.idOf(ctx.slug, email.get)
       val claim   = flow(id).call(RegistrationWorkflow.start).invoke(Begin(UUID.randomUUID().toString, at))
       claim.refusal match
@@ -151,7 +153,7 @@ object RegistrationRoutes:
     body.text(field).orElse(Option(body.get("trackingContext")).filter(_.isObject).flatMap(_.text(field)))
 
   /** The request the workflow holds: the profile, the consents with their time and source, what registration presented. */
-  def request(body: JsonNode, email: String, currency: String, at: Instant, header: String => Option[String], geo: Geo): RegistrationRequest =
+  def request(body: JsonNode, email: String, currency: String, at: Instant, network: Option[String], geo: Geo): RegistrationRequest =
     val profile = Profile(Vector("displayName", "firstName", "lastName", "country", "language", "dateOfBirth")
       .flatMap(f => body.text(f).map(f -> Personal(_))).toMap)
     def consent(field: String) = body.bool(field).fold(Consent())(g => Consent(g, Option.when(g)(at), Some("registration")))
@@ -160,7 +162,6 @@ object RegistrationRoutes:
       if !valid then log.warn(s"dropping a tag that is not well formed on registration (length ${t.length})")
       valid
     }
-    val network = Geo.callerAddress(header)
     val country = network.flatMap(a => geo.lookup(Some(a)).country)
     RegistrationRequest(email.trim, currency.trim.toUpperCase, profile,
       Consents(consent("emailMarketingConsent"), consent("smsMarketingConsent")),

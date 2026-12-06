@@ -43,7 +43,8 @@ class RenderSuite extends munit.FunSuite:
     "kyc"           -> Set("KYC_MAX_UPLOAD_BYTES"),
     // spec 023 R13: the erasure targets the brand's modules add.
     // spec 030: half the instance for the heap, which ankka's default quarter left too small.
-    "players"       -> (Set("KEYCLOAK_URL", "INGEST_URL", "ERASURE_TARGETS", "JAVA_TOOL_OPTIONS") ++ PlayersSecrets),
+    // spec 034 FR-012: whether the installation is marked for tests, so players honours the test address.
+    "players"       -> (Set("KEYCLOAK_URL", "INGEST_URL", "ERASURE_TARGETS", "JAVA_TOOL_OPTIONS", "CASINO_TRUST_TEST_IP_HEADER") ++ PlayersSecrets),
     // spec 026 R11: the provider names the brand runs.
     "game-provider" -> Set("ST8_OPERATOR_ID", "ST8_API_KEY", "GAME_PROVIDER_MODE", "CASINO_PROVIDERS"),
     // spec 011 R13: the programme's code document.
@@ -132,6 +133,8 @@ class RenderSuite extends munit.FunSuite:
     assertEquals(value("ANKKA_AUTH_STAFF_AUDIENCE"), Some("eitheror-casino"))
     assertEquals(value("KEYCLOAK_URL"), Some("http://casino-keycloak.casino-identity.svc"))
     assertEquals(value("INGEST_URL"), Some("https://ingest-payments.127.0.0.1.sslip.io:8443"))
+    // spec 034 FR-012: dev-kind is marked for tests
+    assertEquals(value("CASINO_TRUST_TEST_IP_HEADER"), Some("true"))
     PlayersSecrets.foreach { n =>
       val key = n.stripPrefix("PLAYERS_").toLowerCase.replace('_', '-')
       assertEquals(env.find(_.name == n), Some(EnvVar(n, secretKeyRef = Some(SecretKeyRef("tenant-values", s"players-$key")))), n)

@@ -200,7 +200,7 @@ object Main:
             out.line(s"$project (${v.name})")
             facts match
               case Some(f) =>
-                val conditions = Readiness.conditions(f)
+                val conditions = Readiness.conditions(f, inst)
                 out.line(s"real money: ${if Readiness.fit(conditions) then "fit" else "not fit"}${if v.realMoney then "" else " (the brand does not take real money)"}")
                 conditions.foreach(c => out.line(s"  ${c.line}"))
               case None => out.line("real money: n/a (no installation named)")

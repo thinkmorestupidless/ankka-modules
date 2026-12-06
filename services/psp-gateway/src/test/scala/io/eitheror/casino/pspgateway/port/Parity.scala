@@ -68,7 +68,13 @@ object Parity:
    * tests/port/README.md and the decisions of spec.md Clarifications): the fields of the answer, the steps it
    * holds at, and why. A difference there is named in the test, not failed, and must still be there.
    */
-  final case class Divergence(fields: Seq[String], why: String, holds: (Recording, Recording.Step) => Boolean):
+  /**
+   * `demonstrated`: the service must still answer differently there. A recording the original has since
+   * changed under (spec 034) is named to be retaken and need not differ, since the port follows the
+   * original's change and the recording does not show it yet.
+   */
+  final case class Divergence(fields: Seq[String], why: String, holds: (Recording, Recording.Step) => Boolean,
+      demonstrated: Boolean = true):
     def reached(recording: Recording): Boolean = recording.steps.exists(holds(recording, _))
     def covers(field: String): Boolean         = fields.exists(f => field == f || field.startsWith(f + ".") || field.startsWith(f + "["))
 
@@ -126,7 +132,11 @@ object Parity:
         r.steps.exists(p => p.request.path == "/__script" && p.request.body.exists(_.toString.contains("400")))),
     // ── US6: the player's browser (T063) ──
     Divergence(Seq(".delivered"), "DreamzPay's return POST settles nothing (correction 8); the original captured on it",
-      (r, s) => told(s) && nonEmpty(s) && before(r, s).exists(_.name.startsWith("the player's browser posts the return form")))
+      (r, s) => told(s) && nonEmpty(s) && before(r, s).exists(_.name.startsWith("the player's browser posts the return form"))),
+    // ── spec 034: the original changed after these were recorded (d31dcc46d) ──
+    Divergence(Seq.empty, "spec 034: retaken at the new pin: Gigadat's webhook names its reference as transaction and is admitted by its sender's address (FR-003, FR-013)",
+      (r, s) => of(r, Provider.Gigadat) && (s.name.startsWith("webhook:") || s.request.path.startsWith("/v1/webhooks/gigadat")),
+      demonstrated = false)
   )
 
   def diverging(recording: Recording): Vector[Divergence] = divergences.filter(_.reached(recording))

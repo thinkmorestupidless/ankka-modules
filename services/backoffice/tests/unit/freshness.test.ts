@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { freshness, named } from "../../src/server/composite/freshness.ts";
 import { table } from "../../src/server/routes.ts";
 import { combine } from "../../src/web/components/freshness.tsx";
-import { harness } from "./support.ts";
+import { harness, SecretToken } from "./support.ts";
 
 function deps(answer: (url: string) => Response | Promise<Response>) {
   const calls: { url: string; auth: string | null }[] = [];
@@ -93,4 +93,29 @@ describe("each status row is reached before a row that takes `status` for a play
       expect(m?.row.path).toBe("/status");
     });
   }
+});
+
+// Spec 034 FR-011, D7: the brand services' status routes admit the operator alone, never a service by
+// its identity; every status read the backoffice makes must carry the operator's token.
+describe("every status read of the brand's services", () => {
+  const statuses = ["kyc", "payouts", "responsible-gambling", "rewards", "wallet", "players"];
+
+  test("sends the operator's token through /api/freshness", async () => {
+    const h = harness({ table });
+    h.answer(() => Response.json({ views: [] }));
+    const r = await h.ask("GET", `/api/freshness?services=${statuses.join(",")}`, { session: "s-1" });
+    expect(r.status).toBe(200);
+    expect(h.calls.filter((c) => c.url.endsWith("/status")).map((c) => [new URL(c.url).pathname.split("/").at(-2), c.headers.get("authorization")])).toEqual(
+      ["kyc", "payouts", "rg", "rewards", "wallet", "players"].map((s) => [s, `Bearer ${SecretToken}`]),
+    );
+  });
+
+  test("sends the operator's token when the page reads one status through the passthrough", async () => {
+    const h = harness({ table });
+    h.answer(() => Response.json({ views: [] }));
+    for (const s of statuses) await h.ask("GET", `/api/s/${s}/status`, { session: "s-1" });
+    const reads = h.calls.filter((c) => c.url.endsWith("/status"));
+    expect(reads.map((c) => new URL(c.url).pathname.split("/").at(-2))).toEqual(["kyc", "payouts", "rg", "rewards", "wallet", "players"]);
+    for (const c of reads) expect(c.headers.get("authorization"), c.url).toBe(`Bearer ${SecretToken}`);
+  });
 });

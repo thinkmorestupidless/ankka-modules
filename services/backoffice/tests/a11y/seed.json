@@ -3003,15 +3003,31 @@
       "playerId": "p-ana",
       "status": "open",
       "trigger": "player"
+     },
+     {
+      "amount": 3000,
+      "caseId": "c-rg-2",
+      "caseType": "deposit_limit",
+      "closeReason": null,
+      "closedAt": null,
+      "closesAt": null,
+      "credited": true,
+      "currency": "EUR",
+      "openedAt": "2026-11-15T10:00:00Z",
+      "paymentId": "pay-ana-7",
+      "playerId": "p-ana",
+      "status": "open",
+      "trigger": "system"
      }
     ],
     "page": 1,
     "pageSize": 50,
-    "total": 1
+    "total": 2
    }
   },
   "GET /v1/casino/backoffice/{brand}/rg/settings": {
    "body": {
+    "capturedOverLimit": "credit",
     "maxBreakDays": 42,
     "minSessionMinutes": 60
    }

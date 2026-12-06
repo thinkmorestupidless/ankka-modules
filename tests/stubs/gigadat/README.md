@@ -25,14 +25,17 @@ The GIGADAT terminal needs `campaignId`, `accessToken`, `securityToken`, `siteUr
 | `GET /webflow/deposit?transaction=&token=` | 200: the payout "finalize" call; starts the payout's webhooks. |
 | `GET /healthz`, `POST /__control`, `GET /__received` | From `stubhttp`. |
 
-Webhooks: `POST <GIGADAT_STUB_WEBHOOK_URL>?transactionId=<txn>&status=<STATUS_*>`, body a JSON array of
+Webhooks: `POST <GIGADAT_STUB_WEBHOOK_URL>?transaction=<txn>&status=<STATUS_*>` (Gigadat names the reference
+`transaction`; the gateway falls back to `transactionId`, spec 034 FR-003), body a JSON array of
 `{key,value}` (`transactionId`, `type`, `amount`, `cookie`, `rcode` at a final status). A CPI deposit's webhook
 goes after the delay from the token call; an ETO/ACH payout's go after finalize, `STATUS_INITED` first.
 `success` → `STATUS_SUCCESS` rcode 100; `failure` → `STATUS_REJECTED` rcode 231 (a `code` is the rcode, or
 the status when it is a `STATUS_*` such as `STATUS_EXPIRED`); `pending` → `STATUS_INITED` only, settled by
 the next control; `unauthorised` → `401` on the token call. `POST /__webhook {"reference": <transactionId>}`
 sends a status now ([psp-stub's README](../psp-stub/README.md) has the whole contract).
-Gigadat signs nothing and the gateway verifies nothing (it logs `cookie`, `handler/gigadat.go:84-87`).
+Gigadat signs nothing, and `cookie` is its own tracking parameter, not a token. The gateway admits a webhook
+by its sender's address when `GIGADAT_WEBHOOK_SOURCE_IPS` is set (spec 034 FR-013); the stub sends from
+wherever it runs, so a suite that sets the list sends the webhook itself.
 
 ## Environment
 

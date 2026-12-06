@@ -113,3 +113,21 @@ class WithdrawalPaymentsFeatures extends GatewayFeatures("withdrawal-payments.fe
     val status = kit.withdrawal(brand, id("empty"))
     assertNotEquals(status.str("status"), "no_record", status.text)
   }
+
+  // ── spec 034 FR-003: Gigadat's payout webhook names the reference as `transaction` ──────────────
+
+  Given("a withdrawal payment of payment provider {string} awaiting its outcome") { (name: String) =>
+    provider = Provider.values.find(_.path == name).getOrElse(throw AssertionError(s"no payment provider $name"))
+    kit.psp.control(provider, "pending")
+    first = initiate("w1")
+    assertEquals((first.status, first.str("status")), (200, "initiated"), first.text)
+  }
+  When("its webhook names the reference as {string}") { (reference: String) =>
+    val requestId = id("w1")
+    val body = """[{"key":"type","value":"ETO"},{"key":"amount","value":"50"},{"key":"rcode","value":"100"},""" +
+      s"""{"key":"cookie","value":"c-1"},{"key":"transactionId","value":"$requestId"}]"""
+    last = kit.request("POST", s"/v1/webhooks/gigadat?$reference=$requestId&status=STATUS_SUCCESS", Some(body), kit.asProvider)
+    assertEquals(last.status, 200, last.text)
+  }
+  Then("the brand is told the withdrawal's outcome once") { () => toldOnce("completed") }
+

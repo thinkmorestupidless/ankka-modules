@@ -56,7 +56,47 @@ Feature: A deposit is refused before it is credited
     And the deposit is credited once
 
   Scenario: a deposit refused for a limit is recorded captured and not credited, and the player is told the remaining allowance
-    Given a deposit refused for a deposit limit
+    Given a brand that refuses a deposit captured over a limit
+    And a deposit refused for a deposit limit
     When the cashier learns of it
     Then the payment is recorded captured and not credited, with the reason
     And the player is told the remaining allowance in their currency
+
+  Scenario: a captured deposit over the deposit limit on a brand that credits it is credited and opens a deposit limit case
+    Given a brand that credits a deposit captured over a limit
+    And a daily deposit limit of "100" and "80" deposited in the last "24" hours
+    When a captured deposit of "30" arrives
+    Then the deposit is credited
+    And a case of type "deposit_limit" is opened by the system, naming the payment, the amount and the limit
+
+  Scenario: a captured deposit over the deposit limit on a brand that refuses it is not credited and opens a deposit limit case
+    Given a brand that refuses a deposit captured over a limit
+    And a daily deposit limit of "100" and "80" deposited in the last "24" hours
+    When a captured deposit of "30" arrives
+    Then no balance changes
+    And a case of type "deposit_limit" is opened by the system, naming the payment, the amount and the limit
+
+  Scenario: a brand that has chosen neither credits a captured deposit over the deposit limit and opens the case
+    Given a brand that has not chosen what to do with a deposit captured over a limit
+    And a daily deposit limit of "100" and "80" deposited in the last "24" hours
+    When a captured deposit of "30" arrives
+    Then the deposit is credited
+    And a case of type "deposit_limit" is opened by the system
+
+  Scenario: the same captured deposit over the deposit limit arriving again credits nothing more and opens no second case
+    Given a captured deposit over the deposit limit that opened a case
+    When the same deposit arrives again
+    Then nothing more is credited
+    And no second case is opened
+
+  Scenario Outline: a captured deposit for a player on a break or self-excluded is not credited whatever the brand chose, and opens a case naming the payment
+    Given a brand that credits a deposit captured over a limit
+    And the player is <state>
+    When a captured deposit arrives
+    Then no balance changes
+    And a case is opened by the system, naming the payment and the amount
+
+    Examples:
+      | state         |
+      | on a break    |
+      | self-excluded |

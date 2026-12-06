@@ -4,7 +4,11 @@ import com.thinkmorestupidless.ankka.core.*
 import com.thinkmorestupidless.ankka.core.Serializers.given
 import com.thinkmorestupidless.ankka.sdk.*
 
-/** One player's allocation of a provisioned bonus: `active`, then `used` at zero, or `canceled`. */
+/**
+ * One player's allocation of a provisioned bonus: `active`, then `finished` at zero (as real ST8 and
+ * the original's `fake-st8` report it; `used`, written before spec 034, may remain in old local
+ * state), or `canceled`.
+ */
 final case class Instance(status: String, remaining: Int)
 
 /** One `bonus/create` (FR-007): the stand-in's `storedBonus` (`main.go:94-113`). */
@@ -54,8 +58,8 @@ final class BonusBook extends KeyValueEntity[Map[String, Bonus]]:
       case None => effects.error("no_free_rounds", ErrorCode.Conflict)
       case Some(b) =>
         val before    = b.instances(request.player)
-        val remaining = before.remaining - 1
-        val after     = Instance(if remaining <= 0 then "used" else before.status, remaining)
+        val remaining = if request.all then 0 else before.remaining - 1
+        val after     = Instance(if remaining <= 0 then "finished" else before.status, remaining)
         val updated   = b.copy(instances = b.instances.updated(request.player, after))
         effects.updateState(currentState.updated(b.bonusId, updated))
           .thenReply(_ => Spent(b.bonusId, if b.currency.isEmpty then request.sessionCurrency else b.currency, remaining))
@@ -66,7 +70,8 @@ object BonusBook
       stateSerializer = Codecs.serializer[Map[String, Bonus]]("bonus-book")
     ):
   final case class Cancel(bonusId: String, player: String)
-  final case class Spend(player: String, gameCode: String, sessionCurrency: String)
+  /** One free round spent, or with `all` the whole instance as one round (a batch, spec 034 FR-009). */
+  final case class Spend(player: String, gameCode: String, sessionCurrency: String, all: Boolean = false)
 
   given Serializer[Bonus]  = Codecs.serializer[Bonus]("bonus")
   given Serializer[Cancel] = Codecs.serializer[Cancel]("bonus-cancel")

@@ -72,7 +72,8 @@ object ProviderTestKit:
     /** The brand's operator key pair for the house provider: it signs launches and the games list. */
     val operator: KeyPair  = Signer.generate()
     val http: HttpClient   = HttpClient.newBuilder().connectTimeout(JDuration.ofSeconds(10)).build()
-    val settings: Settings = Settings(URI("http://provider.test"), 90, schedule, None, None)
+    /** The games the installation names (`PROVIDER_GAMES`): the test game and the second game the contract's scenarios start. */
+    val settings: Settings = Settings(URI("http://provider.test"), 90, schedule, None, None, games = Set("test-game", "other-game"))
 
     @volatile var offset: Long = 0L
     /** The core's clock, which a suite moves forward to age a callback's schedule. */

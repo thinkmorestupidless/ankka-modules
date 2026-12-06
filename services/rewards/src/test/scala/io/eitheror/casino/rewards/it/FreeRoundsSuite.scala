@@ -91,6 +91,19 @@ class FreeRoundsSuite extends munit.FunSuite with io.eitheror.casino.rewards.it.
     assertEquals(reward(id).status, RewardStatus.Active)
     assertEquals(kit.provider.createCalls.flatMap(_.json).count(_.text("grantId").contains(id)), 1)
 
+  test("processing, then finished: confirmed, live and not cancelled (FR-006)"):
+    pollEvery(Duration.ofMillis(200))
+    val (id, player) = opened()
+    kit.provider.createStatus(id, "processing")
+    start(id, player)
+    until(id, "polled")(s => s.phase == FreeRoundsFlow.Polling && s.polls >= 1)
+    kit.provider.statusFor(id, "finished")
+    val s = until(id, "no longer polling")(_.phase != FreeRoundsFlow.Polling)
+    assertEquals(s.phase, FreeRoundsFlow.Live)
+    assertEquals((reward(id).status, reward(id).freeRounds.flatMap(_.providerStatus)), (RewardStatus.Active, Some("finished")))
+    assertEquals(kit.provider.cancelCalls(id), Vector.empty)
+    noWallet(player)
+
   test("rejected at the create: the reward cancelled provider_failed, nothing at the wallet"):
     val (id, player) = opened()
     kit.provider.createStatus(id, "rejected")

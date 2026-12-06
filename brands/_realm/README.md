@@ -29,9 +29,15 @@ decided 2026-10-10: keep the check, add the mapper). The operator clients (`casi
 `eitheror_scope_id`, `eitheror_scope_ancestors`) with the original's attribute mappers, and the realm's
 user profile is the one the original's realm-sync sets (`unmanagedAttributePolicy=ADMIN_EDIT`, the two
 scope attributes declared): without it Keycloak 24 drops the attributes merchant writes on an operator,
-and without the mappers every operator route refuses the token. The brands tool imports it when an installation
-lacks the realm, and never overwrites one that exists. Confidential clients (partners, machine accounts)
-are added by the specs that need them.
+and without the mappers every operator route refuses the token. It also carries the original's lockout of
+a guessed password (`bruteForceProtected`, five failures, a wait growing by a minute to fifteen, never
+permanent) and keeps sign-in and admin events, sign-ins for ninety days (`eventsExpiration`; spec 034
+FR-014). The brands tool imports it when an installation lacks the realm, and never overwrites one that
+exists, with one exception: the ten sign-in settings of `Realm.SignInProtection` (the lockout and the
+events' keeping), which the tool brings `eitheror` and each `casino-<slug>` to every time a brand's realm
+step runs (`ankka casino realm`, `apply`), sending only the keys that differ. An operator who loosens one
+of them in the admin console has it set back on the next run. Confidential clients (partners, machine
+accounts) are added by the specs that need them.
 
 The four brand roles `brand_support`, `brand_finance`, `brand_compliance` and `brand_admin` are the
 role matrix's default roles (spec 030 contracts/roles.md); the modules tool adds any of them a realm

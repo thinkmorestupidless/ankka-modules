@@ -279,3 +279,33 @@ Each one's `port/DescriptionSuite` replays every recording here against it, thro
 `contract.port.DescriptionCheck`: a recorded call to one of its player routes must answer a status
 the description names, or one of the platform's own, with a body its schema admits. The routes no
 recording calls are listed, per service, in `unrecorded-player-routes/` (its `README.md`).
+
+## To retake at 3eac7e33a
+
+Recordings the original changed under after they were taken (spec 034). Each one's parity test names
+it as a divergence, "spec 034: retaken at the new pin", until it is recorded again from the original at
+`3eac7e33a` or later.
+
+- psp-gateway, Gigadat (`<scenario>/gigadat.json`; d31dcc46d: Gigadat names the reference
+  `?transaction=`, and the webhook is refused `403 forbidden` from outside `GIGADAT_WEBHOOK_SOURCE_IPS`;
+  retake with the reference as `transaction`, and add a recording from outside the list):
+  - a provider's webhook reporting the withdrawal's outcome tells the brand once with the provider's reference (completed)
+  - a provider's webhook reporting the withdrawal's outcome tells the brand once with the provider's reference (failed)
+  - a verified webhook reporting success tells the cashier the payment is captured, once, and the provider session records it delivered
+  - a webhook for a reference the gateway does not know is acknowledged and moves nothing
+  - a webhook reporting a failure tells the cashier the payment failed with the provider's code and a reason a player can read
+  - a webhook reporting a status that is not final leaves the provider session open and the cashier untold
+  - a webhook whose signature does not verify is refused as a bad request, logged, and moves nothing
+  - the same webhook arriving again for a captured provider session is acknowledged and the cashier is not told twice
+- merchant (`merchant/`; e192ef5c6, #817: an abandon only stamps `abandonedAt` and leaves the payment
+  open, its read answering `abandonedAt`; a capture after a failure or an expiry captures it and
+  answers the failure as `superseded*`; retake the abandon and its read, and add a capture after an
+  abandon, after a failure and after an expiry):
+  - a player abandoning the session with its cashier ticket fails the payment as abandoned and reaches the brand
+- rewards (`rewards/`; b8b9491b4, #810: the original reads ST8's `finished` as a status of its own and
+  finalises partly played free rounds five minutes after it; nothing under `tests/port/rewards/` records
+  it yet, so these are new recordings, not retakes; the drivers' `NotDriven` names each until then):
+  - free rounds partly played that the game provider has reported finished for five minutes are paid in full and completed before their expiry
+  - free rounds the game provider reported finished less than five minutes ago stay live
+  - free rounds the game provider reports finished stay live and are not cancelled
+  - free rounds nothing was played on are not asked about at the game provider and expire unused

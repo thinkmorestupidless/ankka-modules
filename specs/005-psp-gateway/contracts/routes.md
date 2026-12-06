@@ -37,7 +37,7 @@ provider's, from research R9.
 | `POST /t365` | T365 |
 | `POST /cozeni`, `POST /cozeni/withdrawal` | Cozeni deposit, payout |
 | `POST /eupaymentz` | EuPaymentz |
-| `POST /gigadat` | Gigadat, deposits (`CPI`) and payouts (`ETO`, `ACH`), with `?transactionId=&status=` |
+| `POST /gigadat` | Gigadat, deposits (`CPI`) and payouts (`ETO`, `ACH`), with `?transaction=&status=` (`?transactionId=` read when `transaction` is absent); `403 forbidden` from a sender outside `GIGADAT_WEBHOOK_SOURCE_IPS` when it is set (amended by spec 034, 2026-12-05) |
 | `POST /bouncemoney` | BounceMoney |
 | `POST /digitarium` | Digitarium |
 | `POST /morphosis/deposit/{token}`, `POST /morphosis/withdrawal/{token}` | Morphosis |

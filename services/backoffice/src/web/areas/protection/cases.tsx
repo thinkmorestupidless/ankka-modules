@@ -10,6 +10,7 @@ import { responsibleGambling as rg } from "../../../shared/owners/index.ts";
 import { Actions } from "../../actions/index.ts";
 import { Action, RefusalNotice } from "../../components/action/index.ts";
 import { DateTime, ZoneNote, useZone } from "../../components/date.tsx";
+import { Money } from "../../components/money.tsx";
 import { useFreshness } from "../../components/freshness.tsx";
 import { RecordLink } from "../../components/links.tsx";
 import { completeOf, List, useListState, useRouterListStore, type Column } from "../../components/list/index.ts";
@@ -20,6 +21,22 @@ import { readJson, refusalOf } from "../corrections/shared.tsx";
 import { word } from "../word.ts";
 import { CaseTypes, type Case } from "./rg.ts";
 
+/** A deposit's case (spec 034 FR-004, FR-017): the payment, the amount and whether it was credited; nothing for the others. */
+export function DepositOf({ c }: { c: Pick<Case, "paymentId" | "amount" | "currency" | "credited"> }) {
+  if (!c.paymentId) return null;
+  return (
+    <span className="bo-case-deposit" data-payment={c.paymentId}>
+      {t("protection.case.payment", { reference: c.paymentId })}
+      {c.amount != null && c.currency ? (
+        <>
+          {" · "}
+          <Money value={{ minor: c.amount, currency: c.currency }} />
+        </>
+      ) : null}
+      {c.credited != null ? ` · ${t(c.credited ? "protection.case.credited" : "protection.case.notCredited")}` : null}
+    </span>
+  );
+}
 
 function CaseRow({ player, c, done }: { player: string; c: Case; done(): void }) {
   const me = useOperator();
@@ -28,7 +45,15 @@ function CaseRow({ player, c, done }: { player: string; c: Case; done(): void })
   const tz = useZone();
   return (
     <tr data-case={c.caseId}>
-      <th scope="row">{word("protection.case", c.caseType)}</th>
+      <th scope="row">
+        {word("protection.case", c.caseType)}
+        {c.paymentId ? (
+          <>
+            <br />
+            <DepositOf c={c} />
+          </>
+        ) : null}
+      </th>
       <td>
         <Status value={c.status} />
       </td>
@@ -142,6 +167,11 @@ export interface ListedCase {
   closesAt: string | null;
   closedAt: string | null;
   closeReason: string | null;
+  /** A deposit's case (spec 034). */
+  paymentId?: string | null;
+  amount?: number | null;
+  currency?: string | null;
+  credited?: boolean | null;
 }
 
 const PageSize = 50;
@@ -169,6 +199,7 @@ export function ProtectionCasesPage() {
   const columns: Column<ListedCase>[] = [
     { id: "player", header: "protection.cases.player", cell: (c) => <RecordLink to={{ kind: "case", player: c.playerId, id: c.caseId }}>{c.playerId}</RecordLink> },
     { id: "type", header: "protection.case.type", cell: (c) => word("protection.case", c.caseType) },
+    { id: "deposit", header: "protection.case.deposit", cell: (c) => <DepositOf c={c} /> },
     { id: "trigger", header: "protection.case.trigger", cell: (c) => word("protection.trigger", c.trigger) },
     { id: "opened", header: "protection.case.opened", cell: (c) => <DateTime instant={c.openedAt} zone={tz} /> },
     {

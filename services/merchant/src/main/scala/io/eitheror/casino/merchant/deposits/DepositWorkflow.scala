@@ -41,7 +41,7 @@ final case class DepositJob(
 /** A capture as the gateway reported it, checked: the variance and what the wallet is to be credited. */
 final case class CaptureInput(variance: Option[Variance], creditedAmount: Long, at: Instant)
 
-/** A failure or an abandon. */
+/** A failure (an abandon was one too, before spec 034 FR-001 made it a mark on the payment). */
 final case class FailInput(code: Option[String], reason: String, received: Option[Received], at: Instant)
 
 /** Why an initiate did not happen, as the submit answers it (contracts/commands.md); the deposit bound it broke, if that was why. */
@@ -63,6 +63,8 @@ final case class DepositFlow(
   def started: Boolean = status != DepositFlow.New
   /** Awaiting the provider's outcome, before or after a deadline: a capture, a failure or an abandon is taken. */
   def open: Boolean = status == DepositFlow.Awaiting || status == DepositFlow.Waiting
+  /** Failed or expired: paused, not ended, so a late capture supersedes it (spec 034 FR-002, research R2). */
+  def superseded: Boolean = status == DepositFlow.Failed || status == DepositFlow.Expired
 
 object DepositFlow:
   val New             = "new"
@@ -105,13 +107,16 @@ object DepositRuntime:
 
 /**
  * One deposit (FR-020, research R7): the workflow whose id is the payment id, started by the submit.
- * `initiate` asks the gateway and records the payment; `await-outcome` pauses until a capture, a
- * failure or an abandon, or the deadline; `expire` asks the gateway whether it holds the outcome
- * undelivered, and waits another deadline if it does (or cannot say), else expires the payment;
- * `record-capture` records the capture and `credit` asks the brand's wallet, keyed by the payment id,
- * pausing with backoff while the wallet cannot answer and stopping at a final refusal until an operator
- * retries (FR-021, FR-023). Every step records its decision on the payment before moving on. The
- * outcomes other than the capture reach the brand from `OutcomeReporter`, not a step (correction 3).
+ * `initiate` asks the gateway and records the payment; `await-outcome` pauses until a capture or a
+ * failure, or the deadline (an abandon is a mark on the payment, not a command here, spec 034
+ * FR-001); `expire` asks the gateway whether it holds the outcome undelivered, and waits another
+ * deadline if it does (or cannot say), else expires the payment; `record-capture` records the capture
+ * and `credit` asks the brand's wallet, keyed by the payment id, pausing with backoff while the wallet
+ * cannot answer and stopping at a final refusal until an operator retries (FR-021, FR-023). A failed
+ * or expired deposit pauses rather than ends, so a capture arriving later supersedes it and credits
+ * through the same steps, once (spec 034 FR-002, research R2). Every step records its decision on the
+ * payment before moving on. The outcomes other than the capture reach the brand from
+ * `OutcomeReporter`, not a step (correction 3).
  */
 final class DepositWorkflow(context: WorkflowContext) extends Workflow[DepositFlow]:
 
@@ -143,12 +148,16 @@ final class DepositWorkflow(context: WorkflowContext) extends Workflow[DepositFl
     if currentState.started then effects.error("deposit already started", ErrorCode.Conflict)
     else effects.updateState(DepositFlow(DepositFlow.Initiating, Some(j))).transitionTo(DepositWorkflow.initiate).thenReply(Done)
 
-  /** The gateway's capture: taken while the outcome is awaited; anything else answers the state unchanged (FR-019). */
+  /**
+   * The gateway's capture: taken while the outcome is awaited, and after a failure or an expiry, which it
+   * supersedes (spec 034 FR-002); a captured, credit-refused or no-brand state answers itself unchanged,
+   * a repeat (FR-019).
+   */
   def capture(c: CaptureInput): Effect[DepositFlow] =
-    if !currentState.open then effects.reply(currentState)
+    if !currentState.open && !currentState.superseded then effects.reply(currentState)
     else effects.updateState(currentState.copy(status = DepositFlow.Capturing, capture = Some(c))).transitionTo(DepositWorkflow.recordCapture).thenReplyState
 
-  /** The gateway's failure, or the player's abandon: taken while the outcome is awaited. */
+  /** The gateway's failure: taken while the outcome is awaited. */
   def fail(f: FailInput): Effect[DepositFlow] =
     if !currentState.open then effects.reply(currentState)
     else effects.updateState(currentState.copy(status = DepositFlow.Failing, failure = Some(f))).transitionTo(DepositWorkflow.recordFailure).thenReplyState
@@ -208,7 +217,8 @@ final class DepositWorkflow(context: WorkflowContext) extends Workflow[DepositFl
       case SessionStatus.Unreadable(why) => waitAgain(s"the gateway could not say whether it holds an outcome: $why")
       case _ =>
         payment.call(Payment.expire).invoke(At(now())): Unit
-        stepEffects.updateState(currentState.copy(status = DepositFlow.Expired)).thenEnd
+        // Paused with no deadline, not ended: a capture arriving later still credits (spec 034 R2).
+        stepEffects.updateState(currentState.copy(status = DepositFlow.Expired)).thenPause()
 
   /** The payment is not expired while its outcome may still arrive: it waits another deadline and says why (FR-020, SC-003). */
   private def waitAgain(reason: String): StepEffect =
@@ -255,7 +265,8 @@ final class DepositWorkflow(context: WorkflowContext) extends Workflow[DepositFl
   def recordFailureStep: StepEffect =
     val f = currentState.failure.get
     payment.call(Payment.fail).invoke(RecordFailure(f.code, f.reason, f.received, f.at)): Unit
-    stepEffects.updateState(currentState.copy(status = DepositFlow.Failed)).thenEnd
+    // Paused with no deadline, not ended: a capture arriving later still credits (spec 034 R2).
+    stepEffects.updateState(currentState.copy(status = DepositFlow.Failed)).thenPause()
 
 object DepositWorkflow
     extends Workflow.Companion[DepositWorkflow, DepositFlow](

@@ -287,7 +287,9 @@ object Kit:
     realmAnswerBound = JDuration.ofMillis(300),
     exportPartBound = JDuration.ofSeconds(2),
     registrationBound = JDuration.ofSeconds(5),
-    erasureHoldPoll = JDuration.ofMillis(300)
+    erasureHoldPoll = JDuration.ofMillis(300),
+    // `registerFrom` names the address with `X-Test-IP` (spec 034 FR-012: honoured only when marked for tests)
+    trustTestAddress = true
   )
 
   /** The secrets but the realm's admin client, which names `FakeRealm`'s. */

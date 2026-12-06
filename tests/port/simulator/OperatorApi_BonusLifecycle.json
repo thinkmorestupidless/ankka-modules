@@ -1,9 +1,9 @@
 {
   "scenario": "OperatorApi_BonusLifecycle",
   "requirement": "020/FR-007",
-  "recorded_at": "2026-10-10T13:42:02Z",
+  "recorded_at": "2026-12-04T18:56:33Z",
   "original": {
-    "commit": "21da61f0",
+    "commit": "3eac7e33a",
     "stub": "tests/fake-st8",
     "how": "run locally from source; two runs on fresh ids"
   },
@@ -18,10 +18,10 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "bonus_id": "bonus-b856e526-cdbb-4777-8bcd-1b944b35b44e",
+          "bonus_id": "bonus-2793b1ac-e05c-4057-883b-8338a87edd11",
           "players": [
-            "player-1-26a01d07",
-            "player-1-26a01d07-2"
+            "player-1-4702e2f6",
+            "player-1-4702e2f6-2"
           ],
           "count": "3",
           "value": "0.10",
@@ -37,16 +37,14 @@
         "status": 200,
         "body": {
           "bonus": {
-            "bonus_id": "bonus-b856e526-cdbb-4777-8bcd-1b944b35b44e",
+            "bonus_id": "bonus-2793b1ac-e05c-4057-883b-8338a87edd11",
             "instances": [
               {
-                "player": "player-1-26a01d07",
-                "remaining": 3,
+                "player": "player-1-4702e2f6",
                 "status": "active"
               },
               {
-                "player": "player-1-26a01d07-2",
-                "remaining": 3,
+                "player": "player-1-4702e2f6-2",
                 "status": "active"
               }
             ]
@@ -59,23 +57,21 @@
       "name": "get",
       "request": {
         "method": "GET",
-        "path": "/api/operator/v1/bonus/get?bonus_id=bonus-b856e526-cdbb-4777-8bcd-1b944b35b44e&site=goldvibe",
+        "path": "/api/operator/v1/bonus/get?bonus_id=bonus-2793b1ac-e05c-4057-883b-8338a87edd11&site=goldvibe",
         "headers": {}
       },
       "response": {
         "status": 200,
         "body": {
           "bonus": {
-            "bonus_id": "bonus-b856e526-cdbb-4777-8bcd-1b944b35b44e",
+            "bonus_id": "bonus-2793b1ac-e05c-4057-883b-8338a87edd11",
             "instances": [
               {
-                "player": "player-1-26a01d07",
-                "remaining": 3,
+                "player": "player-1-4702e2f6",
                 "status": "active"
               },
               {
-                "player": "player-1-26a01d07-2",
-                "remaining": 3,
+                "player": "player-1-4702e2f6-2",
                 "status": "active"
               }
             ]
@@ -93,8 +89,8 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "bonus_id": "bonus-b856e526-cdbb-4777-8bcd-1b944b35b44e",
-          "player": "player-1-26a01d07",
+          "bonus_id": "bonus-2793b1ac-e05c-4057-883b-8338a87edd11",
+          "player": "player-1-4702e2f6",
           "site": "goldvibe"
         }
       },
@@ -102,16 +98,14 @@
         "status": 200,
         "body": {
           "bonus": {
-            "bonus_id": "bonus-b856e526-cdbb-4777-8bcd-1b944b35b44e",
+            "bonus_id": "bonus-2793b1ac-e05c-4057-883b-8338a87edd11",
             "instances": [
               {
-                "player": "player-1-26a01d07",
-                "remaining": 3,
+                "player": "player-1-4702e2f6",
                 "status": "canceled"
               },
               {
-                "player": "player-1-26a01d07-2",
-                "remaining": 3,
+                "player": "player-1-4702e2f6-2",
                 "status": "active"
               }
             ]
@@ -143,7 +137,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "bonus_id": "bonus-b856e526-cdbb-4777-8bcd-1b944b35b44e",
+          "bonus_id": "bonus-2793b1ac-e05c-4057-883b-8338a87edd11",
           "player": "nobody",
           "site": "goldvibe"
         }

@@ -60,9 +60,9 @@ brand is still `404`; the answers are unchanged. The launch stays `Routes.player
 | Method | Path | Body | Answer |
 |---|---|---|---|
 | POST | `/v1/casino/brands/{brand}/game-provider/{provider}/players/{playerId}/known` | `{currency}` | 204; the player is known to the provider |
-| POST | `/v1/casino/brands/{brand}/game-provider/{provider}/bonuses` | `{grantId, playerId, gameCodes, count, spinValue, currency, durationSeconds}` | 200 `{status}` ∈ active, processing, rejected, failed, cancelled, not_configured; `providerBonusId?` |
-| GET | `/v1/casino/brands/{brand}/game-provider/{provider}/bonuses/{grantId}` | | `{status}` |
-| POST | `/v1/casino/brands/{brand}/game-provider/{provider}/bonuses/{grantId}/cancel` | `{playerId}` | `{status}` |
+| POST | `/v1/casino/brands/{brand}/game-provider/{provider}/bonuses` | `{grantId, playerId, gameCodes, count, spinValue, currency, durationSeconds}` | 200 `{status}` ∈ active, processing, finished (spec 034), rejected, failed, cancelled, not_configured; `providerBonusId?` |
+| GET | `/v1/casino/brands/{brand}/game-provider/{provider}/bonuses/{grantId}` | | `{status}` (as create) |
+| POST | `/v1/casino/brands/{brand}/game-provider/{provider}/bonuses/{grantId}/cancel` | `{playerId}` | `{status}` (as create) |
 | GET | `/v1/casino/brands/{brand}/game-provider/{provider}/spin-values` | `gameCodes` (repeated or comma-separated), `currency` | `{values:[…]}` sorted, cached for the day; `{status:"not_configured"}`; 503 `provider_unavailable` |
 
 ## Rewards (`Routes.serviceOf("rewards")`, spec 011 research R6 G1)

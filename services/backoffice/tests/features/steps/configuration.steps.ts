@@ -186,3 +186,38 @@ Then(
     expect(asked.map((c) => (JSON.parse(c.body) as { role?: string }).role)).toEqual([role]);
   },
 );
+
+// --- a deposit captured over a limit: credit or refuse (spec 034 FR-004) -------------------------------------
+// The backoffice saves the choice through responsible-gambling's settings as the operator; what the brand then
+// does with the next such deposit (refused, a case opened) and the audit record naming the operator are
+// responsible-gambling's and the wallet's, held in their suites (responsible-gambling `features/DepositsFeatures`,
+// `facts/PublishersSuite`; wallet `it/ResponsibleGamblingItSuite`). Here: the choice reaches the owner as this
+// operator, and the page shows it as the owner answers it.
+
+Given("an operator holding the brand's configuration permission", async ({ world }) => {
+  await world.doubles.fixtures("responsible-gambling", {
+    [`GET ${P}/rg/settings`]: { body: { minSessionMinutes: 60, maxBreakDays: 42, capturedOverLimit: "credit" } },
+    [`PUT ${P}/rg/settings`]: { body: { minSessionMinutes: 60, maxBreakDays: 42, capturedOverLimit: "refuse" } },
+  });
+  const me = await world.signInAs("brand_admin", { to: "/configuration/protection-settings" });
+  expect(Actions["config.protectionSettings"].permission).toBe("config.brand");
+  expect(me.roles.some((r) => r.includes("brand_admin"))).toBe(true);
+});
+
+When("they choose that the brand refuses a deposit captured over a limit", async ({ world }) => {
+  await expect(main(world).getByRole("heading", { level: 1, name: t("config.protection.title") })).toBeVisible();
+  const choice = main(world).getByRole("radiogroup", { name: message("config.protection.capturedOverLimit", "034 T028") });
+  await expect(choice.getByRole("radio", { name: message("config.protection.capturedOverLimit.credit", "034 T028") })).toBeChecked();
+  await choice.getByRole("radio", { name: message("config.protection.capturedOverLimit.refuse", "034 T028") }).check();
+  await take(world, Actions["config.protectionSettings"]);
+});
+
+Then("the brand refuses the next one and opens its case", async ({ world }) => {
+  const saved = await world.doubles.calls("responsible-gambling", { method: "PUT", path: /\/rg\/settings$/ });
+  expect(saved.map((c) => JSON.parse(c.body) as unknown)).toEqual([{ capturedOverLimit: "refuse" }]);
+});
+
+Then("the choice is an audit record naming the operator", async ({ world }) => {
+  // responsible-gambling's settings audit names the token's subject (`Facts.settingsAudit`, `SettingsChanged.operatorId`)
+  await world.doubles.expectAuthorizedAs("responsible-gambling", world.operator!.sub, { method: "PUT", path: /\/rg\/settings$/ });
+});

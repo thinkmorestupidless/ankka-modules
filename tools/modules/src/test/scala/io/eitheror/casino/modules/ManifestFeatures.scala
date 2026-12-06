@@ -125,6 +125,9 @@ class ManifestFeatures extends GherkinSuite("features/brands/manifest.feature"):
 
   Given("an installation that keeps no backup copy outside itself") { () => fresh(); useFixture("no-offcluster-copy") }
   Given("an installation that keeps its facts in one copy only") { () => fresh(); useFixture("one-copy") }
+  // spec 034 FR-013, FR-012: the two conditions the tool reads from the installation's own settings
+  Given("an installation that enables an unsigned payment provider with no source addresses") { () => fresh(); useFixture("gigadat-no-sources") }
+  Given("an installation marked for tests") { () => fresh(); useFixture("marked-for-tests") }
   Given("an installation meeting every condition for real money") { () => fresh(); useFixture("fit") }
   Given("a local installation") { () => fresh(); installationArgs = Seq("--installation", "dev-kind") }
 
@@ -140,6 +143,8 @@ class ManifestFeatures extends GherkinSuite("features/brands/manifest.feature"):
 
   Then("it is refused, naming the backups") { () => refusedNaming("the backups") }
   Then("it is refused, naming the copies of its facts") { () => refusedNaming("the copies of its facts") }
+  Then("it is refused, naming the payment provider's source addresses") { () => refusedNaming("the payment provider's source addresses") }
+  Then("it is refused, naming the test address") { () => refusedNaming("the test address") }
 
   private def refusedNaming(condition: String): Unit =
     assertEquals(code, 1)
@@ -154,7 +159,8 @@ class ManifestFeatures extends GherkinSuite("features/brands/manifest.feature"):
     out = Output.Collected()
     Main.run(Main.parse(Seq("status", "goldvibe", "--values", "tools/modules/src/test/resources/values/goldvibe-real-money.json") ++ installationArgs), Fixtures.root, out, () => cp, Some(realms))
     assert(out.lines.contains("real money: fit"), out.lines.mkString("\n"))
-    for c <- Vector("the backups", "the erasure of personal data", "the retention of facts", "the copies of its facts") do
+    for c <- Vector("the backups", "the erasure of personal data", "the retention of facts", "the copies of its facts",
+        "the payment provider's source addresses", "the test address") do
       assert(out.lines.exists(l => l.contains(c) && l.trim.startsWith("met")), c)
   }
 

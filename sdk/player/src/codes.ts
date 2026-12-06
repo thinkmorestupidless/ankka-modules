@@ -21,6 +21,7 @@ export const sdkCodes = [
   "timed_out",
   "payment_failed",
   "payment_expired",
+  "payment_not_credited",
 ] as const;
 
 /** The platform's, on any route of a brand. */
@@ -151,6 +152,7 @@ export interface RefusalFieldsByCode {
   "Session already active": { approvalId?: string; action?: string };
   payment_failed: { failureCode?: string };
   payment_expired: { failureCode?: string };
+  payment_not_credited: { creditReason?: string };
   wrong_brand: { brand?: string };
 }
 

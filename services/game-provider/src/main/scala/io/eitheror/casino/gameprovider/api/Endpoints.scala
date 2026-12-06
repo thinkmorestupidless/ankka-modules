@@ -97,7 +97,8 @@ final class BrandsEndpoint(ctx: Context) extends HttpEndpoint("/v1/casino/brands
     }
   }
 
-  withAcl(Routes.service()) {
+  // spec 034 FR-011: the free-rounds routes and make-known are rewards' alone (research/callers.md row 4).
+  withAcl(Routes.serviceOf("rewards")) {
     adapters.foreach { a =>
       val provider = a.name
       postBody(s"/{brand}/game-provider/$provider/players/{playerId}/known") { (segment: String, playerId: String, body: String) =>

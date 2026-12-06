@@ -54,8 +54,8 @@ class WalletItSuite extends Harness:
       "the wallet saw a deposit responsible-gambling refused")
   }
 
-  test("an over-limit deposit credits nothing, names the limit, and is refused the same way when sent again (FR-022)") {
-    rg.answerDeposits(RgAnswer.OverLimit("daily", 10000, 8000, 2000))
+  test("an over-limit deposit on a brand that refuses it credits nothing, names the limit, and is refused the same way when sent again (FR-022; 034 FR-004)") {
+    rg.answerDeposits(RgAnswer.OverLimit("daily", 10000, 8000, 2000, RgAnswer.Refuse))
     val (status, body) = deposit("rg2", "pay-7", 5000)
     assertEquals((status, field(body, "error")), (409, Some("OVER_LIMIT")))
     assert(body.contains("\"limit\":\"10000\"") && body.contains("\"remaining\":\"2000\""), body)
@@ -77,16 +77,37 @@ class WalletItSuite extends Harness:
     assertEquals(field(send("POST", s"${wallet("bad")}/bets", Some("""{"roundId":"r1","gameId":"g","amount":100}"""))._2, "error"), Some("MISSING_KEY"))
   }
 
-  test("status (W4, F): the transactions view with when it last applied a change, for wallet.read and the project's services") {
+  test("status (W4, F): the transactions view with when it last applied a change, for wallet.read and no service (034 FR-011)") {
     val status = s"/v1/casino/brands/$brand/wallet/status"
     deposit("st-1", "pay-st-1", 500): Unit
     val (code, body) = eventually(sendWithToken("GET", status, TestTokens.operator("op-1"), as = Some(Caller.Gateway)))(r =>
       r._1 == 200 && r._2.contains("\"name\":\"transactions\"") && !r._2.contains("\"asOf\":null"))
     assertEquals(code, 200, body)
     assert(body.matches("""\{"views":\[\{"name":"transactions","asOf":"[0-9T:.\-]+Z","rebuilding":false\}\]\}"""), body)
-    assertEquals(send("GET", status)._1, 200)
+    assertEquals(send("GET", status)._1, 401, "a service with no token is asked for an operator's")
     assertEquals(sendWithToken("GET", status, TestTokens.operator("op-2", "brand_other"), as = Some(Caller.Gateway))._1, 403)
     assertEquals(sendWithToken("GET", status, TestTokens.player("p-1"), as = Some(Caller.Gateway))._1, 403)
+  }
+
+  // ── spec 034 FR-011: each route group admits the services research/callers.md names, and no other ──
+
+  for (group, routes) <- ServiceRoutes.of("goldvibe").groupBy(_.group).toVector.sortBy(_._1) if routes.head.callers.nonEmpty do
+    test(s"034 FR-011: the $group routes serve ${routes.head.callers.mkString(", ")} and refuse a service they do not name") {
+      for route <- routes; caller <- route.callers do
+        val answer = send(route.method, route.path, route.body, as = caller)
+        assert(!ServiceRoutes.refusedByAcl(answer) && answer._1 != 401, s"$route as $caller: ${answer._1} ${answer._2.take(160)}")
+      val unnamed = Caller.Service(Harness.Project, "engagement")
+      for route <- routes do
+        val answer = send(route.method, route.path, route.body, as = unnamed)
+        assert(ServiceRoutes.refusedByAcl(answer), s"$route as $unnamed: ${answer._1} ${answer._2.take(160)}")
+    }
+
+  test("034 FR-011, D6: the routes no service calls admit no service of the project") {
+    val routes = ServiceRoutes.of(brand).filter(_.group.startsWith("no caller"))
+    assertEquals(routes.size, 4)
+    for route <- routes; name <- Vector("game-provider", "rewards", "payouts", "support-agent", "reporting", "backoffice") do
+      val answer = send(route.method, route.path, route.body, as = Caller.Service(Harness.Project, name))
+      assert(ServiceRoutes.refusedByAcl(answer), s"$route as $name: ${answer._1} ${answer._2.take(160)}")
   }
 
   test("another brand's path is not this project's route") {

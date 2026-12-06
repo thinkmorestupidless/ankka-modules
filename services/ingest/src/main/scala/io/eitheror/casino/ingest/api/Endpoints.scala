@@ -19,7 +19,7 @@ final class CashierEndpoint(ctx: Ctx) extends HttpEndpoint("/v1/cashier"):
 
   postBody("/sessions") { (body: String) =>
     val c        = context(Route.Create)
-    val clientIp = io.eitheror.casino.ingest.shape.Shape.clientIp(request.header("X-Forwarded-For"))
+    val clientIp = io.eitheror.casino.ingest.shape.Shape.clientIp(request.caller, request.header)
     Context.run(c) {
       for
         parsed  <- c.body(body)

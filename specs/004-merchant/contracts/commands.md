@@ -56,8 +56,9 @@ workflow has recorded the initiation.
 
 ## `POST /sessions/{token}/abandon` — the player abandons (FR-024)
 
-In: nothing. Out `200`: the payment read. Fails the payment with code `player_abandoned`, reason
-"Payment not completed"; a terminal payment is unchanged and answered.
+In: nothing. Out `200`: the payment read. Records `abandonedAt` on an open payment (once) and answers
+the open payment; a terminal payment is unchanged and answered (amended by spec 034, 2026-12-05; its
+FR-001).
 
 ## `GET /payments/{paymentId}` — read (FR-017)
 
@@ -66,8 +67,11 @@ Out `200`: `merchantId`, `customerRef`, `status` (`COMPLETED` \| `FAILED` \| `EX
 `scheme`, `terminalId`, `pspTransactionId`, `redirectUrl`, `createdAt`, `expiresAt`, `capturedAt?`,
 `failedAt?`, `expiredAt?`, `failureCode?`, `failureReason?`, `paymentAddress?`, `cryptoAmount?`,
 `cryptoCurrency?`, `validUntil?`, `variance?`, `receivedCryptoAmount?`, `receivedConvertAmount?`,
-`receivedConvertCurrency?`, `originalAmountCents?`. No payment id, no merchant's transaction id
-and no credit (`CashierRoutes.scala:2005-2060`); the credit is the deposit workflow's.
+`receivedConvertCurrency?`, `originalAmountCents?`, and since spec 034 `abandonedAt?`,
+`supersededStatus?` (`failed` \| `expired`), `supersededFailureCode?`, `supersededFailureReason?`,
+`credit?` (`refused`), `creditReason?`. No payment id, no merchant's transaction id and no credit
+but a final refusal's (`CashierRoutes.scala:2005-2060`); the credit is the deposit workflow's
+(amended by spec 034, 2026-12-05).
 A non-terminal payment past its deadline reads `EXPIRED`, `failureReason` "Payment not completed".
 `404 PAYMENT_NOT_FOUND`.
 

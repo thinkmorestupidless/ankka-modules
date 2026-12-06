@@ -8,7 +8,7 @@ route, the ACL set per route group with `withAcl`. The brand is this project's, 
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /v1/track/click` | `btag` (required), `clickId`, `deviceType`, `country`, `ip`, `userAgent`, `utmSource`, `utmMedium`, `utmCampaign`, `utmContent`, `utmTerm`, `landingPage`, `referrer`, `brandId` (ignored) | `200 {"ok":true,"clickId":"…"}`; a refused tag `200 {"ok":false,"clickId":"…","reason":"…"}`; no `btag` `400 {"error":"btag is required"}` (the original's) |
+| `POST /v1/track/click` | `btag` (required), `clickId`, `deviceType`, `country` and `ip` (believed only from the brand's `player-site` or a local caller, spec 034 FR-012), `userAgent`, `utmSource`, `utmMedium`, `utmCampaign`, `utmContent`, `utmTerm`, `landingPage`, `referrer`, `brandId` (ignored) | `200 {"ok":true,"clickId":"…"}`; a refused tag `200 {"ok":false,"clickId":"…","reason":"…"}`; no `btag` `400 {"error":"btag is required"}` (the original's) |
 
 Verbatim from the original (the path, the field names, the `ok` answer); the divergences are plan.md's.
 
@@ -19,7 +19,7 @@ Verbatim from the original (the path, the field names, the `ok` answer); the div
 | `GET …/keys` | `Routes.public` | the brand's key document (protocol.md) |
 | `GET …/networks/{network}/feed?cursor=&limit=` | `Routes.machine()`: a machine whose grant names the route; the handler answers only the machine `Network.machine` names | a signed page; `404 not_found` for another machine or an unknown network; `400 INVALID_REQUEST` for a cursor of another network or a limit over 1,000 |
 
-## Service: on the same endpoint, `Routes.service()` for `players`
+## Service: on the same endpoint, `Routes.playersOnly` (amended by spec 034, 2026-12-05; its FR-011)
 
 | Route | Does |
 |---|---|

@@ -45,6 +45,7 @@ final class Callbacks(
     views: ViewClient,
     wallet: WalletClient,
     players: PlayersClient,
+    rg: ResponsibleGamblingClient,
     configs: ProviderConfigurations,
     now: () => Instant = () => Instant.now()
 ):
@@ -176,7 +177,9 @@ final class Callbacks(
           "reg_country" -> p.country.map(_.toUpperCase).getOrElse(""),
           "birth_date" -> p.dateOfBirth.getOrElse(""),
           "reg_date" -> p.registeredAt.map(Callbacks.calendarDay).getOrElse(""),
-          "bet_limits" -> BetLimits.band(p.dailyDepositLimit, Currency.from(currency).getOrElse(Currency.unsafe("EUR")))
+          // From the daily deposit limit `responsible-gambling` answers (spec 034 F1); unavailable is `medium`.
+          "bet_limits" -> BetLimits.band(rg.dailyDepositLimits(player).flatMap(_.get(currency)),
+            Currency.from(currency).getOrElse(Currency.unsafe("EUR")))
         ))
 
   // ── Money callbacks: one bet workflow per transaction (FR-011, FR-020, research R18) ────────────
@@ -231,8 +234,9 @@ final class Callbacks(
     val currency = currencyFor(Some(t), player, body)
     val amount   = amountOf(body, currency)
     val roundId  = body.round.getOrElse(key)
+    // The ticket's grant travels with a credit too: a credit with no debit in a free-rounds session is counted to it (spec 034 FR-005).
     run(BetJob(provider, Callback.Credit.wire, body.kind, key, roundId, Round.entityId(provider, roundId), player, currency, amount,
-      body.gameCode.getOrElse(t.gameCode), t.sessionId, t.gameCategory, None, None, accountLocked = false, raw,
+      body.gameCode.getOrElse(t.gameCode), t.sessionId, t.gameCategory, t.freeRoundsGrant, None, accountLocked = false, raw,
       opening(roundId, player, currency, Some(t), body.gameCode)))
 
   // ── cancel (FR-015) ────────────────────────────────────────────────────────────────────────────

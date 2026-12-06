@@ -113,7 +113,7 @@ final class TestGame(@volatile var provider: String = ""):
   def spendFreeRound(bonusId: String, player: String): Option[Instance] = lock.synchronized {
     bonuses.get(bonusId).flatMap(b => b.instances.get(player).filter(i => i.status == "active" && i.remaining > 0).map { i =>
       val left  = i.remaining - 1
-      val after = Instance(if left <= 0 then "used" else i.status, left)
+      val after = Instance(if left <= 0 then "finished" else i.status, left)
       bonuses(bonusId) = b.copy(instances = b.instances.updated(player, after))
       after
     })

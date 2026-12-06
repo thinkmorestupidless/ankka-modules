@@ -2,7 +2,9 @@
 
 In-project HTTP within `games`, service class (research R7). Amounts are minor units as integers;
 the provider renders the wire's decimal strings by the currency's exponent (spec 001 FR-026).
-Every route under `/v1/games` is admitted by `Routes.service()`; a route that names a code or a
+Every route under `/v1/games` is admitted to the game services of project `games` that
+`PROVIDER_GAMES` names (`Routes.serviceNamed("games", names)`; empty admits no service, a local caller
+still; amended by spec 034, 2026-12-05, its D5); a route that names a code or a
 session is refused `forbidden` when the caller's service name is not the code's registered owner.
 
 ## What a game service calls on the provider
@@ -43,6 +45,9 @@ game being up. A game service that does not serve them is found at use: its bonu
 | `GET /v1/game/bonus/{bonusId}` | | `200 {status, instances[]}`; `404` |
 | `POST /v1/game/bonus/{bonusId}/cancel` | `{player}` | `200 {status:"cancelled", instances[]}` |
 | `GET /v1/game/health` | | `200` when the game can take a launch; the provider answers `unavailable` to a launch when this fails within 2 s |
+
+A spent instance's status is `finished`, as ST8 reports it, so a house game's instances are read as an
+ST8 game's (amended by spec 034, 2026-12-05).
 
 ## The launch, as the game sees it
 

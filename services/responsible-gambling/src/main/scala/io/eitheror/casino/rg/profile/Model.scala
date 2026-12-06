@@ -44,7 +44,12 @@ final case class RgCase(
     limitValue: Option[Long] = None,
     period: Option[String] = None,
     permanent: Option[Boolean] = None,
-    notes: Vector[CaseNote] = Vector.empty
+    notes: Vector[CaseNote] = Vector.empty,
+    /** A deposit's case (spec 034 FR-004, FR-017): the payment, its amount and currency, and whether it was credited. */
+    paymentId: Option[String] = None,
+    amount: Option[Long] = None,
+    currency: Option[String] = None,
+    credited: Option[Boolean] = None
 ):
   def open: Boolean = status == RgCase.Open
 
@@ -54,8 +59,17 @@ object RgCase:
 
   val SelfExclusion = "self_exclusion"
   val CoolOff       = "cool_off"
+  /** A deposit captured over a limit (034 FR-004); an operator may open one too, as before. */
+  val DepositLimit  = "deposit_limit"
+  /** A deposit captured for a player on a break or excluded, not credited (034 FR-017); only the system opens one. */
+  val DepositRefused = "deposit_refused"
+
+  /** The types an operator may open. */
   val Types: Set[String] =
-    Set(SelfExclusion, CoolOff, "deposit_limit", "loss_limit", "session_limit", "reality_check", "account_block")
+    Set(SelfExclusion, CoolOff, DepositLimit, "loss_limit", "session_limit", "reality_check", "account_block")
+
+  /** Why the wallet asks for a deposit's case, and the case's type for each. */
+  val DepositReasons: Map[String, String] = Map("over_limit" -> DepositLimit, "cooling_off" -> DepositRefused, "excluded" -> DepositRefused)
 
   val Expired = "expired"
   val Lifted  = "lifted"
@@ -153,6 +167,12 @@ final case class PlayersAck(status: String, at: Instant)
 final case class SetRealityCheck(interval: Option[Int], at: Instant)
 final case class Acknowledge(sessionId: String, own: Boolean, at: Instant)
 final case class OpenCase(playerId: String, caseType: String, note: String, operatorId: String, at: Instant)
+/**
+ * The wallet's ask for a captured deposit's case (034 FR-004, FR-017): `reason` `over_limit`, `cooling_off` or
+ * `excluded`; a limit's figures with `over_limit`. One case per payment.
+ */
+final case class OpenDepositCase(playerId: String, paymentId: String, currency: String, amount: Long, reason: String, credited: Boolean,
+    period: Option[String] = None, limit: Option[Long] = None, used: Option[Long] = None, at: Instant = Instant.EPOCH)
 final case class NoteCase(caseId: String, text: String, operatorId: String, at: Instant)
 final case class CloseCase(caseId: String, reason: String, operatorId: String, at: Instant)
 final case class RecordThirdParty(playerId: String, result: String, at: Instant)

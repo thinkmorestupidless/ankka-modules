@@ -77,10 +77,20 @@ class WireSuite extends munit.FunSuite with LogCapturing:
     assert(listing.endsWith("}]}\n"))
   }
 
-  test("the bonus envelope: instances in the players' order") {
-    val bonus = Bonus("b1", Vector("p2", "p1"), 3, "0.10", "free_bets", "EUR", Vector("book-of-ra"), "s", Map("p1" -> Instance("active", 3), "p2" -> Instance("used", 0)))
+  test("the bonus envelope: instances in the players' order, each {player, status}, as real ST8 answers") {
+    val bonus = Bonus("b1", Vector("p2", "p1"), 3, "0.10", "free_bets", "EUR", Vector("book-of-ra"), "s", Map("p1" -> Instance("active", 3), "p2" -> Instance("finished", 0)))
     val text  = String(OperatorApi.envelope(bonus).body.body, "UTF-8")
-    assertEquals(text, """{"bonus":{"bonus_id":"b1","instances":[{"player":"p2","remaining":0,"status":"used"},{"player":"p1","remaining":3,"status":"active"}]},"status":"ok"}""" + "\n")
+    assertEquals(text, """{"bonus":{"bonus_id":"b1","instances":[{"player":"p2","status":"finished"},{"player":"p1","status":"active"}]},"status":"ok"}""" + "\n")
+  }
+
+  test("the free-spin answer: keys sorted, the trailing credit's answer or null, a debit of null when none was sent") {
+    val ok = GoJson.strings("status" -> "ok")
+    val won = Instructions.freeSpinAnswer("r1", 0, Some(ok), ok, Some(ok))
+    assertEquals(String(won.body.body, "UTF-8"),
+      """{"credit":{"status":"ok"},"debit":{"status":"ok"},"remaining":0,"roundId":"r1","trailingCredit":{"status":"ok"}}""" + "\n")
+    val alone = Instructions.freeSpinAnswer("r2", 2, None, ok, None)
+    assertEquals(String(alone.body.body, "UTF-8"),
+      """{"credit":{"status":"ok"},"debit":null,"remaining":2,"roundId":"r2","trailingCredit":null}""" + "\n")
   }
 
   test("a plain-text error is http.Error's: the message, a newline, nosniff") {

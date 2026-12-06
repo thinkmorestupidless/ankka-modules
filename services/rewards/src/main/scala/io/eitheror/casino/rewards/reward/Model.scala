@@ -101,11 +101,19 @@ object FreeRoundsTerms:
       Destination.from(Some(o.winningsDestination.getOrElse(WinningsDestination.RealBalance).wire)), o.gameName)
 
 /**
- * A free-rounds reward's play (data-model.md `FreeRoundsState`): the terms, the tally, the provider's last word, and
- * each late round's win, so a repeated late round answers the same payment. The expiry is the reward's `expiresAt`.
+ * A free-rounds reward's play (data-model.md `FreeRoundsState`): the terms, the tally, the provider's last word and
+ * when it was first said (`providerSince`, spec 034 FR-007: the word is recorded only when it changes; the first counted
+ * round forgets a time said before any play), and each late round's win, so a repeated late round answers the same
+ * payment. The expiry is the reward's `expiresAt`.
  */
 final case class FreeRoundsState(terms: FreeRoundsTerms, tally: Tally, providerStatus: Option[String] = None,
-    latePaid: Map[String, Long] = Map.empty)
+    latePaid: Map[String, Long] = Map.empty, providerSince: Option[Instant] = None):
+  /** Since when the provider has reported the rounds finished, while that is its last word. */
+  def finishedSince: Option[Instant] = providerSince.filter(_ => providerStatus.contains(FreeRoundsState.Finished))
+
+object FreeRoundsState:
+  /** The provider's word for rounds all spent (`BonusStatus.Finished`). */
+  val Finished = "finished"
 
 /** An operator's revoke as the reward holds it; the reason is the audit's alone (research R12). */
 final case class Revocation(by: String, mode: RevokeMode)
@@ -254,6 +262,8 @@ final case class Switch(step: Int, priority: Option[Long], at: Instant)
 final case class ProviderStatus(status: String, at: Instant)
 final case class RoundSettled(roundId: String, win: Long, at: Instant)
 final case class Finalise(at: Instant)
+/** `Clock.Provider` read `finished` at `at`; due once it has been the provider's word for `grace` (spec 034 FR-007). */
+final case class ProviderFinished(at: Instant, grace: java.time.Duration)
 
 /** The refusals a reward answers. */
 object RewardCodes:

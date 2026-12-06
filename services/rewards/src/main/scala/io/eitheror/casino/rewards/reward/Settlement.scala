@@ -58,6 +58,15 @@ enum Settled:
   /** After finalisation: paid on its own when it won something. */
   case Late(tally: Tally, payment: Option[Payment])
 
+/** The provider reporting partly played rounds finished (spec 034 FR-007). */
+enum Finished:
+  /** First seen: recorded, the grace starts. */
+  case First
+  /** Seen again inside the grace. */
+  case Waiting
+  /** Seen for the grace: finalised as the expiry would. */
+  case Due(finalisation: Finalisation)
+
 /** Why a round or the expiry does nothing. */
 enum Skip(val reason: String):
   case AlreadyCounted   extends Skip("already_counted")
@@ -68,7 +77,7 @@ enum Skip(val reason: String):
 /**
  * Free-rounds settlement (research R8; `settle_free_spins_round/handler.go:86-275`,
  * `finalize_free_spins_grant/handler.go:83-162`), pure. A round counts once per id; the reward completes at
- * `max(used, seen) >= count` or at its expiry, paying the full total, uncapped, to its destination; nothing won
+ * `max(used, seen) >= count`, at its expiry, or once the provider has reported it finished for the grace, paying the full total, uncapped, to its destination; nothing won
  * pays nothing. Completion closes the reward; expiry closes it when something was won, else expires it.
  * Unlike the original, a round settling after finalisation is paid on its own (FR-024). A revoked, cancelled or
  * forfeited reward takes no round, as the original's revoked guard.
@@ -94,6 +103,23 @@ object Settlement:
     else if status.isTerminal then Left(Skip.NotLive)
     else if at.isBefore(expiresAt) then Left(Skip.NotDue)
     else Right(finalisation(tally, destination, if tally.accumulated > 0 then RewardStatus.Closed else RewardStatus.Expired))
+
+  /**
+   * The provider reported the rounds finished (spec 034 FR-007; `FreeSpinsProviderReconciler`, #810): only rounds
+   * partly played (`1 <= played < count`) are read; first seen at `since`, they are due once `grace` has passed, and
+   * are then finalised as the expiry finalises them.
+   */
+  def finished(status: RewardStatus, tally: Tally, destination: Destination, since: Option[Instant], at: Instant,
+      grace: java.time.Duration): Either[Skip, Finished] =
+    if tally.finalised then Left(Skip.AlreadyFinalised)
+    else if status.isTerminal then Left(Skip.NotLive)
+    else if tally.played < 1 || tally.complete then Left(Skip.NotDue)
+    else
+      since match
+        case None                                   => Right(Finished.First)
+        case Some(s) if at.isBefore(s.plus(grace)) => Right(Finished.Waiting)
+        case Some(_) =>
+          Right(Finished.Due(finalisation(tally, destination, if tally.accumulated > 0 then RewardStatus.Closed else RewardStatus.Expired)))
 
   private def finalisation(tally: Tally, destination: Destination, status: RewardStatus): Finalisation =
     val amount = tally.accumulated

@@ -91,6 +91,36 @@ class PublishersSuite extends munit.FunSuite with LogCapturing:
     assertEquals(bad.events, Vector.empty)
     assertEquals(kit.call(BrandSettingsEntity.change)(ChangeSettings(minSessionMinutes = Some(30))).events, Vector.empty, "no change, nothing to audit")
 
+  test("a deposit captured over a limit is credited unless the brand chose to refuse it; any other value is refused (034 FR-004)"):
+    val kit = EventSourcedTestKit.of(BrandSettingsEntity, "goldvibe")
+    assertEquals(kit.currentState.capturedOverLimit, "credit")
+    val at      = Instant.parse("2026-10-27T12:00:00Z")
+    val refused = kit.call(BrandSettingsEntity.change)(ChangeSettings(capturedOverLimit = Some("refuse"), operatorId = "op-1", at = at))
+    assertEquals(refused.replyValue.settings.capturedOverLimit, "refuse")
+    assertEquals(refused.events, Vector(SettingsChanged(BrandSettings(), BrandSettings(capturedOverLimit = "refuse"), "op-1", at)))
+    val bad = kit.call(BrandSettingsEntity.change)(ChangeSettings(capturedOverLimit = Some("hold")))
+    assertEquals((bad.replyValue.refusal, bad.replyValue.field), (Some("invalid_setting"), Some("capturedOverLimit")))
+    assertEquals(bad.events, Vector.empty)
+
+  test("settings and their changes stored before 034 read the captured-over-limit choice as credit"):
+    val state = BrandSettingsEntity.stateSerializer
+    assertEquals(state.fromBytes("""{"minSessionMinutes":30}""".getBytes("UTF-8")), BrandSettings(30, 42, "credit"))
+    val event = BrandSettingsEntity.eventSerializer
+    val old   = """{"before":{},"after":{"maxBreakDays":10},"operatorId":"op-1","at":"2026-10-27T12:00:00Z"}"""
+    assertEquals(event.fromBytes(old.getBytes("UTF-8")).after, BrandSettings(60, 10, "credit"))
+
+  test("a deposit case is published as rg_case_opened by the system, with no end, and is not an operator's audit record"):
+    Seq("deposit_limit", "deposit_refused").foreach { t =>
+      val c = RgCase("c-1", t, "system", "open", at, paymentId = Some("pay-1"), amount = Some(3000L), currency = Some("EUR"), credited = Some(false))
+      assertEquals(fact(CaseOpened("p-1", c, Actor.System, at)), Some(f.RgCaseOpened("p-1", "c-1", t, "system", None, at, None)))
+      assertEquals(audit(CaseOpened("p-1", c, Actor.System, at)), None)
+    }
+
+  test("the choice changed is audited with its before and after"):
+    val at = Instant.parse("2026-10-27T12:00:00Z")
+    val r  = Facts.settingsAudit("goldvibe", 4, SettingsChanged(BrandSettings(), BrandSettings(capturedOverLimit = "refuse"), "op-1", at)).fact
+    assertEquals((r.actorId, r.changes), ("op-1", Vector(f.AuditChange("capturedOverLimit", Some("credit"), Some("refuse")))))
+
   test("a settings change is audited against the brand with each changed field's before and after"):
     val at = Instant.parse("2026-10-27T12:00:00Z")
     val r  = Facts.settingsAudit("goldvibe", 3, SettingsChanged(BrandSettings(60, 42), BrandSettings(45, 42), "op-1", at)).fact

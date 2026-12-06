@@ -24,7 +24,8 @@ import Answers.{Reply, *}
 final class DepositRoutes(ctx: Ctx):
   import DepositRoutes.*
 
-  def deposit(p: Principal, playerId: String, text: String): Reply =
+  /** `customerIp` is the player's address as this request's caller is believed to state it (spec 034 FR-012). */
+  def deposit(p: Principal, playerId: String, text: String, customerIp: Option[String] = None): Reply =
     PlayerCaller.matching(p, playerId) { _ =>
       val b = Json.parse(text).filter(_.isObject).getOrElse(Json.obj())
       val amount   = Option(b.get("amount")).filter(n => n.isIntegralNumber && n.canConvertToLong).map(_.longValue).filter(_ > 0)
@@ -38,11 +39,11 @@ final class DepositRoutes(ctx: Ctx):
           val s = ctx.clients.componentClient.forEventSourcedEntity(PlayerEntity.id(playerId)).call(PlayerEntity.get).invoke()
           if !s.exists then refusal(404, "player_not_found", "No such player")
           else if s.status != Status.Active then refusal(403, "account_restricted", "the account is restricted", "reason" -> s.status)
-          else checked(playerId, a, c, b.textOr("method", ""), r, s)
+          else checked(playerId, a, c, b.textOr("method", ""), r, s, customerIp)
     }
 
   private def checked(playerId: String, amount: Long, currency: String, method: String, requestId: Option[String],
-                      s: io.eitheror.casino.players.player.PlayerState): Reply =
+                      s: io.eitheror.casino.players.player.PlayerState, customerIp: Option[String]): Reply =
     val n = ctx.neighbours
     n.kyc.depositCheck(playerId, amount, currency, CheckBound) match
       case Raced.Answered(KycDecision.Refused(code, message, kycStatus)) =>
@@ -55,13 +56,13 @@ final class DepositRoutes(ctx: Ctx):
                 val o = Json.obj("error" -> code, "message" -> body.textOr("message", code.replace('_', ' ')), "service" -> Rg.Service)
                 RgFigures.foreach(f => Option(body.get(f)).filterNot(_.isNull).foreach(v => o.set[JsonNode](f, v): Unit))
                 json(403, o)
-              case Raced.Answered(DepositDecision.Allowed) => cashier(playerId, amount, currency, method, requestId, s)
+              case Raced.Answered(DepositDecision.Allowed) => cashier(playerId, amount, currency, method, requestId, s, customerIp)
               case _                                       => silent(Rg.Service)
           case _ => silent(Wallet.Service)
       case _ => silent(Kyc.Service)
 
   private def cashier(playerId: String, amount: Long, currency: String, method: String, requestId: Option[String],
-                      s: io.eitheror.casino.players.player.PlayerState): Reply =
+                      s: io.eitheror.casino.players.player.PlayerState, customerIp: Option[String]): Reply =
     (ctx.neighbours.ingest, ctx.neighbours.secret(Secrets.MerchantKey)) match
       case (None, _) | (_, Left(_)) => silent(Ingest.Service)
       case (Some(ingest), Right(key)) =>
@@ -77,7 +78,9 @@ final class DepositRoutes(ctx: Ctx):
           "customerProvince" -> profile.get("province").getOrElse(""), "customerCountry" -> country,
           "customerCity" -> profile.get("city").getOrElse(""), "customerAddress" -> profile.get("addressLine1").getOrElse(""),
           "customerPostCode" -> profile.get("postalCode").getOrElse(""), "customerState" -> profile.get("stateProv").getOrElse(""),
-          "transactionId" -> requestId)
+          "transactionId" -> requestId,
+          // the player's address, for the provider's checks: without it the provider is sent the cluster's (spec 034 FR-012)
+          "customerIp" -> customerIp)
         ingest.createSession(body, key, CashierBound) match
           case Raced.Answered(CashierOutcome.Opened(url, id, ticket, terminals)) =>
             ok(Json.obj("redirectUrl" -> url, "paymentId" -> id, "cashierTicket" -> ticket, "terminals" -> terminals, "requestId" -> id))

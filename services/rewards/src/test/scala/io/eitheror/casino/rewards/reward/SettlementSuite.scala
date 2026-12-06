@@ -135,6 +135,38 @@ class SettlementSuite extends ScalaCheckSuite:
     for s <- Vector(Revoked, Cancelled, Forfeited) do
       assertEquals(Settlement.expire(s, Tally(5, Set("a"), 1, 100), real, expiresAt, past), Left(Skip.NotLive), s.wire)
 
+  // The provider reported finished (FR-007; FreeSpinsProviderReconciler, #810)
+
+  private val grace    = java.time.Duration.ofMinutes(5)
+  private val sighted  = Instant.parse("2026-11-10T12:00:00Z")
+  private val partly   = Tally(10, Set("a"), 1, 400)
+
+  test("finished first seen on partly played rounds is recorded, not yet due"):
+    assertEquals(Settlement.finished(Active, partly, real, None, sighted, grace), Right(Finished.First))
+
+  test("finished seen again inside the five minutes waits"):
+    assertEquals(Settlement.finished(Active, partly, real, Some(sighted), sighted.plus(grace).minusSeconds(1), grace),
+      Right(Finished.Waiting))
+
+  test("finished for five minutes finalises: something won pays it in full and closes, as the expiry does"):
+    assertEquals(Settlement.finished(Active, partly, restricted, Some(sighted), sighted.plus(grace), grace),
+      Right(Finished.Due(Finalisation(400, Some(Payment(restricted, 400)), Closed, Settlement.Finalised))))
+
+  test("finished for five minutes with nothing won expires unused and pays nothing"):
+    assertEquals(Settlement.finished(Active, Tally(10, Set("a"), 1, 0), real, Some(sighted), sighted.plus(grace), grace),
+      Right(Finished.Due(Finalisation(0, None, Expired, Settlement.ExpiredUnused))))
+
+  test("rounds not partly played are not due: nothing played, or every round played"):
+    assertEquals(Settlement.finished(Active, Tally(10), real, Some(sighted), sighted.plus(grace), grace), Left(Skip.NotDue))
+    assertEquals(Settlement.finished(Active, Tally(2, Set("a", "b"), 2, 10), real, Some(sighted), sighted.plus(grace), grace),
+      Left(Skip.NotDue))
+
+  test("finished on rounds already finalised is skipped; on a revoked, cancelled or forfeited reward too"):
+    assertEquals(Settlement.finished(Closed, partly.finalise(400), real, Some(sighted), sighted.plus(grace), grace),
+      Left(Skip.AlreadyFinalised))
+    for s <- Vector(Revoked, Cancelled, Forfeited) do
+      assertEquals(Settlement.finished(s, partly, real, Some(sighted), sighted.plus(grace), grace), Left(Skip.NotLive), s.wire)
+
   test("the finalisation's state move is one the table allows from active"):
     for s <- Vector(Closed, Expired) do assert(Transitions.canMove(Active, s))
 

@@ -509,7 +509,7 @@ registration recordings.
       *Done 2026-10-25. Amended as research R3 says: `start` claims and pauses in `realm`; the route holds the password and reports the realm's answer; `PendingRegistration` holds the request (no password) and `forget` deletes it; `email-unanswered` retries for a minute.*
 - [X] T035 [US1] Fill `PlayerEndpoint`'s `POST /register` (the body checked for the three
       required fields first, `400 missing_fields`; the tag checked against FR-003's grammar and
-      dropped; the network address from `X-Forwarded-For`'s first entry and its country from
+      dropped; the network address from `contract.http.CallerAddress` (spec 034 FR-012): the last `X-Forwarded-For` entry; `X-Real-IP` only from the brand's `player-site` or a local caller; `X-Test-IP` only when `CASINO_TRUST_TEST_IP_HEADER` is true (amended by spec 034, 2026-12-05) and its country from
       `Geo`; `client.forWorkflow(id).call(start).thenAwaitEnd(REGISTRATION_BOUND)`; the outcome to
       `201`/`409`/`422`/`404`/`503`), `POST /verify-email`, `POST /resend-verification-email`
       (the entity's refusals to `429` with `retry_after_seconds`), `GeoEndpoint`'s `GET /lookup`,
