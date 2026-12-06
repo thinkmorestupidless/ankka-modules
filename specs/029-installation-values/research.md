@@ -404,6 +404,11 @@ is built (written 2026-12-06, T029; 033's files are not edited from here):
 - **Readiness on a test installation.** A real-money brand is refused there by the mark before any fact
   is read (FR-019), so 033's "fails on facts as well as on R9's guard" holds only for the mark: no call
   is made.
+- **A module is recorded before it is applied** (Trevor, 2026-12-06): `apply` from a lock records
+  `applied` or `moved` for a module before writing any of its services; a failed record stops
+  `apply` with nothing of that module changed. Recording after Ready lost the record for good when
+  it failed, since a second `apply` finds nothing to change. Audit may therefore hold a record for a
+  module whose services did not come up; `status` shows that difference.
 
 ## Design finished
 
