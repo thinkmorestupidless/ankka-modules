@@ -413,7 +413,10 @@ is built (written 2026-12-06, T029; 033's files are not edited from here):
   The exception (Trevor, 2026-12-06): `players` is core's, so when core is applied with no `players`
   running (a brand's first apply), core's record is made after its services are Ready; a failure
   there exits 1 with core kept, and nothing after it runs. A failed record stops everything after
-  it, hostnames and the realm included; the next `apply` retries, since the lock still differs.
+  it, hostnames and the realm included; the next `apply` retries every module not written, since the
+  lock still differs. A refused first record of core is not retried (core already runs at its locked
+  version, so nothing differs): that one record is lost, accepted with the exception, and the
+  `failed recording core` line is the operator's prompt to record it by hand.
 
 ## Design finished
 
