@@ -59,8 +59,13 @@ found before the first call, one line each.
   signs anyone in: a re-apply that records nothing asks for no sign-in. Before the sign-in, with a Keycloak
   administrator (above), `apply` makes the operators' realm and `casino-cli` as the realm step does
   (`changed realm eitheror created`, `changed client casino-cli added …`), since the realm step itself runs
-  after the modules. Without one, a realm lacking `casino-cli` is refused before any write: `refused the
-  operator's sign-in: the operators' realm has no casino-cli client; run realm <slug> first`.
+  after the modules; a realm made now is followed by a `note` that the person signing in must already be a
+  `platform_admin` in it (below). Without an administrator, a realm lacking `casino-cli` is refused before
+  any write: `refused the operator's sign-in: the operators' realm has no casino-cli client; run realm
+  <slug> first (it needs CASINO_KEYCLOAK_ADMIN_USERNAME and CASINO_KEYCLOAK_ADMIN_PASSWORD)`. Only
+  Keycloak's own answers for a missing realm (`404` `Realm does not exist`) or client (`401`
+  `invalid_client`) read as that; any other `404` (a wrong `CASINO_KEYCLOAK_URL`, a proxy's) is refused
+  with its status and body, naming the address asked.
 - **Who signs in**: a person in the operators' realm (`eitheror`) holding `platform_admin`, the only role
   carrying `modules.record`. No step of this tool creates that person: the realm file holds no user, and
   the backoffice invites operators only for an operator already signed in. On a new installation, the

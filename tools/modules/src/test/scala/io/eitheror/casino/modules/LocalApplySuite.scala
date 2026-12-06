@@ -396,6 +396,9 @@ class LocalApplySuite extends munit.FunSuite:
     assert(realms.clients.contains(Realm.OperatorsRealm -> Realm.CliClient))
     val made = out.lines.indexOf(s"changed realm ${Realm.OperatorsRealm} created")
     assert(made >= 0 && made < out.lines.indexWhere(_.startsWith("recorded ")), out.lines.mkString("\n"))
+    // a realm just made has no one to sign in to it: the precondition is said when it matters
+    assertEquals(out.lines(made + 1), Main.NewOperatorsRealm)
+    assert(Main.NewOperatorsRealm.contains("platform_admin") && Main.NewOperatorsRealm.contains("local/guyanabet/operator-token.sh"))
   }
 
   test("from a lock, with no Keycloak administrator and no casino-cli in the realm, the apply is refused before any write") {
@@ -406,7 +409,8 @@ class LocalApplySuite extends munit.FunSuite:
     val code = Main.run(Main.parse(Seq("apply", "goldvibe", "--installation-dir", directory(Some("""{"modules":{"core":"0.3.0"}}""")).toString,
       "--allow-unbuilt")), Fixtures.released, out, () => cp, None, () => fail("no vendor in local mode"), Map.empty, Some(recorder))
     assertEquals(code, 1, out.lines.mkString("\n"))
-    assert(out.lines.contains("refused the operator's sign-in: the operators' realm has no casino-cli client; run realm goldvibe first"),
+    assert(out.lines.contains("refused the operator's sign-in: the operators' realm has no casino-cli client; " +
+      "run realm goldvibe first (it needs CASINO_KEYCLOAK_ADMIN_USERNAME and CASINO_KEYCLOAK_ADMIN_PASSWORD)"),
       out.lines.mkString("\n"))
     assertEquals(cp.writes.drop(before), Vector.empty)
   }

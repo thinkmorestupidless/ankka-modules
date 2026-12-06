@@ -147,8 +147,11 @@ whose operators' realm predates `casino-cli`, or has no operators' realm, nothin
 before the device code was asked for. `apply` from a lock that changes something now makes the operators'
 realm and `casino-cli` first, with the calls the realm step makes for them (`Realm.ensureOperators`), when
 a Keycloak administrator is available; without one, a realm lacking the client (Keycloak answers the
-device code `401 invalid_client`, or `404` for no realm) is refused before any write: `refused the
-operator's sign-in: the operators' realm has no casino-cli client; run realm <slug> first`. A lock that
+device code `401 invalid_client`, or `404 Realm does not exist`; any other `404` is refused with its
+status and body, naming the address asked) is refused before any write: `refused the operator's sign-in:
+the operators' realm has no casino-cli client; run realm <slug> first (it needs
+CASINO_KEYCLOAK_ADMIN_USERNAME and CASINO_KEYCLOAK_ADMIN_PASSWORD)`. A realm `apply` has just made is
+followed by a `note` that the person signing in must already be a `platform_admin` in it. A lock that
 changes nothing signs no one in. The person who signs in holds `platform_admin` in `eitheror`. No step of
 the tool creates them: the realm file holds no user and the backoffice invites only for a signed-in
 operator, so on a new installation the Keycloak administrator makes the first one, once the realm exists

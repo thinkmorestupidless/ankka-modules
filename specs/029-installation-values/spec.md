@@ -368,6 +368,9 @@ the original.
 
 - **SC-001**: A new brand is applied to a real installation by adding one directory to the
   installation's repository and running the tool; no file in this repository changes.
+  *Note 2026-12-06 (second review round): on a new installation this holds once the operators' realm
+  has its first `platform_admin`, made out of band by the Keycloak administrator (locally
+  `local/guyanabet/operator-token.sh`); no step of the tool creates that person (research R7).*
 - **SC-002**: For any tenant on an installation with no vendor, the versions it runs are answered
   from the installation's repository alone, and `status` agrees with the lock or names every
   difference.

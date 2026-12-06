@@ -11,6 +11,14 @@ object Main:
 
   final case class Args(command: Vector[String], flags: Map[String, String], switches: Set[String])
 
+  /**
+   * Said when `apply` has just made the operators' realm: no one is in it yet, so the device code it waits on
+   * next can be completed only once the Keycloak administrator has made its first `platform_admin` (research R7).
+   */
+  val NewOperatorsRealm: String =
+    s"note realm ${Realm.OperatorsRealm} is new: the person signing in must already be a platform_admin in it, " +
+      "made by the Keycloak administrator (locally local/guyanabet/operator-token.sh)"
+
   def parse(argv: Seq[String]): Args =
     val flags    = Map.newBuilder[String, String]
     val switches = Set.newBuilder[String]
@@ -279,12 +287,17 @@ object Main:
               catch
                 case e: ControlPlaneError   => Left(s"realm ${Realm.OperatorsRealm}: ${e.message}")
                 case e: java.io.IOException => Left(s"realm ${Realm.OperatorsRealm}: Keycloak could not be reached: ${e.getMessage}")))
-          early.foreach(_.foreach(c => out.line(s"changed $c")))
+          early.foreach(_.foreach { c =>
+            out.line(s"changed $c")
+            if c == s"realm ${Realm.OperatorsRealm} created" then out.line(NewOperatorsRealm)
+          })
           val recording: Either[String, Option[(ControlPlane, String, String) => Option[Either[String, String]]]] =
             early.flatMap(_ => records.fold(Right(None)) { rs =>
               recorder.getOrElse(ModuleRecorder.fromEnvironment(v.issuerBase, env)).signIn(out)
                 .map(s => Some(ModuleRecorder.recording(s, rs, v.slug)))
-                .left.map(why => if why == ModuleRecorder.NoCliClient then s"$why; run realm ${v.slug} first" else why)
+                .left.map(why => if why == ModuleRecorder.NoCliClient
+                  then s"$why; run realm ${v.slug} first (it needs CASINO_KEYCLOAK_ADMIN_USERNAME and CASINO_KEYCLOAK_ADMIN_PASSWORD)"
+                  else why)
             })
           recording match
             case Left(why) =>
