@@ -195,7 +195,10 @@ operator's page changes and no player data was readable from the console.
   and on no other product module, except `public-api` on `casino`.
 - **FR-003**: A brand MUST supply its values at `brands/<slug>/values.json`: realm settings, real
   money, secret names, hostnames, and a value for every key its enabled modules name; a value
-  file MUST hold no version, service, grant or secret value.
+  file MUST hold no version, service, grant or secret value. A brand of an installation that is not
+  local supplies them at `<dir>/tenants/<slug>/values.json` in the installation's directory, with its
+  version lock beside them, and `brands/` keeps only the local installation's brands (spec 029 FR-001,
+  FR-005, FR-007; amended by spec 029, 2026-12-06).
 - **FR-004**: One `v*` tag MUST publish every module's images and manifests at the tag's version
   to ankka-vendor and MUST move no channel; which release a brand runs is its entitlement's channel
   or pin at the vendor. Spec 001 FR-008's rule, a release reaches one brand first, holds through

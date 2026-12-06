@@ -62,6 +62,11 @@ ankka-vendor; it moves no channel (`contracts/release.md` of spec 021). `core` i
 the vendor refuses a module whose dependency's release it does not hold. A manifest naming a service
 with no build under `services/` fails the release before any publish.
 
+The same tag releases the components under `installation/` that an installation's overlay names with
+`?ref=v<version>` (spec 029 FR-003). A release's notes say every change to a component's meaning (a
+resource added or removed, a setting it reads, a name it gives), or that there is none: an installation
+moves its overlay's `ref` only after reading them.
+
 ```bash
 just release-dry v9.9.9          # the same loop against the fake plugin: one publish per module, no channel
 ```

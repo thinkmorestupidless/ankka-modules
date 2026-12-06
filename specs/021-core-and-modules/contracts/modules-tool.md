@@ -5,6 +5,11 @@ it from sbt). Reads `ANKKA_URL`, `ANKKA_TOKEN`, `ANKKA_CA` as the CLI gives them
 `~/.ankka/config.json`; `ANKKA_VENDOR_URL` for the vendor. Exit codes: 0 done or valid, 1 refused
 or failed, 2 the command itself is wrong.
 
+Every command that names a brand also takes `--installation-dir <dir>` (or `CASINO_INSTALLATION_DIR`):
+the installation's settings, the brand's values and its version lock are then read from the
+installation's directory, not from `installation/overlays/<name>/` and `brands/<slug>/`
+(`specs/029-installation-values/contracts/modules-tool.md`; amended by spec 029, 2026-12-06).
+
 | Command | Does | Calls |
 |---|---|---|
 | `validate <file>` | a module manifest (`modules/*/module.json`) against the vendored vendor schema and the contract rules, or a values file against `values.v1.json`; `--installation <name> --real-money` checks a real-money brand's conditions as before | none |
