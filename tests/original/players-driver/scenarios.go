@@ -126,7 +126,7 @@ var NotDriven = map[string]string{
 	// caller, then the first X-Forwarded-For entry, then x-real-ip (PlayerRoutes.scala:311-317); #787
 	// (79d08a29f) changed it after the pin, and on ankka the port's rule differs from both (R12)
 	"a test address sent to an installation that takes real money is ignored":                                                         spec034Address,
-	"a test address sent to an installation marked for tests is the caller's address":                                                 "spec 034 R12: the installation's mark is the port's (TRUST_TEST_ADDRESS); the original at a78decf1 takes x-test-ip on every installation, so a recording cannot tell the mark's effect",
+	"a test address sent to an installation marked for tests is the caller's address":                                                 "spec 034 R12: the installation's mark is the port's (TEST_INSTALLATION, spec 029 FR-019); the original at a78decf1 takes x-test-ip on every installation, so a recording cannot tell the mark's effect",
 	"a request forwarded through several hops is read at the entry the platform's edge added":                                         spec034Address,
 	"a forged forwarded address does not change the country a player is judged by [register]":                                         spec034Address,
 	"a forged forwarded address does not change the country a player is judged by [sign in]":                                          spec034Address,
