@@ -45,6 +45,40 @@ the one above with `INSTALLATION` the local installation's name and the builds t
 and `recorded casino applied …`; `status goldvibe --installation-dir $dir` exits 0; changing the
 lock's casino version makes `status` print `differs casino: …` and exit 1.
 
+### Results (T030, 2026-12-06, after `7658a4f2`)
+
+§1, all passing:
+
+- `just test`: the contract 361 passed (17 ignored); the second build 36 passed; the modules tool 370
+  passed (27 ignored), 0 failed; `describe-diff.test: ok`; `go test ./...` in `tests/` 30 packages ok.
+- `just features`: 0 findings in 1760 scenarios and 31 specs.
+- `just modules validate --all`: `valid values goldvibe`, `valid values guyanabet`, `valid settings
+  installation/overlays/dev-kind/settings.env`, `calls: 0`.
+- `just service players test`: 557, 555 passed, 2 skipped, 30 ignored, 0 failed.
+- `just describe-check players` (the recipe's name; §1's `service players describe-check` is the same
+  check): `services/players/openapi.player.json is current`.
+- `just backoffice-test`: typecheck clean; 52 files, 741 tests passed.
+
+§2, run with `dir` under the session's scratch directory. The grep above keeps dev-kind's
+`TEST_INSTALLATION=true` (T007 put it there), so the first row was run with that line removed:
+
+| Row | Result |
+|---|---|
+| validate, not marked | refused, exit 1: `modules.core: '0.0.0-t1-1' is a build; only an installation marked for tests (TEST_INSTALLATION) runs builds`, and the same for `casino`; `valid settings`; `calls: 0` |
+| validate, marked | exit 0: `valid values goldvibe`, `lock …/tenants/goldvibe/modules.lock: core 0.0.0-t1-1, casino 0.0.0-t1-1`, `valid settings …`, `calls: 0` |
+| render from the directory | the plan, then `note the runtimes were not checked: no control plane was asked`; against `render goldvibe --installation dev-kind --version core=0.0.0-t1-1,casino=0.0.0-t1-1 --modules casino` the only difference is the `lock …` line (both print the note, as neither asks a control plane) |
+| render with `--version core=0.3.0` | refused, exit 1: `a version lock decides the versions; --version, --channel and --modules are not taken beside it`, `calls: 0` |
+| `BROKER_REPLICAS=3` then validate | refused, exit 1: `…/casino/settings.env: BROKER_REPLICAS: broker.nodes is reported at GET /installation; settings state no platform fact` |
+| render on dev-kind, no directory | renders `project goldvibe (brand goldvibe)` from `brands/goldvibe/`, ending with the runtimes note |
+
+SC-004's search (`eitheror-prod`, `europe-west1`, `casino-edge-policy` outside `specs/`, the release
+registry `europe-west1-docker.pkg.dev/eitheror/casino` excluded) finds four lines, all registries rather
+than an installation's: `.github/workflows/release.yml` (`registry: europe-west1-docker.pkg.dev`, twice)
+and the test fixture `tools/modules/src/test/resources/manifests/predictions.json`
+(`europe-west1-docker.pkg.dev/eitheror/predictions/…`).
+
+§3 was not run: no local installation was up, and this build does not start one.
+
 ## 4. After the build, for the person
 
 - Add `specs/029-installation-values/handover/gke/` to the installation's directory in
