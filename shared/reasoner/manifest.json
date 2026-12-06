@@ -7,7 +7,7 @@
     "runtime": "0.18.0"
   },
   "keycloak": {
-    "issuerBase": "https://auth-casino.127.0.0.1.sslip.io:8443"
+    "issuerBase": "setting:KEYCLOAK_ISSUER_BASE"
   },
   "services": [
     {
@@ -20,7 +20,7 @@
         "AUDIT_READ_GENERATION": "1",
         "AUDIT_SKEW_BOUND": "5m",
         "AUDIT_PAGE_LIMIT": "1000",
-        "KEYCLOAK_URL": "https://auth-casino.127.0.0.1.sslip.io:8443",
+        "KEYCLOAK_URL": "setting:KEYCLOAK_ISSUER_BASE",
         "KEYCLOAK_REALM": "eitheror",
         "KEYCLOAK_ADMIN_USERNAME": "secret:keycloak-operators-admin/USERNAME",
         "KEYCLOAK_ADMIN_PASSWORD": "secret:keycloak-operators-admin/PASSWORD"

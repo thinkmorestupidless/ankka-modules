@@ -267,3 +267,39 @@ class LocalApplySuite extends munit.FunSuite:
     val running = Set("players", "wallet") ++ ms.find(_.name == "engagement").get.services.map(_.name).take(1) ++ ms.find(_.name == "casino").get.services.map(_.name)
     assertEquals(LocalApply.unlocked(lock, ms, running), Vector("casino", "engagement"))
   }
+
+  // ── a shared project from its lock (spec 029 FR-014, T019) ─────────────────
+
+  private def shared(dir: java.nio.file.Path, cp: InMemoryControlPlane, argv: String*): (Int, Output.Collected) =
+    val out  = Output.Collected()
+    val code = Main.run(Main.parse(argv ++ Seq("--installation-dir", dir.toString)), Fixtures.released, out, () => cp, None,
+      () => fail("no vendor in local mode"), Map.empty)
+    (code, out)
+
+  test("a shared project on an installation's directory without a lock is refused naming the lock's path, before any call") {
+    val dir = directory(None)
+    val cp  = reported
+    val (code, out) = shared(dir, cp, "apply", "shared/payments")
+    assertEquals(code, 1)
+    assertEquals(out.lines.head,
+      s"refused no version lock for 'payments' in ${dir.resolve("tenants/payments/modules.lock")}: a shared project on an installation's directory runs at its lock's version")
+    assertEquals(cp.calls, Vector.empty)
+  }
+
+  test("status of a shared project compares each service with its lock's version and is refused on a difference") {
+    val dir = directory(None)
+    val lock = dir.resolve("tenants/payments/modules.lock")
+    java.nio.file.Files.createDirectories(lock.getParent)
+    java.nio.file.Files.writeString(lock, """{"version":"0.3.0"}""")
+    val cp = reported
+    assertEquals(shared(dir, cp, "apply", "shared/payments")._1, 0)
+    // the shared project is made in the settings' organisation, granting to the directory's brands
+    assertEquals(cp.projects.get("payments").map(_.organizationId), Some("eitheror"))
+    val (same, sameOut) = shared(dir, cp, "status", "shared/payments")
+    assertEquals(same, 0, sameOut.lines.mkString("\n"))
+    assert(sameOut.lines.contains(s"lock $lock: version 0.3.0"), sameOut.lines.mkString("\n"))
+    java.nio.file.Files.writeString(lock, """{"version":"0.4.0"}""")
+    val (moved, movedOut) = shared(dir, cp, "status", "payments")
+    assertEquals(moved, 1, movedOut.lines.mkString("\n"))
+    assert(movedOut.lines.contains("differs merchant: running 0.3.0, locked 0.4.0"), movedOut.lines.mkString("\n"))
+  }

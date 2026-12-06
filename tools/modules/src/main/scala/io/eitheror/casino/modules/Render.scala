@@ -42,11 +42,25 @@ object Render:
   /** One env entry's setting reference: (service, variable, setting, the installation's value if any). */
   final case class SettingUse(service: String, variable: String, setting: String, value: Option[String])
 
-  /** Every `setting:` reference a manifest's services make, resolved against the installation when given. */
+  /**
+   * Every `setting:` reference a manifest makes, resolved against the installation when given: its sign-in
+   * address (`keycloak.issuerBase`, spec 029 FR-014) first, then its services' environment.
+   */
   def settingUses(manifest: Manifest, installation: Option[Installation]): Vector[SettingUse] =
-    manifest.services.flatMap(s => s.env.toVector.sortBy(_._1).collect {
-      case (k, SettingReference(key)) => SettingUse(s.name, k, key, installation.flatMap(_.get(key)))
-    })
+    (manifest.issuerBase match
+      case SettingReference(key) => Vector(SettingUse("keycloak", "issuerBase", key, installation.flatMap(_.get(key))))
+      case _                     => Vector.empty) ++
+      manifest.services.flatMap(s => s.env.toVector.sortBy(_._1).collect {
+        case (k, SettingReference(key)) => SettingUse(s.name, k, key, installation.flatMap(_.get(key)))
+      })
+
+  /**
+   * A manifest's sign-in address: the one it writes, or the installation's setting its `setting:<KEY>` names
+   * (spec 029 FR-014, research R13), so a shared manifest names no installation; none when the setting is unset.
+   */
+  def issuerBase(base: String, installation: Option[Installation]): Option[String] = base match
+    case SettingReference(key) => installation.flatMap(_.get(key))
+    case literal               => Some(literal)
 
   def plan(manifest: Manifest, installation: Option[Installation], brands: Vector[String] = Vector.empty): Plan =
     Plan(
@@ -115,7 +129,9 @@ object Render:
     // Tokens carry the public issuer; a service reads the keys from inside the cluster when the installation
     // says where (KEYCLOAK_JWKS_BASE), since the public name may not resolve to Keycloak from a pod.
     val keys = installation.flatMap(_.get("KEYCLOAK_JWKS_BASE")).filter(_.nonEmpty)
-    def issuer(name: String, realm: String, base: String, audience: String) = Render.issuer(name, realm, base, keys, audience)
+    // an issuer whose address is a setting the installation leaves unset is left out, as an unset setting is
+    def issuer(name: String, realm: String, base: String, audience: String) =
+      Render.issuerBase(base, installation).fold(Vector.empty[(String, String)])(Render.issuer(name, realm, _, keys, audience))
     val auth = manifest match
       case brand: BrandManifest =>
         Vector("ANKKA_AUTH_ISSUERS" -> "player,staff", "ANKKA_AUTH_REALM" -> s"casino-${brand.slug}") ++

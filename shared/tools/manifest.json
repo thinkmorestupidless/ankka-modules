@@ -7,7 +7,7 @@
     "runtime": "0.18.0"
   },
   "keycloak": {
-    "issuerBase": "https://auth-casino.127.0.0.1.sslip.io:8443"
+    "issuerBase": "setting:KEYCLOAK_ISSUER_BASE"
   },
   "services": [
     {
@@ -15,8 +15,8 @@
       "image": "europe-west1-docker.pkg.dev/eitheror/casino/game-provider-simulator:0.1.0",
       "expose": true,
       "env": {
-        "SIMULATOR_BRANDS": "[{\"slug\":\"goldvibe\",\"baseAddress\":\"https://game-provider-goldvibe.127.0.0.1.sslip.io\",\"testBrand\":true,\"caPem\":\"env:SIMULATOR_LOCAL_CA\"}]",
-        "SIMULATOR_EXTERNAL_URL": "https://game-provider-simulator-tools.127.0.0.1.sslip.io:8443",
+        "SIMULATOR_BRANDS": "setting:SIMULATOR_BRANDS",
+        "SIMULATOR_EXTERNAL_URL": "setting:SIMULATOR_EXTERNAL_URL",
         "SIMULATOR_RETENTION_DAYS": "30",
         "SIMULATOR_LOCAL_CA": "secret:tools-simulator/LOCAL_CA"
       }

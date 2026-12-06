@@ -17,7 +17,6 @@ class InstallationFeatures extends GherkinSuite("features/brands/installations.f
   /** Scenarios a later task of spec 029 binds; each leaves this list when its task is built. */
   override protected def ranElsewhere: Map[String, String] = Vector(
     "applying a brand brings it to the modules and versions its version lock names" -> "T023",
-    "a shared project is applied at the version its own version lock names" -> "T019",
     "a fact the installation reports about itself is read from the installation and never from its settings" -> "T027",
     "an installation's settings restating a fact the installation reports are refused naming the entry" -> "T027",
     "a brand rendered without asking the installation says whether the installation can run its modules was not checked" -> "T026"
@@ -309,4 +308,33 @@ class InstallationFeatures extends GherkinSuite("features/brands/installations.f
     assertEquals(code, 1, out.lines.mkString("\n"))
     assert(out.lines.contains(s"refused ${lockOf("goldvibe")}: modules.core: '0.0.0-t7-2' is a build; only an installation marked for tests (TEST_INSTALLATION) runs builds"),
       out.lines.mkString("\n"))
+  }
+
+  // ── a shared project from its lock (T019) ─────────────────────────────────
+
+  /** The sign-in address the shared payments' installation names, other than dev-kind's, so where it was read from shows. */
+  private val SharedIssuer = "https://auth.installation.example.test"
+
+  Given("the installation's directory holding a version lock for the shared payments at version {string}") { (version: String) =>
+    Files.writeString(Files.createDirectories(first.dir.resolve("tenants/payments")).resolve("modules.lock"), s"""{"version":"$version"}""")
+    rewriteSettings(Settings.map(l => if l.startsWith("KEYCLOAK_ISSUER_BASE=") then s"KEYCLOAK_ISSUER_BASE=$SharedIssuer" else l))
+  }
+
+  When("the modules tool applies the shared payments naming the installation's directory") { () =>
+    run(first.cp, "apply", "shared/payments", "--installation-dir", first.dir.toString)
+  }
+
+  Then("the shared payments runs at version {string}") { (version: String) =>
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    val services = first.cp.services("payments")
+    assert(services.nonEmpty)
+    services.foreach(s => assertEquals(LockStatus.tag(s.image), Some(version), s.name))
+    assert(out.lines.contains(s"lock ${first.dir.resolve("tenants/payments/modules.lock")}: version $version"), out.lines.mkString("\n"))
+  }
+
+  Then("its sign-in address is the one the installation's settings name") { () =>
+    first.cp.servicesBy("payments").values.map(_.last).foreach { d =>
+      val env = d.service.env.flatMap(e => e.value.map(e.name -> _)).toMap
+      assertEquals(env.get("ANKKA_AUTH_STAFF_ISSUER"), Some(s"$SharedIssuer/realms/eitheror"), d.name)
+    }
   }

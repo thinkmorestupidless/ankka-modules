@@ -43,12 +43,15 @@ object Main:
       case Vector("validate", path) if path.endsWith("module.json") => validateModule(root, root.resolve(path), out)
       case Vector("validate", path) if path.endsWith("values.json") => validateValues(args, root, root.resolve(path), out, env)
       case Vector("validate", path)   => validate(args, root, root.resolve(path), out, env)
+      // `apply shared/<project>` names the shared project's manifest (spec 029 contracts/modules-tool.md)
+      case Vector("apply", shared) if shared.startsWith("shared/") && !shared.endsWith(".json") =>
+        apply(args, root, root.resolve(shared).resolve("manifest.json"), out, controlPlane, env)
       case Vector("apply", slug) if !slug.endsWith(".json") => applyBrand(args, root, slug, out, controlPlane, realms, vendor, env)
       case Vector("apply", path)      => apply(args, root, root.resolve(path), out, controlPlane, env)
       // a brand where the place named holds its values (or where it cannot be read, so the brand's form refuses it)
       case Vector("status", slug) if !slug.endsWith(".json") && Where.from(args, env, root).fold(_ => true, w => Files.exists(w.values(slug))) =>
         statusBrand(args, root, slug, out, controlPlane, realms, env)
-      case Vector("status", which)    => status(args, root, which, out, controlPlane, realms, env)
+      case Vector("status", which)    => status(args, root, which.stripPrefix("shared/"), out, controlPlane, realms, env)
       case Vector("release", "render", tag) => releaseRender(args, root, tag, out)
       case Vector("schema-sync")      => SchemaSync.run(root, out, vendor)
       case Vector("recordings", "check") => Recordings.check(root, out)
@@ -63,10 +66,11 @@ object Main:
             |       ankka casino hostnames <slug> [--installation <name> | --installation-dir <dir> | --organization <tenant>]
             |       ankka casino realm <slug> [--installation <name> | --installation-dir <dir>] [--secrets <file>]
             |       ankka casino apply <slug> (--installation <name> | --installation-dir <dir>) [--modules a,b] [--version m=v,...] [--secrets <file>] [--allow-unbuilt]   (local mode only)
-            |       ankka casino apply shared/<project>/manifest.json (--installation <name> | --installation-dir <dir>) [--secrets <file>]
+            |       ankka casino apply shared/<project>[/manifest.json] (--installation <name> | --installation-dir <dir>) [--secrets <file>]
             |       ankka casino status <slug | shared project> [--installation <name> | --installation-dir <dir>]
             |   --installation-dir <dir> (or CASINO_INSTALLATION_DIR): an installation's directory, holding casino/settings.env
-            |   and tenants/<slug>/values.json; without it, installation/overlays/<name>/ and brands/<slug>/ here
+            |   and tenants/<name>/values.json and modules.lock (the version lock, which then decides the modules and
+            |   their versions); without it, installation/overlays/<name>/ and brands/<slug>/ here
             |       ankka casino release render <tag> --out <dir>
             |       ankka casino schema-sync
             |       ankka casino recordings check
@@ -441,6 +445,10 @@ object Main:
 
   /** Validation: schema, rules, and readiness for real money, with no call (FR-010, FR-040). */
   def checked(args: Args, root: Path, path: Path, out: Output, env: Map[String, String] = sys.env): Either[Int, (Manifest, Option[Installation])] =
+    checkedAt(args, root, path, out, env).map((m, _, i) => m -> i)
+
+  /** `checked`, with where the installation was read. */
+  def checkedAt(args: Args, root: Path, path: Path, out: Output, env: Map[String, String]): Either[Int, (Manifest, Where, Option[Installation])] =
     Manifest.load(path) match
       case Left(problems) =>
         problems.foreach(p => out.line(s"refused $p"))
@@ -449,7 +457,7 @@ object Main:
       case Right(manifest) =>
         place(args, root, out, env) match
           case Left(code) => Left(code)
-          case Right((_, inst)) =>
+          case Right((where, inst)) =>
             val realMoney = manifest.realMoney || args.switches.contains("--real-money")
             val refusals =
               if !realMoney then Vector.empty
@@ -463,7 +471,7 @@ object Main:
               refusals.foreach(p => out.line(s"refused $p"))
               out.line("calls: 0")
               Left(1)
-            else Right(manifest -> inst)
+            else Right((manifest, where, inst))
 
   private def validate(args: Args, root: Path, path: Path, out: Output, env: Map[String, String]): Int =
     checked(args, root, path, out, env) match
@@ -497,36 +505,83 @@ object Main:
         .map(_.getFileName.toString)
         .sorted
 
-  /** `apply shared/<project>/manifest.json`: spec 001's apply, unchanged, for the shared projects. A brand is applied from its values. */
+  /**
+   * The shared project's lock on an installation's directory (spec 029 FR-014, research R3): required there, one
+   * version, checked before any call; none beside the modules. Every refusal printed.
+   */
+  def sharedLock(args: Args, root: Path, where: Where, inst: Option[Installation], project: String, out: Output,
+      env: Map[String, String], beside: Set[String]): Either[Int, Option[(Lock, Lock.Version)]] =
+    (where.lock(project), inst) match
+      case (None, _) | (_, None) => Right(None)
+      case (Some(path), Some(i)) =>
+        def refuse(rs: Vector[String]) = { rs.foreach(r => out.line(s"refused ${shown(root, path)}: $r")); out.line("calls: 0"); 1 }
+        if !Files.exists(path) then
+          out.line(s"refused no version lock for '$project' in $path: a shared project on an installation's directory runs at its lock's version")
+          out.line("calls: 0"); Left(1)
+        else
+          for
+            lock    <- Lock.load(path).left.map(refuse)
+            version <- Lock.checkShared(lock, i, env, Lock.GitReleases(root), beside).left.map(refuse)
+          yield Some(lock -> version)
+
+  /** A shared manifest with every service's image at `version`: the tag after the image's name replaced. */
+  def retagged(manifest: SharedManifest, version: Lock.Version): SharedManifest =
+    manifest.copy(services = manifest.services.map { s =>
+      val at = s.image.lastIndexOf(':')
+      s.copy(image = (if at > s.image.lastIndexOf('/') then s.image.substring(0, at) else s.image) + s":${version.text}")
+    })
+
+  /** The brands a shared project grants to: an installation's directory's tenants, else the repository's brands. */
+  def brandsOf(root: Path, where: Where): Vector[String] = where match
+    case Where.Directory(_) => where.tenants
+    case Where.Local(_, _)  => brandSlugs(root)
+
+  /**
+   * `apply shared/<project>/manifest.json`: spec 001's apply, for the shared projects; a brand is applied from its
+   * values. On an installation's directory (spec 029 FR-014, FR-021): at the version its lock names, its settings'
+   * references resolved, in the settings' organisation, granting to the directory's brands.
+   */
   private def apply(args: Args, root: Path, path: Path, out: Output, controlPlane: () => ControlPlane, env: Map[String, String]): Int =
     if !args.flags.contains("--installation") && !args.flags.contains(Where.DirectoryFlag) && !env.contains(Where.DirectoryEnv) then
       out.err("apply needs --installation <name> or --installation-dir <dir>: the settings the manifest is checked and rendered against")
       return 2
-    checked(args, root, path, out, env) match
+    checkedAt(args, root, path, out, env) match
       case Left(code) => code
-      case Right((_: BrandManifest, _)) =>
+      case Right((_: BrandManifest, _, _)) =>
         out.line(s"refused ${root.relativize(path)}: a brand is applied from its values: apply <slug> --installation <name> [--modules a,b]")
         out.line("calls: 0"); 1
-      case Right((manifest, inst)) =>
-        val cp = controlPlane()
-        val plan = Render.plan(manifest, inst, brandSlugs(root))
-        val secrets = args.flags.get("--secrets").map(f => SecretsFile.load(root.resolve(f))).getOrElse(Right(Map.empty))
-        // `checked` loaded the installation, which `apply` requires.
-        val runtimes = inst.fold(Vector.empty[String])(i => Runtimes.refusal(i, Runtimes.platform(i, Some(cp)),
-          plan.descriptors.flatMap(d => d.service.runtime.map(s"${manifest.projectId}/${d.name}" -> _))))
-        secrets match
-          case Left(problem) => out.err(problem); 2
-          case Right(_) if runtimes.nonEmpty =>
-            runtimes.foreach(out.line); out.line("calls: 0"); 1
-          case Right(values) =>
-            val organization = args.flags.get("--organization").orElse(sys.env.get("ANKKA_ORGANIZATION")).getOrElse("eitheror")
-            val result = Apply.run(plan, cp, Apply.Options(organization, values))
-            result.changes.foreach(c => out.line(s"changed $c"))
-            result.notes.foreach(n => out.line(s"note $n"))
-            out.line(s"changes: ${result.changes.size}")
-            result.failure match
-              case Some(f) => out.line(s"failed $f"); 1
-              case None    => 0
+      case Right((shared: SharedManifest, where, inst)) =>
+        sharedLock(args, root, where, inst, shared.projectId, out, env, decided(args)) match
+          case Left(code) => code
+          case Right(lock) =>
+            val manifest = lock.fold(shared)((_, v) => retagged(shared, v))
+            // the sign-in address a shared manifest names as a setting must be set (spec 029 FR-014)
+            val issuer = Option.when(Render.issuerBase(manifest.issuerBase, inst).isEmpty)(
+              s"refused ${shown(root, path)}: keycloak.issuerBase: ${manifest.issuerBase} is not set in ${inst.fold("no installation")(i => shown(root, i.source).toString)}")
+            if issuer.nonEmpty then
+              issuer.foreach(out.line); out.line("calls: 0"); 1
+            else
+              val cp = controlPlane()
+              val plan = Render.plan(manifest, inst, brandsOf(root, where))
+              val secrets = args.flags.get("--secrets").map(f => SecretsFile.load(root.resolve(f))).getOrElse(Right(Map.empty))
+              // `checked` loaded the installation, which `apply` requires.
+              val runtimes = inst.fold(Vector.empty[String])(i => Runtimes.refusal(i, Runtimes.platform(i, Some(cp)),
+                plan.descriptors.flatMap(d => d.service.runtime.map(s"${manifest.projectId}/${d.name}" -> _))))
+              secrets match
+                case Left(problem) => out.err(problem); 2
+                case Right(_) if runtimes.nonEmpty =>
+                  runtimes.foreach(out.line); out.line("calls: 0"); 1
+                case Right(values) =>
+                  lock.foreach((l, _) => out.line(lockLine(root, l)))
+                  val organization = inst.flatMap(where.project(manifest.projectId, _)).map(_._1)
+                    .getOrElse(args.flags.get("--organization").orElse(env.get("ANKKA_ORGANIZATION")).getOrElse("eitheror"))
+                  val result = Apply.run(plan, cp, Apply.Options(organization, values))
+                  result.changes.foreach(c => out.line(s"changed $c"))
+                  result.notes.foreach(n => out.line(s"note $n"))
+                  out.line(s"changes: ${result.changes.size}")
+                  result.failure match
+                    case Some(f) => out.line(s"failed $f"); 1
+                    case None    => 0
 
   /** `status shared/<project>` or `status <manifest>.json`: spec 001's status, for the shared projects and its fixtures. */
   private def status(args: Args, root: Path, which: String, out: Output, controlPlane: () => ControlPlane, realms: Option[RealmAdmin],
@@ -542,10 +597,26 @@ object Main:
           case Right(manifest) =>
             place(args, root, out, env) match
               case Left(code) => code
-              case Right((_, inst)) =>
-                val plan = Render.plan(manifest, inst, brandSlugs(root))
-                Status.lines(plan, controlPlane(), inst.map(Readiness.conditions), realms).foreach(out.line)
-                0
+              case Right((where, inst)) =>
+                val lock = manifest match
+                  case shared: SharedManifest => sharedLock(args, root, where, inst, shared.projectId, out, env, Set.empty)
+                  case _                      => Right(None)
+                lock match
+                  case Left(code) => code
+                  case Right(lock) =>
+                    val pinned = (manifest, lock) match
+                      case (shared: SharedManifest, Some((_, v))) => retagged(shared, v)
+                      case _                                      => manifest
+                    val cp   = controlPlane()
+                    val plan = Render.plan(pinned, inst, brandsOf(root, where))
+                    Status.lines(plan, cp, inst.map(Readiness.conditions), realms).foreach(out.line)
+                    // spec 029 FR-010: each service against the lock's version, refused on any difference
+                    lock.fold(0) { (l, v) =>
+                      out.line(lockLine(root, l))
+                      val differences = LockStatus.shared(v, pinned.services.map(_.name), cp.services(pinned.projectId).map(s => s.name -> s.image).toMap)
+                      differences.foreach(out.line)
+                      if differences.isEmpty then 0 else 1
+                    }
 
 /** Where the tool writes; the tests collect it. */
 trait Output:
