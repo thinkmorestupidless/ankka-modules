@@ -86,8 +86,9 @@ Any line → exit 1.
 
 The existing `contract.facts.ModuleChange` on `platform.modules`, keyed by the module: `module`,
 `change` (`applied` the first time, `moved` after), `version`, `channel` (absent for a lock), `actor`
-(the operator's subject from their sign-in), `at` (set by `players`). Nothing in the contract
-changes.
+(the operator's subject from their sign-in), `at` (set by `players`). The contract's change words
+gain `applied` and `moved`, and `players` joins the topic's producers (found during implementation,
+T022: the schema admitted only the agent's six words).
 
 ## Readiness facts (R8)
 
