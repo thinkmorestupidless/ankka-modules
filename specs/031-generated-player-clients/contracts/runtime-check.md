@@ -22,11 +22,13 @@ not the brand takes real money, after validation and before anything is deployed
 applies in local mode only. Through the vendor it pushes a brand's values (`values push`), which
 name no runtime, and the vendor's agent applies the modules and makes ankka's own check there.
 
-**The platform's version**: `GET /installation`'s `platformVersion` when the control plane is
-asked; else `PLATFORM_VERSION` in `installation/overlays/<name>/settings.env`, which states what
-that installation runs today (`dev-kind`: 0.16.3 until it is rebuilt). An installation's overlay is never set
-to 0.18.0 to make an apply pass. The tool's own suites apply against a fixture root whose
-`dev-kind` overlay states 0.18.0 (T029): a fixture's overlay is not an installation's.
+**The platform's version**: `GET /installation`'s `platformVersion`, and nothing else. `apply`
+always asks the control plane and refuses as below when the version is not reported; `render` and
+`validate`, which ask none, print `note the runtimes were not checked: no control plane was asked`
+and refuse nothing. `PLATFORM_VERSION` is in no settings file, and `validate` refuses one that states
+it. The tool's own suites apply against an in-memory control plane that reports 0.18.0. (Amended by
+spec 029, 2026-12-06, FR-020: the fallback to the overlay's `PLATFORM_VERSION`, and the fixture root
+whose `dev-kind` overlay stated 0.18.0, are withdrawn.)
 
 **The refusal** (exit 1, nothing deployed):
 

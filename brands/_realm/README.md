@@ -21,7 +21,8 @@ When the original changes its template, copy it again; do not edit it here.
 
 `eitheror-operators.json` is the `eitheror` realm an installation needs before any brand: the operators'
 roles, the public operator clients (`casino-backoffice`, `payments-backoffice`, `affiliate-portal`,
-`eitheror-cli`) and the password policy, written here rather than copied, so it carries no credential
+`eitheror-cli`, and `casino-cli`, the modules tool's device-code sign-in for recording a module
+applied from a version lock: spec 029 research R7) and the password policy, written here rather than copied, so it carries no credential
 (the original's file holds client secrets and SMTP settings). Every client's tokens carry the audience
 `eitheror-casino`, which every casino service checks on a staff token (the manifests' `staffAudience`;
 decided 2026-10-10: keep the check, add the mapper). The operator clients (`casino-backoffice`,
@@ -35,7 +36,8 @@ permanent) and keeps sign-in and admin events, sign-ins for ninety days (`events
 FR-014). The brands tool imports it when an installation lacks the realm, and never overwrites one that
 exists, with one exception: the ten sign-in settings of `Realm.SignInProtection` (the lockout and the
 events' keeping), which the tool brings `eitheror` and each `casino-<slug>` to every time a brand's realm
-step runs (`ankka casino realm`, `apply`), sending only the keys that differ. An operator who loosens one
+step runs (`ankka casino realm`, `apply`), sending only the keys that differ; and `casino-cli`, which the
+tool adds to a realm imported before it and holds to the device-code grant alone (spec 029). An operator who loosens one
 of them in the admin console has it set back on the next run. Confidential clients (partners, machine
 accounts) are added by the specs that need them.
 

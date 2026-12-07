@@ -456,7 +456,10 @@ one of the conditions and check the refusal names it.
   contract with its settings, every grant the brand makes and receives, the brand's realm, and whether
   the brand takes real money. The pilot brand's manifest MUST leave `support-agent` off (spec 017 FR-001); it is added to a
   brand's manifest when the brand needs it. `public-api` runs where the brand is entitled to the
-  `public-api` module (spec 021; amended by spec 016, 2026-11-12).
+  `public-api` module (spec 021; amended by spec 016, 2026-11-12). Only a brand of the local
+  installation (`goldvibe`, `guyanabet`) is kept in this repository; a brand of any other installation
+  is kept in that installation's directory, `tenants/<slug>/`, outside it (spec 029 FR-001, FR-002;
+  amended by spec 029, 2026-12-06).
 - **FR-008**: Each brand MUST pin its own version of each service. A release MUST reach one brand
   first; any other brand moves when its manifest is changed, never because another brand's was.
 - **FR-009**: A shared service MUST accept every API version and every message version any brand still
@@ -638,16 +641,24 @@ one of the conditions and check the refusal names it.
 - **FR-038**: The installation's broker MUST have three nodes from creation.
 - **FR-039**: The pilot brand MAY run on Garage; before a brand's documents or backups are relied on
   for a regulator, the installation MUST use Google Cloud Storage through the cloud provider (ankka
-  039, 044), with secrets in Secret Manager (ankka 038).
+  039, 044), with secrets in Secret Manager (ankka 038). Where an installation stores and keeps its
+  secrets is set in the platform's own overlay and stated by the control plane, never in the casino's
+  settings, which are kept in the installation's directory outside this repository (spec 029 FR-001,
+  FR-016; amended by spec 029, 2026-12-06).
 - **FR-040**: A manifest marked for real money MUST be refused on an installation that fails any of
   FR-035 to FR-038, that sets `GIGADAT_BASE_URL` with `GIGADAT_WEBHOOK_SOURCE_IPS` empty or malformed
   (the payment provider's source addresses, spec 034 FR-013), or that is marked for tests
-  (`TRUST_TEST_ADDRESS=true`, the test address, spec 034 FR-012), naming the condition, and a brand's
-  status MUST list the conditions checked. The last two are read from the installation's settings by
-  the modules tool alone; the vendor's agent does not run them (amended by spec 034, 2026-12-05).
+  (`TEST_INSTALLATION=true`, the test installation, spec 034 FR-012; the mark was `TRUST_TEST_ADDRESS`),
+  naming the condition and where it was read, and a brand's status MUST list the conditions checked.
+  The last two are read from the installation's settings by the modules tool alone; the vendor's agent
+  does not run them (amended by spec 034, 2026-12-05). FR-035 to FR-038 are decided from what the
+  control plane reports at `GET /installation` and from nothing else: a fact it does not report is
+  unmet, naming it, and no settings line restates one; an installation marked for tests is refused
+  before any fact is read (amended by spec 029, 2026-12-06, FR-015, FR-019).
 
-Two installation settings serve these conditions (spec 034): `TRUST_TEST_ADDRESS` (dev-kind only)
-marks an installation for tests; `GIGADAT_WEBHOOK_SOURCE_IPS` lists Gigadat's webhook sources.
+Two installation settings serve these conditions (spec 034): `TEST_INSTALLATION` (dev-kind only;
+`TRUST_TEST_ADDRESS` until spec 029, amended by spec 029, 2026-12-06) marks an installation for tests;
+`GIGADAT_WEBHOOK_SOURCE_IPS` lists Gigadat's webhook sources.
 
 ### Key Entities
 

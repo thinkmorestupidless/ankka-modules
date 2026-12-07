@@ -80,6 +80,9 @@ def realm_values(realm: str) -> dict:
 
 def local_value(service: str, name: str, value: str, slug: str) -> str | None:
     """A manifest's value as it is on this machine; None leaves the variable out."""
+    # spec 029 R13: the shared manifests read these as settings; on this machine they are named below
+    if value.startswith("setting:") and name in ("KEYCLOAK_URL", "OPERATOR_CONSOLE_URL"):
+        value = ""
     if value.startswith("secret:") or value.startswith("setting:"):
         key = value.split("/", 1)[-1].split(":", 1)[-1].lower()
         if name == "MODEL_PROVIDER_KEY":

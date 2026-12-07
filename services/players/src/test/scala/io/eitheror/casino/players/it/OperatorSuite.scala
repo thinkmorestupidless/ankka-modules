@@ -270,6 +270,31 @@ class OperatorSuite extends munit.FunSuite with LogCapturing with io.eitheror.ca
     finally kit.agent.silent = false
   }
 
+  test("a module change from a version lock (spec 029): 202 and the fact on platform.modules with the operator as actor; 400 by field, 401, 403") {
+    val path = s"/v1/casino/brands/${kit.slug}/modules/changes"
+    def post(body: String, as: Seq[(String, String)]) = kit.request("POST", path, Some(body), as)
+    val admin = kit.asOperator(roles = "platform_admin", subject = "op-lock")
+    val before = kit.facts(PlatformModules).size
+    val r = post("""{"module":"casino","change":"moved","version":"0.4.0","actor":"someone-else"}""", admin)
+    assertEquals(r.status, 202, r.text)
+    assertEquals(r.text.trim, "{}")
+    val fact = kit.eventually("the change on platform.modules")(kit.facts(PlatformModules).drop(before).headOption)
+    assertEquals((fact.module, fact.change, fact.version, fact.channel, fact.actor), ("casino", "moved", Some("0.4.0"), None, "op-lock"))
+    assertEquals(kit.broker.publishedTo(PlatformModules.name).toVector.drop(before).head.message.key, Some("casino"))
+    // a repeat publishes again
+    assertEquals(post("""{"module":"casino","change":"moved","version":"0.4.0"}""", admin).status, 202)
+    kit.eventually("the repeat on platform.modules")(Option(kit.facts(PlatformModules).drop(before)).filter(_.size == 2)): Unit
+    val bad = post("""{"module":"casino","change":"enabled","version":"0.4.0"}""", admin)
+    assertEquals((bad.status, bad.str("field")), (400, "change"), bad.text)
+    assertEquals(post("""{"module":"nope","change":"applied","version":"0.4.0"}""", admin).str("field"), "module")
+    assertEquals(post("""{"module":"casino","change":"applied","version":"latest"}""", admin).str("field"), "version")
+    assertEquals(post("""{"module":"casino","change":"applied","version":"0.4.0"}""", kit.asVisitor).status, 401)
+    // brand_admin holds every permission but this one (the role matrix)
+    assertEquals(post("""{"module":"casino","change":"applied","version":"0.4.0"}""", kit.asOperator()).status, 403)
+    // a service is no operator: no service identity records a module (constitution III)
+    assert(Set(401, 403)(post("""{"module":"casino","change":"applied","version":"0.4.0"}""", kit.asService("backoffice")).status))
+  }
+
   test("modules for the project's services (P14): the agent's answer, whatever an operator's roles; no operator") {
     val path = s"/v1/casino/brands/${kit.slug}/players/modules"
     val m = kit.request("GET", path, None, kit.asService("backoffice"))

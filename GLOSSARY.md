@@ -1580,4 +1580,26 @@ Avoid: game type
 
 ### deposit refused case
 A case responsible gambling opens by itself when a deposit a payment provider has captured is not credited because the player is on a break or self-excluded. It names the payment and the amount, so an operator refunds it at the payment provider. It carries no end and suppresses nothing.
+## Installations
+
+### installation's directory
+The place, outside the modules' own repository, where one installation keeps what is its own: the installation's settings, and for each brand and each shared project on it the values and the version lock. One per installation.
+
+Avoid: overlay directory, deployment repo
+
+### installation's settings
+The casino's own settings of one installation: its name, where the casino's sign-in is, the payment providers' addresses and the source addresses of one that signs nothing, its edge protection, whether it is marked for tests and whether the vendor serves it. Never a fact the installation reports about itself.
+
+Avoid: settings.env, overlay settings
+
+### version lock
+What one brand or one shared project runs on one installation the vendor does not serve: each module and the version it runs at. Changed by a person in a reviewed change; where the vendor serves the installation, the entitlement and its channel say this and there is no version lock.
+
+Avoid: lock file, pin file
+
+### example brand
+The one brand whose values are kept beside the modules, for a local installation: goldvibe. It never takes real money.
+
+### dependency range
+The versions of another module a module's manifest says it runs with.
 

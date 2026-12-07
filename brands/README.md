@@ -9,6 +9,15 @@ brand's realm is made from.
 What a brand runs is the modules its entitlement at ankka-vendor names (`modules/`), at the
 versions its channel or pin gives; locally, the modules `--modules` names.
 
+## What stays here (spec 029)
+
+Only the local installation's brands: `goldvibe`, the example, and `guyanabet`, spec 027's
+reference-site brand. Both run on `dev-kind` only, take no real money and name only local addresses.
+A brand of any other installation is kept in that installation's directory, outside this repository
+(in practice `ankka-deployments/clusters/<installation>/`): `tenants/<slug>/values.json`, the same
+shape as here, and `tenants/<slug>/modules.lock`, its version lock. The modules tool reads it with
+`--installation-dir <dir>`; with it, a slug also kept here is read from the directory only.
+
 ## What the values hold
 
 - `brand`: the slug (the project id locally: lowercase, at most 42 characters, not a shared
@@ -25,6 +34,10 @@ fields above. Never a secret value: those go from a file outside the repository 
 brand's project with `ankka casino secrets <slug> --secrets <file>`.
 
 ## Adding a brand
+
+A brand of a real installation is added to that installation's directory, not here: copy
+`goldvibe/values.json` to `<dir>/tenants/<slug>/values.json`, change it, and
+`just modules validate --all --installation-dir <dir>`. The steps below are for a brand of `dev-kind`.
 
 1. Copy `goldvibe/` to `<slug>/` and change the slug, the name and the secrets' names.
 2. `just modules validate brands/<slug>/values.json`.
@@ -67,5 +80,10 @@ requires it (spec 001 FR-035 to FR-038), the vendor's agent refuses the core bef
 anything otherwise, and the tool checks the same facts first:
 
 ```bash
-just modules validate brands/<slug>/values.json --installation gke --real-money
+just modules validate <dir>/tenants/<slug>/values.json --installation-dir <dir> --real-money
 ```
+
+The check reads the installation's facts from its control plane's `GET /installation` (`ANKKA_URL`, or
+`ankka login`'s), never from its settings; one it cannot reach leaves every fact unmet, naming it. An
+installation marked for tests (`TEST_INSTALLATION=true`) is refused first, with no call. The brand's
+versions are its `tenants/<slug>/modules.lock`, applied with `just modules apply <slug> --installation-dir <dir>`.

@@ -34,11 +34,8 @@ final class AgentModel(
   /** The keys and values the agent reads: the project's `tenant-values` (values push and secrets write it). */
   def tenantValues: Map[String, String] = cp.secretsBy.get(project).flatMap(_.get(BrandRender.TenantValues)).getOrElse(Map.empty)
 
-  /** The installation's facts as the agent reads them: `GET /installation`, else (local mode's model) the overlay. */
-  private def installationFacts: Readiness.Facts =
-    cp.installation().map(Readiness.fromControlPlane(_, "GET /installation"))
-      .orElse(installation.map(Readiness.fromOverlay))
-      .getOrElse(Readiness.Facts(Map.empty, "no installation"))
+  /** The installation's facts as the agent reads them: `GET /installation`, and nothing else (spec 029 FR-015). */
+  private def installationFacts: Readiness.Facts = Readiness.reported(cp)
 
   /** The hub delivers an entitlement: it makes the module's `made` grants on the project, then the agent applies. */
   def deliver(module: String, version: String, actor: String, channel: Option[String] = Some("stable")): ModuleRecord =

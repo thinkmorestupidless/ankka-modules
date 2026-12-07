@@ -7,7 +7,7 @@
     "runtime": "0.18.0"
   },
   "keycloak": {
-    "issuerBase": "https://auth-casino.127.0.0.1.sslip.io:8443"
+    "issuerBase": "setting:KEYCLOAK_ISSUER_BASE"
   },
   "services": [
     {
@@ -18,12 +18,12 @@
         "instanceType": "medium"
       },
       "env": {
-        "AFFILIATE_PORTAL_BASE_URL": "https://affiliates.127.0.0.1.sslip.io:8443",
-        "AFFILIATE_BACKOFFICE_BASE_URL": "https://affiliates-backoffice.127.0.0.1.sslip.io:8443",
+        "AFFILIATE_PORTAL_BASE_URL": "setting:AFFILIATE_PORTAL_BASE_URL",
+        "AFFILIATE_BACKOFFICE_BASE_URL": "setting:AFFILIATE_BACKOFFICE_BASE_URL",
         "CUSTOMERIO_REGION_DEFAULT": "eu",
         "PROGRAMME_RETENTION_DAYS": "1825",
-        "PUBLIC_URL": "https://affiliate-programme-programme.127.0.0.1.sslip.io:8443",
-        "KEYCLOAK_URL": "https://auth-casino.127.0.0.1.sslip.io:8443",
+        "PUBLIC_URL": "setting:PROGRAMME_PUBLIC_URL",
+        "KEYCLOAK_URL": "setting:KEYCLOAK_ISSUER_BASE",
         "KEYCLOAK_REALM": "eitheror",
         "KEYCLOAK_ADMIN_USERNAME": "secret:keycloak-operators-admin/USERNAME",
         "KEYCLOAK_ADMIN_PASSWORD": "secret:keycloak-operators-admin/PASSWORD"

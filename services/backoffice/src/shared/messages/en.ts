@@ -77,6 +77,7 @@ export const en = {
   "permission.config.attribution": "Configure attribution: networks, webhooks and signing keys",
   "permission.modules.read": "See the brand's modules",
   "permission.modules.request": "Ask for a module",
+  "permission.modules.record": "Record a module applied or moved from the brand's version lock",
   "permission.roles.read": "See the brand's roles and what each carries",
   "permission.roles.change": "Create, change, reset and delete a role",
   "permission.roles.give": "Give and take away an operator's roles",

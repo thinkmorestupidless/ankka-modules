@@ -118,7 +118,8 @@ shared/                        # the three shared projects, applied by the same 
 └── reasoner/manifest.json
 installation/
 ├── base/                      # the casino's Keycloak, platform settings, Cloud Armor policy
-└── overlays/{dev-kind,gke}/
+└── overlays/{dev-kind,gke}/       # gke left this repository: an installation's overlay and settings
+                               # are in its own directory (spec 029 FR-001, FR-002; amended by spec 029, 2026-12-06)
 tests/
 ├── port/<service>/            # recordings (R10), one JSON per scenario, suite result beside
 ├── stubs/<psp>/               # Go stubs: bouncemoney cozeni dreamzpay eupaymentz gigadat morphosis t365

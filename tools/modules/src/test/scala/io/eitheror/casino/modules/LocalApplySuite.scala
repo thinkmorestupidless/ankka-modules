@@ -3,7 +3,7 @@ package io.eitheror.casino.modules
 /** `apply <slug>` in local mode: the agent's order played by the tool (spec 021 T022, contracts/modules-tool.md). */
 class LocalApplySuite extends munit.FunSuite:
 
-  private val root    = Fixtures.applyRoot // dev-kind at platform 0.18.0 (spec 031 T029)
+  private val root    = Fixtures.root // the in-memory control plane reports platform 0.18.0 (spec 029 FR-020)
   private val secrets = "tools/modules/src/test/resources/secrets/goldvibe.secrets"
 
   private val realms = scala.collection.mutable.Map.empty[InMemoryControlPlane, InMemoryRealms]
@@ -98,12 +98,12 @@ class LocalApplySuite extends munit.FunSuite:
     assert(cp.services("goldvibe").map(_.name).contains("kyc"))
   }
 
-  test("a real-money brand on dev-kind is refused before any write, naming each unmet fact") {
+  test("a real-money brand on dev-kind, marked for tests, is refused naming the mark before any call (spec 029 FR-019)") {
     val cp = InMemoryControlPlane()
     val (code, out) = run(cp, "apply", "goldvibe", "--installation", "dev-kind", "--allow-unbuilt", "--values", "tools/modules/src/test/resources/values/goldvibe-real-money.json")
     assertEquals(code, 1)
-    assert(out.lines.exists(_.contains("backups.target")), out.lines.mkString("\n"))
-    assertEquals(cp.writes, Vector.empty)
+    assert(out.lines.exists(_.contains("FR-040 the test installation: TEST_INSTALLATION=true")), out.lines.mkString("\n"))
+    assertEquals(cp.calls, Vector.empty)
   }
 
   test("a service never Ready fails the module naming it, and nothing after it is applied") {
@@ -192,11 +192,12 @@ class LocalApplySuite extends munit.FunSuite:
     assertEquals(cp.calls, Vector.empty)
   }
 
-  /** `apply` against a root whose dev-kind overlay states `version` (spec 031 T029). */
+  /** `apply` on an installation whose control plane reports platform `version` (spec 031 T029; spec 029 FR-020). */
   private def applyAt(version: String, cp: InMemoryControlPlane): (Int, Output.Collected) =
+    cp.installationJson = Some(s"""{"platformVersion":"$version"}""")
     val out  = Output.Collected()
     val code = Main.run(Main.parse(Seq("apply", "goldvibe", "--installation", "dev-kind", "--allow-unbuilt", "--modules", "casino")),
-      Fixtures.withPlatform(version), out, () => cp, Some(InMemoryRealms()), () => fail("no vendor in local mode"), Map.empty)
+      Fixtures.root, out, () => cp, Some(InMemoryRealms()), () => fail("no vendor in local mode"), Map.empty)
     (code, out)
 
   test("a platform that cannot run the services' runtime refuses the apply before anything is deployed (spec 031)") {
@@ -215,4 +216,254 @@ class LocalApplySuite extends munit.FunSuite:
     val (code, out) = applyAt("0.18.0", cp)
     assertEquals(code, 0, out.lines.mkString("\n"))
     assert(cp.services("goldvibe").nonEmpty)
+  }
+
+  // ── apply from a version lock (spec 029 FR-008, FR-009, T017) ───────────────
+
+  private def directory(lock: Option[String]): java.nio.file.Path =
+    Fixtures.installationDir(settings = Fixtures.exampleSettings :+ "TEST_INSTALLATION=true", locks = lock.map("goldvibe" -> _).toMap)
+
+  private def applyFrom(dir: java.nio.file.Path, cp: InMemoryControlPlane, more: String*): (Int, Output.Collected) =
+    applyRecorded(dir, cp, InMemoryRecorder(), more*)
+
+  /** `apply` from the directory's lock, the operator signed in and each module recorded through `recorder` (spec 029 R7). */
+  private def applyRecorded(dir: java.nio.file.Path, cp: InMemoryControlPlane, recorder: InMemoryRecorder, more: String*): (Int, Output.Collected) =
+    applyRecordedWith(dir, cp, recorder, InMemoryRealms(), more*)
+
+  private def applyRecordedWith(dir: java.nio.file.Path, cp: InMemoryControlPlane, recorder: InMemoryRecorder, realms: InMemoryRealms,
+      more: String*): (Int, Output.Collected) =
+    val out  = Output.Collected()
+    val code = Main.run(Main.parse(Seq("apply", "goldvibe", "--installation-dir", dir.toString, "--allow-unbuilt") ++ more), Fixtures.released, out,
+      () => cp, Some(realms), () => fail("no vendor in local mode"), Map.empty, Some(recorder))
+    (code, out)
+
+  private def reported = InMemoryControlPlane(hasGrants = true, installationJson = Some("""{"platformVersion":"0.18.0"}"""))
+
+  test("apply on an installation's directory without a lock is refused naming the lock's path, before any call") {
+    val dir = directory(None)
+    val cp  = reported
+    val (code, out) = applyFrom(dir, cp)
+    assertEquals(code, 1)
+    assertEquals(out.lines.toVector, Vector(
+      s"refused no version lock for 'goldvibe' in ${dir.resolve("tenants/goldvibe/modules.lock")}: a brand on an installation's directory is applied from its lock",
+      "calls: 0"))
+    assertEquals(cp.calls, Vector.empty)
+  }
+
+  test("apply from a lock refuses --modules and --version beside it, before any call") {
+    val cp = reported
+    val (code, out) = applyFrom(directory(Some("""{"modules":{"core":"0.3.0"}}""")), cp, "--modules", "casino", "--version", "casino=0.3.0")
+    assertEquals(code, 1)
+    assert(out.lines.exists(_.endsWith("a version lock decides the versions; --version, --channel and --modules are not taken beside it")), out.lines.mkString("\n"))
+    assertEquals(cp.calls, Vector.empty)
+  }
+
+  test("apply from a lock applies exactly its modules at its versions and prints the lock's line") {
+    val cp = reported
+    cp.createProject("goldvibe", "goldvibe", "eitheror")
+    cp.setSecret("goldvibe", "tenant-values", Fixtures.CoreSecrets)
+    val (code, out) = applyFrom(directory(Some("""{"modules":{"core":"0.3.0"}}""")), cp)
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assert(out.lines.exists(_.startsWith("lock ") ), out.lines.mkString("\n"))
+    val core = ModuleManifest.validateTree(Fixtures.root, ModuleManifest.ContractView.fromTree(Fixtures.root))._1.find(_.name == "core").get
+    assertEquals(cp.services("goldvibe").map(_.name).toSet, core.services.map(_.name).toSet)
+    cp.services("goldvibe").foreach(s => assert(s.image.endsWith(":0.3.0"), s.image))
+  }
+
+  // ── each module applied or moved from a lock, recorded (spec 029 FR-012, research R7, T023) ──────────
+
+  /** goldvibe's project with the keys core and casino need, as `secrets` leaves it. */
+  private def readyForCasino(): InMemoryControlPlane =
+    val cp = reported
+    cp.createProject("goldvibe", "goldvibe", "eitheror")
+    cp.setSecret("goldvibe", "tenant-values", Fixtures.CoreSecrets + ("st8-api-key" -> "test"))
+    cp
+
+  private def casinoServices = ModuleManifest.load(Fixtures.released.resolve("modules/casino/module.json")).toOption.get.services.map(_.name)
+
+  private def coreServices = ModuleManifest.load(Fixtures.released.resolve("modules/core/module.json")).toOption.get.services.map(_.name)
+
+  private def puts(writes: Vector[String], services: Vector[String]): Vector[String] =
+    writes.filter(w => services.exists(s => w == s"PUT /services/goldvibe/$s"))
+
+  test("apply from a lock signs the operator in before its first write and records each module once, in order, before its services; core with no players running after its services") {
+    val cp       = readyForCasino()
+    val before   = cp.writes.size
+    val recorder = InMemoryRecorder(cp)
+    val (code, out) = applyRecorded(directory(Some("""{"modules":{"core":"0.3.0","casino":"0.3.0"}}""")), cp, recorder)
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assertEquals(recorder.signedInAfter, Vector(before), "signed in once, before the first write")
+    assertEquals(recorder.recorded.map(r => (r.slug, r.record.module, r.record.change, r.record.version)),
+      Vector(("goldvibe", "core", "applied", "0.3.0"), ("goldvibe", "casino", "applied", "0.3.0")))
+    // a fresh project has no players to record to: core's record follows its services, before any of casino's
+    val coreAt = recorder.recorded.head.writesBefore
+    assert(cp.writes.take(coreAt).contains("PUT /services/goldvibe/players"))
+    assertEquals(puts(cp.writes.take(coreAt), casinoServices), Vector.empty)
+    // casino's record comes before its first service is written
+    val casinoAt = recorder.recorded(1).writesBefore
+    assertEquals(puts(cp.writes.take(casinoAt), casinoServices), Vector.empty, "casino recorded before its services")
+    assert(casinoServices.forall(s => cp.writes.drop(casinoAt).contains(s"PUT /services/goldvibe/$s")))
+    // players' own address, the exposed service's, and the operator's token, never a service's
+    assert(recorder.recorded.forall(r => r.players == "https://players-goldvibe.ankka.test" && r.token == InMemoryRecorder.Token))
+    val records = out.lines.filter(_.startsWith("recorded "))
+    assertEquals(records.toVector, Vector("recorded core applied 0.3.0 (platform.modules)", "recorded casino applied 0.3.0 (platform.modules)"))
+  }
+
+  test("core moved by the lock is recorded to the running players before any of core's services is written") {
+    val cp  = readyForCasino()
+    val dir = directory(Some("""{"modules":{"core":"0.3.0","casino":"0.3.0"}}"""))
+    assertEquals(applyRecorded(dir, cp, InMemoryRecorder(cp))._1, 0)
+    java.nio.file.Files.writeString(dir.resolve("tenants/goldvibe/modules.lock"), """{"modules":{"core":"0.4.0","casino":"0.3.0"}}""")
+    val before   = cp.writes.size
+    val recorder = InMemoryRecorder(cp)
+    val (code, out) = applyRecorded(dir, cp, recorder)
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assertEquals(recorder.recorded.map(r => (r.record.module, r.record.change, r.record.from, r.record.version)), Vector(("core", "moved", Some("0.3.0"), "0.4.0")))
+    val coreAt = recorder.recorded.head.writesBefore
+    assertEquals(puts(cp.writes.slice(before, coreAt), coreServices), Vector.empty, "core recorded before its services")
+    assert(puts(cp.writes.drop(coreAt), coreServices).nonEmpty, out.lines.mkString("\n"))
+    assertEquals(recorder.recorded.head.players, "https://players-goldvibe.ankka.test")
+  }
+
+  test("a module moved by the lock is recorded as moved from the version it ran; an unchanged one is not recorded") {
+    val cp  = readyForCasino()
+    val dir = directory(Some("""{"modules":{"core":"0.3.0","casino":"0.3.0"}}"""))
+    assertEquals(applyRecorded(dir, cp, InMemoryRecorder(cp))._1, 0)
+    java.nio.file.Files.writeString(dir.resolve("tenants/goldvibe/modules.lock"), """{"modules":{"core":"0.3.0","casino":"0.4.0"}}""")
+    val recorder = InMemoryRecorder(cp)
+    val (code, out) = applyRecorded(dir, cp, recorder)
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assertEquals(recorder.recorded.map(r => (r.record.module, r.record.change, r.record.version)), Vector(("casino", "moved", "0.4.0")))
+    assert(out.lines.contains("recorded casino moved 0.3.0 -> 0.4.0 (platform.modules)"), out.lines.mkString("\n"))
+  }
+
+  test("a refused record fails the exit naming the module and players' answer: the module is not written and nothing after it runs") {
+    val cp       = readyForCasino()
+    val realms   = InMemoryRealms()
+    val recorder = InMemoryRecorder(cp, refuse = Map("casino" -> "players answered 403: forbidden"))
+    val (code, out) = applyRecordedWith(directory(Some("""{"modules":{"core":"0.3.0","casino":"0.3.0"}}""")), cp, recorder, realms)
+    assertEquals(code, 1, out.lines.mkString("\n"))
+    assert(out.lines.contains("recorded core applied 0.3.0 (platform.modules)"), out.lines.mkString("\n"))
+    assert(out.lines.contains("failed recording casino: players answered 403: forbidden"), out.lines.mkString("\n"))
+    assertEquals(puts(cp.writes, casinoServices), Vector.empty, "casino's services are not written")
+    assert(coreServices.forall(s => cp.services("goldvibe").exists(_.name == s)), "core, applied before it, stays")
+    assert(!cp.writes.exists(w => w.startsWith("DELETE ") || w.contains("/hostnames/")), cp.writes.mkString("\n"))
+    assert(!realms.calls.exists(_.contains("casino-goldvibe")), s"no brand realm step: ${realms.calls}")
+  }
+
+  test("a refused first record of core (no players before it) fails the exit with core kept, and nothing after it runs") {
+    val cp       = readyForCasino()
+    val realms   = InMemoryRealms()
+    val recorder = InMemoryRecorder(cp, refuse = Map("core" -> "players answered 503: starting"))
+    val (code, out) = applyRecordedWith(directory(Some("""{"modules":{"core":"0.3.0","casino":"0.3.0"}}""")), cp, recorder, realms)
+    assertEquals(code, 1, out.lines.mkString("\n"))
+    assert(out.lines.contains("failed recording core: players answered 503: starting"), out.lines.mkString("\n"))
+    assert(coreServices.forall(s => cp.services("goldvibe").exists(_.name == s)), "core is kept")
+    assertEquals(puts(cp.writes, casinoServices), Vector.empty, "casino is not written")
+    assert(!cp.writes.exists(w => w.startsWith("DELETE ") || w.contains("/hostnames/")), cp.writes.mkString("\n"))
+    assert(!realms.calls.exists(_.contains("casino-goldvibe")), s"no brand realm step: ${realms.calls}")
+  }
+
+  test("an operator who cannot be signed in refuses the apply before any write") {
+    val cp       = readyForCasino()
+    val before   = cp.writes.size
+    val (code, out) = applyRecorded(directory(Some("""{"modules":{"core":"0.3.0"}}""")), cp, InMemoryRecorder(cp, signIn = Left("the code expired")))
+    assertEquals(code, 1)
+    assert(out.lines.contains("refused the operator's sign-in: the code expired"), out.lines.mkString("\n"))
+    assertEquals(cp.writes.drop(before), Vector.empty)
+  }
+
+  test("a re-apply of a lock that changes nothing signs no one in and records nothing") {
+    val cp  = readyForCasino()
+    val dir = directory(Some("""{"modules":{"core":"0.3.0","casino":"0.3.0"}}"""))
+    assertEquals(applyRecorded(dir, cp, InMemoryRecorder(cp))._1, 0)
+    val recorder = InMemoryRecorder(cp)
+    val (code, out) = applyRecorded(dir, cp, recorder)
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assertEquals((recorder.signedInAfter, recorder.recorded), (Vector.empty, Vector.empty))
+    assert(!out.lines.exists(_.contains("sign")), out.lines.mkString("\n"))
+  }
+
+  test("from a lock, with a Keycloak administrator, the operators' realm and casino-cli are made before the sign-in") {
+    val cp       = readyForCasino()
+    val before   = cp.writes.size
+    val realms   = InMemoryRealms()
+    // the recorder signs in only where the realm holds casino-cli, as Keycloak's device endpoint does
+    val recorder = InMemoryRecorder(cp, realms = Some(realms))
+    val (code, out) = applyRecordedWith(directory(Some("""{"modules":{"core":"0.3.0"}}""")), cp, recorder, realms)
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assertEquals(recorder.signedInAfter, Vector(before), "signed in once, before the first write")
+    assert(realms.clients.contains(Realm.OperatorsRealm -> Realm.CliClient))
+    val made = out.lines.indexOf(s"changed realm ${Realm.OperatorsRealm} created")
+    assert(made >= 0 && made < out.lines.indexWhere(_.startsWith("recorded ")), out.lines.mkString("\n"))
+    // a realm just made has no one to sign in to it: the precondition is said when it matters
+    assertEquals(out.lines(made + 1), Main.NewOperatorsRealm)
+    assert(Main.NewOperatorsRealm.contains("platform_admin") && Main.NewOperatorsRealm.contains("local/guyanabet/operator-token.sh"))
+  }
+
+  test("from a lock, with no Keycloak administrator and no casino-cli in the realm, the apply is refused before any write") {
+    val cp       = readyForCasino()
+    val before   = cp.writes.size
+    val recorder = InMemoryRecorder(cp, realms = Some(InMemoryRealms()))
+    val out      = Output.Collected()
+    val code = Main.run(Main.parse(Seq("apply", "goldvibe", "--installation-dir", directory(Some("""{"modules":{"core":"0.3.0"}}""")).toString,
+      "--allow-unbuilt")), Fixtures.released, out, () => cp, None, () => fail("no vendor in local mode"), Map.empty, Some(recorder))
+    assertEquals(code, 1, out.lines.mkString("\n"))
+    assert(out.lines.contains("refused the operator's sign-in: the operators' realm has no casino-cli client; " +
+      "run realm goldvibe first (it needs CASINO_KEYCLOAK_ADMIN_USERNAME and CASINO_KEYCLOAK_ADMIN_PASSWORD)"),
+      out.lines.mkString("\n"))
+    assertEquals(cp.writes.drop(before), Vector.empty)
+  }
+
+  test("apply without a lock (no installation's directory) signs no one in and records nothing") {
+    val cp       = withSecrets()
+    val recorder = InMemoryRecorder(cp)
+    val out      = Output.Collected()
+    val code     = Main.run(Main.parse(Seq("apply", "goldvibe", "--installation", "dev-kind", "--allow-unbuilt", "--version", "core=0.3.0", "--modules", "core")),
+      root, out, () => cp, Some(InMemoryRealms()), () => fail("no vendor in local mode"), Map.empty, Some(recorder))
+    assertEquals(code, 0, out.lines.mkString("\n"))
+    assertEquals((recorder.signedInAfter, recorder.recorded), (Vector.empty, Vector.empty))
+  }
+
+  test("the modules running and absent from the lock, by the manifests' order") {
+    val ms = ModuleManifest.validateTree(Fixtures.root, ModuleManifest.ContractView.fromTree(Fixtures.root))._1
+    val lock = Lock.parse(java.nio.file.Path.of("modules.lock"), """{"modules":{"core":"0.3.0"}}""").toOption.get
+    val running = Set("players", "wallet") ++ ms.find(_.name == "engagement").get.services.map(_.name).take(1) ++ ms.find(_.name == "casino").get.services.map(_.name)
+    assertEquals(LocalApply.unlocked(lock, ms, running), Vector("casino", "engagement"))
+  }
+
+  // ── a shared project from its lock (spec 029 FR-014, T019) ─────────────────
+
+  private def shared(dir: java.nio.file.Path, cp: InMemoryControlPlane, argv: String*): (Int, Output.Collected) =
+    val out  = Output.Collected()
+    val code = Main.run(Main.parse(argv ++ Seq("--installation-dir", dir.toString)), Fixtures.released, out, () => cp, None,
+      () => fail("no vendor in local mode"), Map.empty)
+    (code, out)
+
+  test("a shared project on an installation's directory without a lock is refused naming the lock's path, before any call") {
+    val dir = directory(None)
+    val cp  = reported
+    val (code, out) = shared(dir, cp, "apply", "shared/payments")
+    assertEquals(code, 1)
+    assertEquals(out.lines.head,
+      s"refused no version lock for 'payments' in ${dir.resolve("tenants/payments/modules.lock")}: a shared project on an installation's directory runs at its lock's version")
+    assertEquals(cp.calls, Vector.empty)
+  }
+
+  test("status of a shared project compares each service with its lock's version and is refused on a difference") {
+    val dir = directory(None)
+    val lock = dir.resolve("tenants/payments/modules.lock")
+    java.nio.file.Files.createDirectories(lock.getParent)
+    java.nio.file.Files.writeString(lock, """{"version":"0.3.0"}""")
+    val cp = reported
+    assertEquals(shared(dir, cp, "apply", "shared/payments")._1, 0)
+    // the shared project is made in the settings' organisation, granting to the directory's brands
+    assertEquals(cp.projects.get("payments").map(_.organizationId), Some("eitheror"))
+    val (same, sameOut) = shared(dir, cp, "status", "shared/payments")
+    assertEquals(same, 0, sameOut.lines.mkString("\n"))
+    assert(sameOut.lines.contains(s"lock $lock: version 0.3.0"), sameOut.lines.mkString("\n"))
+    java.nio.file.Files.writeString(lock, """{"version":"0.4.0"}""")
+    val (moved, movedOut) = shared(dir, cp, "status", "payments")
+    assertEquals(moved, 1, movedOut.lines.mkString("\n"))
+    assert(movedOut.lines.contains("differs merchant: running 0.3.0, locked 0.4.0"), movedOut.lines.mkString("\n"))
   }

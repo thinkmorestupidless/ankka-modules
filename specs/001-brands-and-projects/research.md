@@ -175,6 +175,11 @@ starts. Reading the overlay is honest about where some settings live until the p
 
 ## R9. The installation lives in this repository
 
+*Amended by spec 029, 2026-12-06*: only the local installation (`dev-kind`) and the components stay here;
+every other installation's overlay and settings live in its own directory outside this repository, and
+the platform settings listed below are the platform's own overlay's, never the casino's (spec 029 FR-001,
+FR-002, FR-016).
+
 **Decision**: `installation/` holds the kustomize overlays for the two installations eitheror runs
 (`dev-kind` and `gke`), the casino's Keycloak deployment, Cloud Armor, and the platform settings
 FR-034 to FR-039 need: `ANKKA_CLOUD_PROVIDER=gcp`, `ANKKA_SECRET_BACKEND=secret-manager`, the 043

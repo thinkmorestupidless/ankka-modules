@@ -8,9 +8,11 @@ import scala.collection.mutable
  * A control plane held in memory, answering as ankka does where the tool depends on it: a deleted
  * project's id is refused with 409; a service's generation grows on every apply; topics cannot lose
  * partitions. It records every call, so a test can say what was called and in what order.
- * `hasGrants` false answers as ankka 0.11 does, without 040.
+ * `hasGrants` false answers as ankka 0.11 does, without 040. `GET /installation` reports `installationJson`:
+ * by default only the platform's version the services' runtimes need (spec 031), and no fact of real money.
  */
-final class InMemoryControlPlane(val hasGrants: Boolean = false, var installationJson: Option[String] = None, val hasHostnames: Boolean = true) extends ControlPlane:
+final class InMemoryControlPlane(val hasGrants: Boolean = false, var installationJson: Option[String] = Some(InMemoryControlPlane.Reporting),
+    val hasHostnames: Boolean = true) extends ControlPlane:
 
   private val log       = mutable.ArrayBuffer.empty[String]
   val projects          = mutable.LinkedHashMap.empty[String, ProjectSummary]
@@ -93,7 +95,9 @@ final class InMemoryControlPlane(val hasGrants: Boolean = false, var installatio
 
   private def status(project: String, name: String): ServiceStatus =
     ServiceStatus(name, project, lifecycles.getOrElse((project, name), ServiceLifecycle.Ready), generations((project, name)).size.toLong, servicesBy(project)(name).last.service.image, 1, 1,
-      exposed = exposed.contains(project -> name))
+      exposed = exposed.contains(project -> name),
+      // the platform-derived address of an exposed service, as a control plane with a base domain gives it
+      hostname = Option.when(exposed.contains(project -> name))(s"https://$name-$project.ankka.test"))
 
   def services(project: String) =
     log += s"GET /services/$project"
@@ -161,3 +165,6 @@ final class InMemoryControlPlane(val hasGrants: Boolean = false, var installatio
     exposed -= project -> name
     existed
 
+object InMemoryControlPlane:
+  /** What the in-memory installation reports of itself by default: the platform every service is on (spec 031). */
+  val Reporting = """{"platformVersion":"0.18.0"}"""

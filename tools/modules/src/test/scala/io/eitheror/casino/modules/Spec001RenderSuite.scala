@@ -6,7 +6,8 @@ import com.thinkmorestupidless.ankka.controlplane.api.ServiceSpec
 class Spec001RenderSuite extends munit.FunSuite:
 
   private val brand = Fixtures.brand("goldvibe")
-  private val plan  = Render.plan(brand, Some(Fixtures.devKind))
+  // dev-kind as its control plane would report its retention: seven days (spec 029 FR-015, never its settings)
+  private val plan  = Render.plan(brand, Some(Fixtures.devKind.withReport(Readiness.Facts(Map("topics.longestRetention" -> "7d"), Readiness.Reported))))
 
   private def env(service: String): Map[String, String] =
     plan.descriptors.find(_.name == service).get.service.env.flatMap(e => e.value.map(e.name -> _)).toMap
@@ -155,4 +156,43 @@ class Spec001RenderSuite extends munit.FunSuite:
     val audit = shared.descriptors.find(_.name == "audit").get
     assertEquals(audit.service.env.find(_.name == "AUDIT_BRANDS").flatMap(_.value), Some("goldvibe,spinvibe"))
     assertEquals(audit.service.env.find(_.name == "KEYCLOAK_ADMIN_PASSWORD").flatMap(_.secretKeyRef).map(_.name), Some("keycloak-operators-admin"))
+  }
+
+  // ── the shared manifests read the installation's settings (spec 029 FR-014, research R13; T020) ────────────
+
+  private val R13 = Map(
+    "payments"  -> Map("merchant" -> Map("KEYCLOAK_URL" -> "KEYCLOAK_ISSUER_BASE", "OPERATOR_CONSOLE_URL" -> "PAYMENTS_OPERATOR_CONSOLE_URL")),
+    "reasoner"  -> Map("audit" -> Map("KEYCLOAK_URL" -> "KEYCLOAK_ISSUER_BASE")),
+    "programme" -> Map("affiliate-programme" -> Map("KEYCLOAK_URL" -> "KEYCLOAK_ISSUER_BASE", "AFFILIATE_PORTAL_BASE_URL" -> "AFFILIATE_PORTAL_BASE_URL",
+      "AFFILIATE_BACKOFFICE_BASE_URL" -> "AFFILIATE_BACKOFFICE_BASE_URL", "PUBLIC_URL" -> "PROGRAMME_PUBLIC_URL")),
+    "tools"     -> Map("game-provider-simulator" -> Map("SIMULATOR_BRANDS" -> "SIMULATOR_BRANDS", "SIMULATOR_EXTERNAL_URL" -> "SIMULATOR_EXTERNAL_URL")),
+    "games"     -> Map.empty[String, Map[String, String]]
+  )
+
+  private def sharedManifest(project: String): SharedManifest =
+    Manifest.load(Fixtures.root.resolve(s"shared/$project/manifest.json")).fold(ps => throw AssertionError(ps.mkString("; ")), identity).asInstanceOf[SharedManifest]
+
+  for (project, services) <- R13 do
+    test(s"shared $project names no installation's address: its issuer and R13's values are settings (spec 029 R13)") {
+      val m = sharedManifest(project)
+      assertEquals(m.issuerBase, "setting:KEYCLOAK_ISSUER_BASE")
+      services.foreach((service, vars) => vars.foreach { (variable, setting) =>
+        assertEquals(m.services.find(_.name == service).get.env.get(variable), Some(s"setting:$setting"), s"$service.$variable")
+      })
+      val text = java.nio.file.Files.readString(Fixtures.root.resolve(s"shared/$project/manifest.json"))
+      assert(!text.contains("127.0.0.1.sslip.io"), s"shared/$project/manifest.json names the local installation")
+    }
+
+  test("a shared project's issuer is the installation's KEYCLOAK_ISSUER_BASE, and dev-kind's renders as before (spec 029 FR-014)") {
+    def staff(i: Option[Installation]) =
+      Render.plan(sharedManifest("payments"), i).descriptors.find(_.name == "merchant").get.service.env.flatMap(e => e.value.map(e.name -> _)).toMap
+    val devKind = staff(Some(Fixtures.devKind))
+    assertEquals(devKind.get("ANKKA_AUTH_STAFF_ISSUER"), Some("https://auth-casino.127.0.0.1.sslip.io:8443/realms/eitheror"))
+    assertEquals(devKind.get("KEYCLOAK_URL"), Some("https://auth-casino.127.0.0.1.sslip.io:8443"))
+    assertEquals(devKind.get("OPERATOR_CONSOLE_URL"), Some("https://payments.127.0.0.1.sslip.io:8443"))
+    val elsewhere = staff(Some(Fixtures.devKind.copy(settings = Fixtures.devKind.settings + ("KEYCLOAK_ISSUER_BASE" -> "https://auth.example.test"))))
+    assertEquals(elsewhere.get("ANKKA_AUTH_STAFF_ISSUER"), Some("https://auth.example.test/realms/eitheror"))
+    assertEquals(elsewhere.get("KEYCLOAK_URL"), Some("https://auth.example.test"))
+    assert(!staff(None).contains("ANKKA_AUTH_STAFF_ISSUER"), "without an installation the issuer is not resolved")
+    assert(!staff(None).values.exists(_.startsWith("setting:")), "no reference reaches a descriptor")
   }

@@ -7,8 +7,9 @@ import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
  * Whether an installation may hold a brand that takes real money (spec 001 FR-035 to FR-038, FR-040),
  * read as spec 021 R6 has it: the core manifest's `requires[]`, evaluated over the vendor's installation
  * facts (`backups.target` …), the same facts the vendor's agent reads, so the two checks cannot drift.
- * The facts come from `GET /installation` when the control plane is asked, else from the overlay's
- * `settings.env` mapped to the same names. A fact not reported is unmet.
+ * The platform's facts come only from `GET /installation` (spec 029 FR-015); the casino's own conditions
+ * (an unsigned provider's source addresses, the test mark) from the installation's settings. A fact not
+ * reported is unmet, naming the control plane.
  */
 object Readiness:
 
@@ -30,35 +31,24 @@ object Readiness:
   /** Facts that are a minimum (vendor 004 `contracts/manifest.md`). */
   val Minimums: Set[String] = Set("erasure.keyringInstances", "broker.nodes", "broker.defaultCopies", "broker.minInSync")
 
-  /**
-   * The overlay's settings as the vendor's facts (t4-decisions, research R6): no new setting.
-   * `BACKUP_POINT_IN_TIME` → `backups.target`; `BACKUP_OFF_CLUSTER_COPY_REQUIRED` → `backups.copyRequired` and,
-   * negated, `backups.sharesFailureDomain`; `ERASURE_*` → `erasure`; `BROKER_REPLICAS`, `TOPIC_COPIES`,
-   * `BROKER_MIN_IN_SYNC` → `broker`; `TOPIC_LONGEST_RETENTION` → `topics.longestRetention`.
-   */
-  def fromOverlay(i: Installation): Facts =
-    val pairs = Vector(
-      i.flag("BACKUP_POINT_IN_TIME").map(b => "backups.target" -> (if b then "object-store" else "none")),
-      i.flag("BACKUP_OFF_CLUSTER_COPY_REQUIRED").map(b => "backups.copyRequired" -> b.toString),
-      i.flag("BACKUP_OFF_CLUSTER_COPY_REQUIRED").map(b => "backups.sharesFailureDomain" -> (!b).toString),
-      i.flag("ERASURE_ENABLED").map(b => "erasure.enabled" -> b.toString),
-      i.int("ERASURE_KEYRING_REPLICAS").map(n => "erasure.keyringInstances" -> n.toString),
-      i.int("BROKER_REPLICAS").map(n => "broker.nodes" -> n.toString),
-      i.int("TOPIC_COPIES").map(n => "broker.defaultCopies" -> n.toString),
-      i.int("BROKER_MIN_IN_SYNC").map(n => "broker.minInSync" -> n.toString),
-      i.get("TOPIC_LONGEST_RETENTION").map(v => "topics.longestRetention" -> (if v == "forever" then "unbounded" else v))
-    ).flatten
-    Facts(pairs.toMap, i.source.toString)
+  /** Where the platform's facts are read: the control plane's own report of the installation. */
+  val Reported = "GET /installation"
 
   /**
-   * `GET /installation` as ankka reports it (control plane reference): `backups.backupTarget`,
-   * `copyRequired`, `sharesFailureDomain` today; `erasure`, `broker` and `topics` once ankka reports them
-   * (ankka-vendor's request 4 of ankka). What is absent stays absent, and so unmet.
+   * `GET /installation` as ankka 0.18.0 reports it (spec 029 research R8, T003; ankka 057's contract):
+   * `backups.backupTarget`, `copyRequired`, `sharesFailureDomain`; `broker.nodes`, `defaultCopies`,
+   * `minInSync`; `retention` as `{unbounded: true}` or `{longest: "30d"}`, read as
+   * `topics.longestRetention`; `erasure.enabled` and `keyringInstances` (ankka 042). What is absent stays
+   * absent, and so unmet. The only source of the platform's facts (spec 029 FR-015).
    */
-  def fromControlPlane(json: String, source: String): Facts =
+  def fromControlPlane(json: String, source: String = Reported): Facts =
     val node = ObjectMapper().readTree(json)
     def text(n: JsonNode) = Option(n).filterNot(_.isNull).filterNot(_.isMissingNode).map(_.asText())
-    val backups = node.path("backups")
+    val backups   = node.path("backups")
+    val retention = node.path("retention")
+    val longest   =
+      if retention.path("unbounded").asBoolean(false) then Some("unbounded")
+      else text(retention.get("longest")).filter(_.trim.nonEmpty)
     val pairs = Vector(
       text(backups.get("target")).orElse(text(backups.get("backupTarget"))).map("backups.target" -> _),
       text(backups.get("copyRequired")).map("backups.copyRequired" -> _),
@@ -68,11 +58,25 @@ object Readiness:
       text(node.path("broker").get("nodes")).map("broker.nodes" -> _),
       text(node.path("broker").get("defaultCopies")).map("broker.defaultCopies" -> _),
       text(node.path("broker").get("minInSync")).map("broker.minInSync" -> _),
-      text(node.path("topics").get("longestRetention")).map("topics.longestRetention" -> _)
+      longest.map("topics.longestRetention" -> _)
     ).flatten
     Facts(pairs.toMap, source)
 
-  private def days(duration: String): Option[Long] =
+  /**
+   * What the control plane reports of the installation, asked once: its facts, or none naming why when it
+   * does not answer or cannot be reached (spec 029 FR-017), so every fact is then unmet naming it.
+   */
+  def reported(cp: => ControlPlane): Facts = reportedBy(cp.installation())
+
+  def reportedBy(answer: => Option[String]): Facts =
+    scala.util.Try(answer) match
+      case scala.util.Success(Some(json)) =>
+        scala.util.Try(fromControlPlane(json)).getOrElse(Facts(Map.empty, s"$Reported, which answered no JSON"))
+      case scala.util.Success(None) => Facts(Map.empty, s"$Reported, which did not answer")
+      case scala.util.Failure(e)    => Facts(Map.empty, s"$Reported, unreachable: ${Option(e.getMessage).getOrElse(e.getClass.getSimpleName)}")
+
+  /** A duration as ankka writes one (`30d`, `720h`), in whole days. */
+  def days(duration: String): Option[Long] =
     val n = duration.dropRight(1).toLongOption
     duration.lastOption.flatMap {
       case 'd' => n
@@ -117,28 +121,22 @@ object Readiness:
     ("FR-038", "the copies of its facts", "broker.")
   )
 
-  /**
-   * The core's real-money requirement as spec 001's four conditions, from the overlay's settings, and the
-   * conditions only the installation's own settings show ([[settingConditions]]).
-   */
-  def conditions(installation: Installation): Vector[Condition] = conditions(fromOverlay(installation)) ++ settingConditions(installation)
-
   /** The four conditions from `facts`, and those of the installation's own settings when one is named. */
   def conditions(facts: Facts, installation: Option[Installation]): Vector[Condition] =
     conditions(facts) ++ installation.toVector.flatMap(settingConditions)
 
   val SourceAddresses = "the payment provider's source addresses"
-  val TestAddress     = "the test address"
+  val TestMark        = "the test installation"
 
   /**
    * Two conditions of spec 034 that no installation fact reports and the vendor's agent does not run
-   * (research R4, R12), read from the overlay's settings, so a real-money brand is applied with the tool:
+   * (research R4, R12), read from the installation's settings, so a real-money brand is applied with the tool:
    *
    *  - FR-013: Gigadat signs nothing, so its webhook is admitted by its sender's address. Gigadat is
    *    enabled when `GIGADAT_BASE_URL` is set (the tool cannot see terminals, and none works without
    *    it); then `GIGADAT_WEBHOOK_SOURCE_IPS` must name at least one address and parse.
-   *  - FR-012: an installation marked for tests (`TRUST_TEST_ADDRESS=true`) believes a caller's
-   *    `x-test-ip`, so it runs no real-money brand.
+   *  - FR-012: an installation marked for tests (`TEST_INSTALLATION=true`, spec 029 FR-019) believes a
+   *    caller's `x-test-ip`, so it runs no real-money brand ([[testMark]]).
    */
   def settingConditions(i: Installation): Vector[Condition] =
     val source = i.source.toString
@@ -151,11 +149,20 @@ object Readiness:
           case Right(n) => Condition("FR-040", SourceAddresses, Verdict.Met, s"GIGADAT_WEBHOOK_SOURCE_IPS names $n", source)
           case Left(bad) => Condition("FR-040", SourceAddresses, Verdict.Failed,
               s"Gigadat enabled (GIGADAT_BASE_URL) and GIGADAT_WEBHOOK_SOURCE_IPS malformed: '$bad' is no address or CIDR", source)
-    val test =
-      if i.flag("TRUST_TEST_ADDRESS").contains(true) then
-        Condition("FR-040", TestAddress, Verdict.Failed, "TRUST_TEST_ADDRESS=true: the installation is marked for tests and believes a caller's x-test-ip", source)
-      else Condition("FR-040", TestAddress, Verdict.Met, "TRUST_TEST_ADDRESS not set", source)
-    Vector(sources, test)
+    Vector(sources, testMark(i))
+
+  /**
+   * The test mark as a condition (spec 029 FR-019): an installation marked for tests believes a caller's test
+   * address, so it is refused a real-money brand, and before any fact is read ([[marked]]).
+   */
+  def testMark(i: Installation): Condition =
+    if i.testMarked then Condition("FR-040", TestMark, Verdict.Failed, "TEST_INSTALLATION=true", i.source.toString)
+    else Condition("FR-040", TestMark, Verdict.Met, "TEST_INSTALLATION not set: a caller's test address is not believed", i.source.toString)
+
+  /** The refusal of a real-money brand on an installation marked for tests, read from its settings alone. */
+  def marked(installation: Option[Installation]): Option[String] =
+    installation.map(testMark).filter(_.verdict != Verdict.Met)
+      .map(c => s"real-money: ${c.requirement} ${c.name}: ${c.detail} (from ${c.source})")
 
   def conditions(facts: Facts): Vector[Condition] =
     val requirement = core.requires.find(_.when.contains("casino-real-money" -> "true")).getOrElse(throw IllegalStateException("the core declares no real-money requirement"))

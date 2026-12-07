@@ -18,7 +18,7 @@ export const PermissionGroups: readonly PermissionGroup[] = [
   { label: "area.protection", permissions: ["protection.read", "protection.change"] },
   { label: "area.fraud", permissions: ["fraud.review"] },
   { label: "area.reports", permissions: ["dashboard.read", "report.read", "report.dayEnd", "report.compliance"] },
-  { label: "area.configuration", permissions: ["config.brand", "config.games", "config.crm", "config.agent", "config.attribution", "modules.read", "modules.request"] },
+  { label: "area.configuration", permissions: ["config.brand", "config.games", "config.crm", "config.agent", "config.attribution", "modules.read", "modules.request", "modules.record"] },
   { label: "area.team", permissions: ["roles.read", "roles.change", "roles.give"] },
   { label: "permissions.operations", permissions: ["callback.resolve", "fact.redeliver", "send.release"] },
 ];

@@ -32,35 +32,42 @@ object BrandCommands:
     case Mode.Local(_)       => Values.tenantProject(values.slug, None)
     case Mode.Vendor(tenant) => Values.tenantProject(values.slug, Some(tenant))
 
-  /** The facts a real-money check reads: the control plane's `GET /installation` when it answers, else the overlay. */
-  def facts(installation: Option[Installation], cp: Option[ControlPlane]): Option[Readiness.Facts] =
-    cp.flatMap(c => scala.util.Try(c.installation()).toOption.flatten.map(Readiness.fromControlPlane(_, "GET /installation")))
-      .orElse(installation.map(Readiness.fromOverlay))
+  /**
+   * The facts a real-money check reads: the control plane's `GET /installation`, and nothing else (spec 029
+   * FR-015); none when no installation is named. Asked once, on the first read.
+   */
+  def facts(installation: Option[Installation], cp: => ControlPlane): Option[Readiness.Facts] =
+    installation.map(_ => Readiness.reported(cp))
 
-  /** The real-money refusals for these values, from the core's requirements (research R6); none for a brand not taking real money. */
-  def realMoney(values: Values, project: String, installation: Option[Installation], facts: Option[Readiness.Facts], force: Boolean = false): Vector[String] =
+  /**
+   * The real-money refusals for these values, from the core's requirements (research R6); none for a brand not
+   * taking real money. An installation marked for tests is refused naming the mark before any fact is read
+   * (spec 029 FR-019); otherwise the platform's facts are `facts` and the casino's conditions the settings'.
+   */
+  def realMoney(values: Values, project: String, installation: Option[Installation], facts: => Option[Readiness.Facts], force: Boolean = false): Vector[String] =
     if !values.realMoney && !force then Vector.empty
-    else
-      val all = Values.all(values, project, installation) + ("casino-real-money" -> "true")
-      facts match
-        case None    => Vector("a brand taking real money needs --installation to check the core's requirements against")
-        case Some(f) =>
-          Readiness.check(Readiness.core.requires, all, f).map(u => s"real money: ${Readiness.conditionOf(u.fact)}: $u") ++
-            // spec 034 R4, R12: what only the installation's own settings show
-            installation.toVector.flatMap(Readiness.settingConditions).filterNot(_.verdict == Readiness.Verdict.Met)
-              .map(c => s"real money: ${c.requirement} ${c.name}: ${c.detail} (from ${c.source})")
+    else Readiness.marked(installation) match
+      case Some(refusal) => Vector(refusal)
+      case None =>
+        val all = Values.all(values, project, installation) + ("casino-real-money" -> "true")
+        facts match
+          case None    => Vector("a brand taking real money needs --installation to check the core's requirements against")
+          case Some(f) =>
+            Readiness.check(Readiness.core.requires, all, f).map(u => s"real money: ${Readiness.conditionOf(u.fact)}: $u") ++
+              // spec 034 R4, R12: what only the installation's own settings show
+              installation.toVector.flatMap(Readiness.settingConditions).filterNot(_.verdict == Readiness.Verdict.Met)
+                .map(c => s"real money: ${c.requirement} ${c.name}: ${c.detail} (from ${c.source})")
 
   /** `values push <slug>`: the non-secret values and the derived keys; refuses a real-money brand on an unfit installation. */
   def push(args: Args, root: Path, slug: String, out: Output, controlPlane: () => ControlPlane, vendor: () => Vendor, env: Map[String, String]): Int =
-    loadInstallation(args, root, out).flatMap { inst =>
-      Main.values(root, slug, out).flatMap(v => mode(args, inst, env).left.map { e => out.err(e); 2 }.map(m => (inst, v, m)))
+    Main.place(args, root, out, env).flatMap { (where, inst) =>
+      Main.values(root, where, slug, out).flatMap(v => mode(args, inst, env).left.map { e => out.err(e); 2 }.map(m => (inst, v, m)))
     } match
       case Left(code) => code
       case Right((inst, v, m)) =>
         val project = this.project(v, m)
-        val cp      = m match
-          case Mode.Local(_) => Some(controlPlane())
-          case _             => None
+        lazy val cp = controlPlane()
+        // the platform's facts from the control plane in either mode (spec 029 FR-015), asked only for a real-money brand
         val refusals = realMoney(v, project, inst, facts(inst, cp))
         if refusals.nonEmpty then
           refusals.foreach(r => out.line(s"refused $r")); 1
@@ -68,7 +75,7 @@ object BrandCommands:
           val entries = Values.all(v, project, inst)
           m match
             case Mode.Local(_) =>
-              val c = cp.get
+              val c = cp
               if c.project(project).isEmpty then
                 out.line(s"failed project $project does not exist: apply creates it"); 1
               else
@@ -88,8 +95,8 @@ object BrandCommands:
     val file = args.flags.get("--secrets")
     if file.isEmpty then { out.err("secrets needs --secrets <file>: <secret>/<KEY>=<value> lines, kept outside the repository"); return 2 }
     (for
-      inst <- loadInstallation(args, root, out)
-      v    <- Main.values(root, slug, out)
+      (where, inst) <- Main.place(args, root, out, env)
+      v    <- Main.values(root, where, slug, out)
       m    <- mode(args, inst, env).left.map { e => out.err(e); 2 }
       supplied <- SecretsFile.load(root.resolve(file.get)).left.map { e => out.err(e); 2 }
     yield (v, m, supplied)) match
@@ -116,8 +123,8 @@ object BrandCommands:
   /** `hostnames <slug>`: each of the values' hostnames through the control plane's hostname routes. */
   def hostnames(args: Args, root: Path, slug: String, out: Output, controlPlane: () => ControlPlane, env: Map[String, String]): Int =
     (for
-      inst <- loadInstallation(args, root, out)
-      v    <- Main.values(root, slug, out)
+      (where, inst) <- Main.place(args, root, out, env)
+      v    <- Main.values(root, where, slug, out)
       m    <- mode(args, inst, env).left.map { e => out.err(e); 2 }
     yield (v, m)) match
       case Left(code) => code
@@ -132,10 +139,10 @@ object BrandCommands:
     }
 
   /** `realm <slug>`: the brand's realm and its operator role in `eitheror`, as `brands apply` step 8 did. */
-  def realm(args: Args, root: Path, slug: String, out: Output, realms: Option[RealmAdmin]): Int =
+  def realm(args: Args, root: Path, slug: String, out: Output, realms: Option[RealmAdmin], env: Map[String, String] = sys.env): Int =
     (for
-      inst <- loadInstallation(args, root, out)
-      v    <- Main.values(root, slug, out)
+      (where, inst) <- Main.place(args, root, out, env)
+      v    <- Main.values(root, where, slug, out)
       supplied <- args.flags.get("--secrets").fold(Right(Map.empty))(f => SecretsFile.load(root.resolve(f))).left.map { e => out.err(e); 2 }
     yield (inst, v, supplied)) match
       case Left(code) => code
@@ -167,8 +174,3 @@ object BrandCommands:
     v.values.get("player-site-base")
       .orElse(inst.flatMap(_.get("PLAYER_SITE_BASE")).map(b => s"https://${v.slug}.$b"))
       .getOrElse(s"https://${v.slug}.invalid")
-
-  def loadInstallation(args: Args, root: Path, out: Output): Either[Int, Option[Installation]] =
-    args.flags.get("--installation") match
-      case None => Right(None)
-      case Some(name) => Installation.load(root, name).map(Some(_)).left.map { e => out.err(e); 2 }

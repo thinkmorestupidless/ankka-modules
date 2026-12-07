@@ -1,6 +1,8 @@
 # Contract: a brand's values
 
-`brands/<slug>/values.json`, schema `values.v1.json` in the modules tool's resources.
+`brands/<slug>/values.json`, schema `values.v1.json` in the modules tool's resources. On an installation
+that is not local, `<dir>/tenants/<slug>/values.json` in the installation's directory, the same shape, and
+its `brand.slug` is the directory's name (spec 029 FR-001, FR-005; amended by spec 029, 2026-12-06).
 
 ```json
 {

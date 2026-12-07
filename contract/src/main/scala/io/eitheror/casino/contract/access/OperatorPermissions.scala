@@ -18,7 +18,7 @@ object OperatorPermissions:
     "protection.change", "erasure.request", "export.player", "tier.change",
     "dashboard.read", "report.read", "report.dayEnd", "report.compliance",
     "offer.manage", "config.brand", "config.games", "config.crm", "config.agent", "config.attribution",
-    "modules.read", "modules.request", "roles.read", "roles.change", "roles.give",
+    "modules.read", "modules.request", "modules.record", "roles.read", "roles.change", "roles.give",
     "callback.resolve", "fact.redeliver", "send.release"
   )
 
@@ -40,6 +40,12 @@ object OperatorPermissions:
     "note.write", "message.send", "presence.read", "dashboard.read", "roles.read"
   )
 
+  /**
+   * Recording a module applied or moved from a version lock (spec 029 R7, contracts/modules-route.md):
+   * `platform_admin`'s alone in the matrix, so no default role carries it.
+   */
+  val ModulesRecord = "modules.record"
+
   /** The role matrix of contracts/roles.md (original spec 135): each default role and its default bag. */
   val DefaultRoles: Map[String, Set[String]] = Map(
     Support    -> reads,
@@ -47,7 +53,7 @@ object OperatorPermissions:
                     "export.player", "report.read", "report.dayEnd")),
     Compliance -> (reads ++ Set("standing.change", "profile.change", "session.end", "flag.clear", "fraud.review",
                     "identity.review", "protection.change", "erasure.request", "export.player", "report.compliance")),
-    Admin      -> AllSet
+    Admin      -> (AllSet - ModulesRecord)
   )
 
   /**

@@ -48,6 +48,13 @@ is one of `payments`, `programme`, `reasoner`; services are FR-003's for that pr
 the project's own (`payments.merchants` in `payments`); grants are those made to brands (the
 received side of `contracts/grants.md`); issuer `staff` only; no realm and no `realMoney`.
 
+A shared manifest names no installation: `keycloak.issuerBase` is `setting:KEYCLOAK_ISSUER_BASE`, and
+every value that is an installation's address (`KEYCLOAK_URL`, `OPERATOR_CONSOLE_URL`, the programme's
+`AFFILIATE_PORTAL_BASE_URL`, `AFFILIATE_BACKOFFICE_BASE_URL` and `PUBLIC_URL`, the simulator's
+`SIMULATOR_BRANDS` and `SIMULATOR_EXTERNAL_URL`) is a `setting:<KEY>` reference to a line of the
+installation's settings; the images' tag is the local one, replaced by the version the shared project's
+version lock names on an installation's directory (amended by spec 029, 2026-12-06: FR-014, research R13).
+
 ## ServicePin
 
 | Field | Type | Rule |

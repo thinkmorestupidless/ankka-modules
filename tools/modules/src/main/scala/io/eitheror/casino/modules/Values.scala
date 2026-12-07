@@ -77,9 +77,9 @@ object Values:
       // the shared payments' cashier edge as the installation names it; empty where it names none, and
       // players then answers a deposit 503 naming ingest (spec 008 R15)
       "ingest-url"           -> installation.flatMap(_.get("INGEST_URL")).getOrElse(""),
-      // spec 034 R12: an installation marked for tests, where players believes a caller's x-test-ip;
-      // the tool refuses a real-money brand there, and players refuses to start with both
-      "casino-trust-test-address" -> installation.flatMap(_.flag("TRUST_TEST_ADDRESS")).getOrElse(false).toString
+      // spec 034 R12: an installation marked for tests (TEST_INSTALLATION, spec 029 R10), where players believes a
+      // caller's x-test-ip; the tool refuses a real-money brand there, and players refuses to start with both
+      "casino-trust-test-address" -> installation.exists(_.testMarked).toString
     )
 
   /**

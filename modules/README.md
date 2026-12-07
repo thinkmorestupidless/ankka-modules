@@ -26,7 +26,8 @@ with `just modules apply shared/<project>/manifest.json --installation <name>` (
 Every apply, of a brand or a shared project, is refused before anything is deployed when the
 installation's platform cannot run a runtime the manifests name: a platform runs its own minor
 version and the one below (spec 031). The platform's version is `GET /installation`'s
-`platformVersion`, else the overlay's `PLATFORM_VERSION`; `dev-kind` states 0.16.3 until it is rebuilt.
+`platformVersion` and nothing else (spec 029 FR-020): no settings file states it, and `render` and
+`validate`, which ask no control plane, say the runtimes were not checked.
 
 ## The backoffice
 
@@ -61,6 +62,11 @@ One `v*` tag builds every service's image and publishes every manifest at the ta
 ankka-vendor; it moves no channel (`contracts/release.md` of spec 021). `core` is published first:
 the vendor refuses a module whose dependency's release it does not hold. A manifest naming a service
 with no build under `services/` fails the release before any publish.
+
+The same tag releases the components under `installation/` that an installation's overlay names with
+`?ref=v<version>` (spec 029 FR-003). A release's notes say every change to a component's meaning (a
+resource added or removed, a setting it reads, a name it gives), or that there is none: an installation
+moves its overlay's `ref` only after reading them.
 
 ```bash
 just release-dry v9.9.9          # the same loop against the fake plugin: one publish per module, no channel

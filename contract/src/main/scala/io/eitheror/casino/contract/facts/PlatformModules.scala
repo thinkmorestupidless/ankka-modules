@@ -7,7 +7,8 @@ import java.time.Instant
 
 /**
  * One change to a brand's module entity (spec 021 FR-011, data-model.md): written by the vendor's
- * agent on the brand's `platform.modules` topic, keyed by the module. The one topic of the contract
+ * agent on the brand's `platform.modules` topic, keyed by the module, and by `players` for a module
+ * applied or moved from the brand's version lock, as the operator who applied it (spec 029 R7). The one topic of the contract
  * whose body carries no `type`: the vendor's `ModuleFacts` shape is the family, a flat record, and
  * `ce-type` is the contract name as ankka sets it (E3, research R8).
  */
@@ -22,12 +23,15 @@ final case class ModuleChange(
   def key: String = module
 
 object ModuleChange:
-  /** The changes the agent records (data-model.md). */
-  val Changes: Vector[String] = Vector("enabled", "disabled", "upgraded", "failed", "requested", "values-changed")
+  /**
+   * The changes the agent records (spec 021 data-model.md), then the two `players` records for a version
+   * lock (spec 029 data-model.md): `applied` the first time, `moved` after.
+   */
+  val Changes: Vector[String] = Vector("enabled", "disabled", "upgraded", "failed", "requested", "values-changed", "applied", "moved")
 
   given JsonValueCodec[ModuleChange] = JsonCodecMaker.make(CodecMakerConfig.withTransientNone(true))
 
-object PlatformModules extends Topic[ModuleChange]("platform.modules", Vector("the vendor's agent")):
+object PlatformModules extends Topic[ModuleChange]("platform.modules", Vector("the vendor's agent", "players")):
   val families = Vector(FamilyDef.of[ModuleChange]("module_change"))
 
   override def flat: Boolean = true
